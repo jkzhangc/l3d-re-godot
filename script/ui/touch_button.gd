@@ -35,6 +35,12 @@ extends Button
 ## `["character_select_menu"]`（全项目只有它读 `开始游戏键`，其余菜单显示它纯属干扰）。
 @export var menu_scene_filter: PackedStringArray = PackedStringArray()
 
+## ── 是否允许在「按键布局」里隐藏本按钮（2026-11-29）──
+## ★映射 `确定键` / `取消键` 的按钮必须保持 false：手机端标题画面与所有 RM2K3 光标式菜单
+## **只认这两个动作 + 摇杆**，把它们隐藏掉 = 玩家无法进入设置、也无法把自己点回来
+##（2026-11-29 玩家反馈「第二次进游戏确定键消失」实际就是被点成隐藏并落了盘）。
+@export var hideable: bool = true
+
 ## ★多点触控（2026-09-29 手机实测「按住摇杆时其他按钮全失灵」）：
 ## Godot 的 `Input.emulate_mouse_from_touch` **只把第一个触点模拟成鼠标事件**，
 ## 而 `Button` 的按下完全依赖鼠标事件 → 第一根手指占着摇杆时，第二根手指按攻击键
@@ -145,11 +151,18 @@ func _apply_visibility() -> void:
 
 
 ## 由 TouchControls 应用玩家的隐藏设置（隐藏 = 不显示、不吃触摸；动作映射本身不变）。
+## ★`hideable = false` 的按钮忽略隐藏请求（含旧配置里残留的隐藏项）—— 见上方说明。
 func set_custom_hidden(on: bool) -> void:
-	if _custom_hidden == on:
+	var want: bool = on and hideable
+	if _custom_hidden == want:
 		return
-	_custom_hidden = on
+	_custom_hidden = want
 	_apply_visibility()
+
+
+## 供 TouchControls 查询：本按钮能否被玩家隐藏。
+func can_hide() -> bool:
+	return hideable
 
 
 ## 编辑模式下标记「本按钮当前是隐藏的」：红描边 + 半透明，与"可拖"的黄框区分开。

@@ -51,6 +51,11 @@ var _drag_start_offset: Vector2 = Vector2.ZERO
 var _drag_start_touch: Vector2 = Vector2.ZERO
 ## 本次触摸是否已越过 `DRAG_THRESHOLD` —— 没越过就在松手时当成"点一下"（切换隐藏）。
 var _drag_moved: bool = false
+## 工具条提示文案（编辑模式的默认说明）。被拒绝隐藏时临时替换成原因，1.6s 后自动复原。
+const EDIT_TIP_DEFAULT: String = "拖动移动 · 点一下隐藏 / 显示"
+var _edit_tip: Label = null
+## 提示文案的恢复时刻（毫秒，`Time.get_ticks_msec()`）；0 = 当前是默认文案。
+var _tip_restore_at_ms: int = 0
 var _edit_bar: Control = null
 var _edit_buttons: Array[Dictionary] = []
 ## 上一次见到的画布尺寸（用于检测转屏 / 分辨率变化后重算自定义偏移）。
@@ -109,6 +114,7 @@ func _process(delta: float) -> void:
 		## 编辑模式：层级钉在 menu_layer，保证工具条压在菜单窗口之上。
 		if layer != menu_layer:
 			layer = menu_layer
+		_tick_edit_tip()
 		return
 	## ★关卡里暂停菜单 / 安全屋台词窗口的开关**不会**改变 `current_scene`，
 	## 所以层级不能只在 `_apply_mode` 里算 —— 这里定期对一次（见 `_effective_layer`）。
@@ -326,24 +332,44 @@ func is_layout_edit() -> bool:
 ## 编辑模式下把全部元素显示出来（忽略菜单/关卡过滤），并切回按钮原始文字。
 ## ⚠ 被玩家隐藏的元素**也要显示**（否则隐藏过的按钮永远拖不回来）——
 ##   它只是换成"红色描边 + 半透明"来提示"现在不显示"。
+## ⚠ 必需元素（`can_hide() == false`）永远不标红：它们不可能处于隐藏态。
 func _show_all_for_edit() -> void:
 	var g: Node = get_node_or_null("/root/Global")
 	for e: Control in _layout_elements():
 		if e.has_method("set_menu_mode"):
 			e.call("set_menu_mode", false, "")
 		e.visible = true
-		if e.has_method("set_edit_hidden") and g != null and g.has_method("touch_hidden_is"):
-			e.call("set_edit_hidden", bool(g.call("touch_hidden_is", String(e.name))))
+		if e.has_method("set_edit_hidden"):
+			var hideable: bool = true
+			if e.has_method("can_hide"):
+				hideable = bool(e.call("can_hide"))
+			var is_hidden: bool = false
+			if hideable and g != null and g.has_method("touch_hidden_is"):
+				is_hidden = bool(g.call("touch_hidden_is", String(e.name)))
+			e.call("set_edit_hidden", is_hidden)
 
 
 ## 把 Global 的隐藏列表应用到各元素（非编辑模式下才会真正隐藏）。
+## ★2026-11-29：这里也是**唯一**的「数据 → 画面」同步点 —— 首帧、进入编辑、退出编辑
+##（保存 / 恢复默认）都走它。以前退出编辑不调，导致数据已清空、画面仍按旧状态隐藏，
+## 玩家看到的就是「恢复默认后确定键消失」「保存后没变化、下次启动才消失」。
 func apply_saved_hidden() -> void:
 	var g: Node = get_node_or_null("/root/Global")
 	if g == null or not g.has_method("touch_hidden_is"):
 		return
 	for e: Control in _layout_elements():
-		if e.has_method("set_custom_hidden"):
-			e.call("set_custom_hidden", bool(g.call("touch_hidden_is", String(e.name))))
+		if not e.has_method("set_custom_hidden"):
+			continue
+		var n: String = String(e.name)
+		var is_hidden: bool = bool(g.call("touch_hidden_is", n))
+		## 必需元素（确定 / 取消 / 摇杆）不允许隐藏：旧配置里若残留这些项，顺手在内存里清掉
+		##（不落盘，下次 save_config 自然写干净），否则「默认 / 自定义」会一直显示自定义。
+		if is_hidden and e.has_method("can_hide") and not bool(e.call("can_hide")):
+			is_hidden = false
+			if g.has_method("set_touch_hidden"):
+				g.call("set_touch_hidden", n, false, false)
+			print("[TouchControls] %s 是必需按钮，已忽略并清除旧的隐藏项" % n)
+		e.call("set_custom_hidden", is_hidden)
 
 
 ## 进入布局编辑模式（设置页调用）。幂等。
@@ -373,7 +399,13 @@ func exit_layout_edit(saved: bool) -> void:
 	if _edit_bar != null and is_instance_valid(_edit_bar):
 		_edit_bar.queue_free()
 	_edit_bar = null
+	_edit_tip = null
+	_tip_restore_at_ms = 0
 	_edit_buttons.clear()
+	## ★先把隐藏列表重新对齐到各元素，再按模式下发显隐（2026-11-29 修）：
+	## 编辑期的「点一下」只改 `Global.touch_hidden`，元素自己的 `_custom_hidden` 要在这里同步。
+	## 少了这一步：保存后按钮不变、下次启动才突然消失；恢复默认后数据已清空、按钮却仍然隐藏。
+	apply_saved_hidden()
 	_apply_mode()
 	layout_edit_finished.emit(saved)
 	print("[TouchControls] 退出触摸布局编辑模式（saved=%s）" % saved)
@@ -404,7 +436,7 @@ func _build_edit_bar() -> void:
 	##（x 40~580, y 230~352）在现有布局里是空的：SystemPad 到 y=170、摇杆从 y=610、
 	## BtnWalk 从 y=470、物品区在 x≥720。仍留 40px 边距避开圆角 / 刘海。
 	var tip := Label.new()
-	tip.text = "拖动移动 · 点一下隐藏 / 显示"
+	tip.text = EDIT_TIP_DEFAULT
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tip.add_theme_font_size_override("font_size", 24)
 	tip.add_theme_color_override("font_color", Color(1, 1, 1))
@@ -415,6 +447,7 @@ func _build_edit_bar() -> void:
 	tip.size = Vector2(600.0, 32.0)
 	tip.position = Vector2(40.0, 230.0)
 	bar.add_child(tip)
+	_edit_tip = tip
 
 	_edit_buttons.clear()
 	var bw: float = 260.0
@@ -549,16 +582,47 @@ func _end_drag() -> void:
 
 ## 点一下 = 隐藏 / 显示该元素（2026-09-30 用户需求）。
 ## 编辑态里元素始终可见，只是换成"红色描边 + 半透明"表示它现在是隐藏的。
+## ★必需元素（确定 / 取消 / 摇杆）拒绝隐藏（2026-11-29）：手机上它们是被锁在门外的唯一钥匙 ——
+## 隐藏「确定」后连设置都进不去，也就没法再点回来。给一句原因提示，不做静默忽略。
 func _toggle_element_hidden(elem_name: String) -> void:
 	var g: Node = get_node_or_null("/root/Global")
 	if g == null or not g.has_method("set_touch_hidden"):
 		return
+	var e: Control = _element_by_name(elem_name)
+	if e != null and e.has_method("can_hide") and not bool(e.call("can_hide")):
+		_flash_edit_tip("「%s」是必需按钮，不能隐藏" % _element_label(e, elem_name))
+		print("[TouchControls] %s 是必需按钮，拒绝隐藏" % elem_name)
+		return
 	var now_hidden: bool = not bool(g.call("touch_hidden_is", elem_name))
 	g.call("set_touch_hidden", elem_name, now_hidden, false)
-	var e: Control = _element_by_name(elem_name)
 	if e != null and e.has_method("set_edit_hidden"):
 		e.call("set_edit_hidden", now_hidden)
 	print("[TouchControls] %s → %s" % [elem_name, "隐藏" if now_hidden else "显示"])
+
+
+## 元素在提示文案里的显示名：按钮用它当前文字，摇杆用固定词。
+func _element_label(e: Control, fallback: String) -> String:
+	if e is Button and not (e as Button).text.is_empty():
+		return (e as Button).text
+	if fallback == "Joystick":
+		return "摇杆"
+	return fallback
+
+
+## 临时把工具条提示换成 `msg`，1.6s 后由 `_tick_edit_tip()` 复原。
+func _flash_edit_tip(msg: String) -> void:
+	if _edit_tip == null or not is_instance_valid(_edit_tip):
+		return
+	_edit_tip.text = msg
+	_tip_restore_at_ms = Time.get_ticks_msec() + 1600
+
+
+func _tick_edit_tip() -> void:
+	if _tip_restore_at_ms <= 0 or Time.get_ticks_msec() < _tip_restore_at_ms:
+		return
+	_tip_restore_at_ms = 0
+	if _edit_tip != null and is_instance_valid(_edit_tip):
+		_edit_tip.text = EDIT_TIP_DEFAULT
 
 
 func _on_edit_button(key: String) -> void:
@@ -574,10 +638,13 @@ func _on_edit_button(key: String) -> void:
 			if g != null and g.has_method("save_config"):
 				g.call("save_config")
 			var n: int = 0
+			var h: int = 0
 			if g != null:
 				var t: Variant = g.get("touch_layout")
 				n = t.size() if t is Dictionary else 0
-			print("[TouchControls] 触摸布局已保存（%d 项自定义）" % n)
+				var hid: Variant = g.get("touch_hidden")
+				h = hid.size() if hid is Array else 0
+			print("[TouchControls] 触摸布局已保存（%d 项偏移 / %d 项隐藏）" % [n, h])
 			exit_layout_edit(true)
 		_:
 			push_warning("[TouchControls] 未知的布局工具条按钮: %s" % key)

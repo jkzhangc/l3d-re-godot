@@ -151,6 +151,7 @@ script = ExtResource("3_btn")
 action = &"确定键"
 show_in_menu = true
 menu_text = "确定"
+hideable = false
 
 [node name="BtnStart" type="Button" parent="ActionPad"]
 layout_mode = 1
@@ -429,6 +430,7 @@ text = "取消"
 script = ExtResource("3_btn")
 action = &"取消键"
 show_in_menu = true
+hideable = false
 
 [node name="BtnDrop" type="Button" parent="SystemPad"]
 layout_mode = 0

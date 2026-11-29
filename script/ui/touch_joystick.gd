@@ -27,6 +27,11 @@ extends Control
 ## 菜单界面的光标也是靠 `上/下` 动作走的，所以摇杆默认在菜单里**保留**。
 @export var show_in_menu: bool = true
 
+## ── 是否允许在「按键布局」里隐藏摇杆（2026-11-29）──
+## ★默认 false：菜单光标只认摇杆输出的 上/下/左/右，隐藏后手机上**无法选择任何菜单项**
+##（含「按键布局」自己），等于把自己锁死。战斗里摇杆也是唯一的移动来源。
+@export var hideable: bool = false
+
 @export_group("输出动作")
 @export var up_action: StringName = &"上"
 @export var down_action: StringName = &"下"
@@ -96,11 +101,18 @@ func _apply_visibility() -> void:
 
 
 ## 由 TouchControls 应用玩家的隐藏设置（隐藏 = 不显示、不吃触摸）。
+## ★`hideable = false` 时忽略隐藏请求（含旧配置里残留的隐藏项）。
 func set_custom_hidden(on: bool) -> void:
-	if _custom_hidden == on:
+	var want: bool = on and hideable
+	if _custom_hidden == want:
 		return
-	_custom_hidden = on
+	_custom_hidden = want
 	_apply_visibility()
+
+
+## 供 TouchControls 查询：摇杆能否被玩家隐藏。
+func can_hide() -> bool:
+	return hideable
 
 
 ## 编辑模式下标记「本摇杆当前是隐藏的」：红描边 + 半透明。
