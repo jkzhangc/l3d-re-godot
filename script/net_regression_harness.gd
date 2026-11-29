@@ -383,6 +383,9 @@ func _run_auto_client_team_wipe_test() -> void:
 ## 第二次进图（团灭重载后）的 Host 验证：客户端已回到场景，所有会话状态满血
 ## （团灭重置 + spawn 兜底），且没有任何玩家带着倒地/死亡 entry 标记。
 func _run_auto_host_team_wipe_verify() -> void:
+	if not _verify_auto_team_wipe_map_path():
+		get_tree().quit(1)
+		return
 	print("[NetworkWorld] AUTO_TEAM_WIPE_HOST_VERIFY_STAGE scene=%s" % _scene_path)
 	var deadline := Time.get_ticks_msec() + 10000
 	while (_players.size() < 2 or _ready_client_peers.is_empty()) and Time.get_ticks_msec() < deadline:
@@ -403,8 +406,16 @@ func _run_auto_host_team_wipe_verify() -> void:
 		printerr("[NetworkWorld] AUTO_TEAM_WIPE_HOST_VERIFY_FAILED hp_or_state")
 		get_tree().quit(1)
 		return
-	print("[NetworkWorld] AUTO_TEAM_WIPE_HOST_RECOVERY_COMPLETE players=%d" % _players.size())
-	await get_tree().create_timer(0.30).timeout
+	var recovered_count := _players.size()
+	# Let Client finish its assertions and leave first, rather than disconnecting it mid-test.
+	deadline = Time.get_ticks_msec() + 5000
+	while net.get_peer_ids().size() > 1 and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.05).timeout
+	if net.get_peer_ids().size() > 1:
+		printerr("[NetworkWorld] AUTO_TEAM_WIPE_HOST_VERIFY_FAILED client_did_not_finish")
+		get_tree().quit(1)
+		return
+	print("[NetworkWorld] AUTO_TEAM_WIPE_HOST_RECOVERY_COMPLETE players=%d" % recovered_count)
 	if is_inside_tree() and net.is_host:
 		net.leave()
 		get_tree().quit()
@@ -412,6 +423,9 @@ func _run_auto_host_team_wipe_verify() -> void:
 
 ## 第二次进图（团灭重载后）的 Client 验证：收到可靠世界快照，本地玩家站立且 HP>0。
 func _run_auto_client_team_wipe_verify() -> void:
+	if not _verify_auto_team_wipe_map_path():
+		get_tree().quit(1)
+		return
 	print("[NetworkWorld] AUTO_TEAM_WIPE_CLIENT_VERIFY_STAGE scene=%s" % _scene_path)
 	var deadline := Time.get_ticks_msec() + 10000
 	while (not _initial_world_received or _players.size() < 2) and Time.get_ticks_msec() < deadline:
@@ -430,6 +444,18 @@ func _run_auto_client_team_wipe_verify() -> void:
 	if is_inside_tree() and not net.is_host:
 		net.leave()
 		get_tree().quit()
+
+
+func _verify_auto_team_wipe_map_path() -> bool:
+	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var packed := load(_scene_path) as PackedScene
+	var authored_name: StringName = packed.get_state().get_node_name(0)
+	var expected := NodePath("/root/GameSession/MapHost/%s/NetworkWorld" % authored_name)
+	if map.name != authored_name or map.get_parent().get_child_count() != 1 or get_path() != expected:
+		printerr("[NetworkWorld] AUTO_TEAM_WIPE_PATH_FAILED actual=%s expected=%s" % [get_path(), expected])
+		return false
+	print("[NetworkWorld] AUTO_TEAM_WIPE_STABLE_PATH host=%s path=%s" % [net.is_host, get_path()])
+	return true
 
 
 func _is_auto_network_feature_test() -> bool:

@@ -152,6 +152,11 @@ func _replace_map(path: String, packed: PackedScene) -> void:
 	if old != null and old != self:
 		if tree.current_scene == old:
 			tree.current_scene = null
+		# A deferred reload can resume at process_frame before queue_free is flushed.
+		# Detach now so the replacement keeps its authored RPC path on every peer.
+		var old_parent: Node = old.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(old)
 		old.queue_free()
 		await tree.process_frame
 	if not is_inside_tree() or _closing:

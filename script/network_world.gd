@@ -4142,7 +4142,8 @@ func _accept_dynamic_epoch(snapshot_epoch: int, stream: StringName = &"player") 
 
 
 func _on_game_scene_ready_received(peer_id: int, ready_scene_path: String) -> void:
-	if not net.is_host:
+	# Keep a fast client's same-map ready buffered for the replacement world.
+	if not net.is_host or _scene_transitioning:
 		return
 	## 场景身份比较（2026-09-25）：uid:// 与 res:// 必须视为同一张图（见 Net.scene_identity_matches）。
 	## net 在本文件里允许是 harness 注入的 stub，故先探方法再退化为字符串比较。
@@ -5811,6 +5812,9 @@ func _apply_client_pickup_snapshot(states: Array) -> void:
 				# 镜像**，于是两个 id 指向同一节点、后写者覆盖前者（实测：id9 的手雷被 id12
 				# 的喷雾覆盖 → 客户端找不到投掷物源；id1 的霰弹被 id13 的手枪覆盖）。
 				pickup.name = "NetPickup%d" % pickup_id
+				# Runtime oil barrels have no exported texture; restore the map appearance before ready.
+				if is_oil and pickup.has_method("apply_shared_appearance"):
+					pickup.call("apply_shared_appearance")
 				# 镜像节点生命周期归 NetworkWorld 所有：必须在 add_child **之前**置位 ——
 				# weapon_pickup/healing_pickup._ready() 据此跳过 GroundItemCap.register()。
 				# 否则客户端会按本地「地面物上限 8」淘汰镜像节点（queue_free 且不通知这里）
