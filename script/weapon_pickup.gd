@@ -393,6 +393,13 @@ static func apply_weapon_ground_display(pickup: Node2D, wd: WeaponData) -> void:
 ## 关闭（默认）保持「空槽触碰自动拾取」。随机掉落物可透传本选项。
 @export var require_function_key: bool = false
 
+@export_group("无限取用")
+## 2026-11-26 用户需求（死亡岛第三关 Map0030 事件 60~63）：原作「無限固定武器」架
+## —— 取用后**不消失**、可反复拿（对应 RM2K3 里不执行「拾取后开关/消失」的固定武器架）。
+## 单机：不 queue_free、不写 map_pickup_consumed。
+## 联机：Host 拾取事务同样保留该 pickup（见 network_world._try_host_pickup）。
+@export var infinite: bool = false
+
 ## 在线联机中由 NetworkWorld 分配；0 表示离线旧逻辑。
 var network_pickup_id: int = 0
 ## ★来源补给点 key（2026-10-12）：由 random_pickup 预摆实例刷出时透传。
@@ -904,6 +911,17 @@ func _do_pickup() -> void:
 	var slot: String = state.resolve_weapon_slot(weapon_data)
 	var old: WeaponData = state.get_equipped_weapon(slot)
 
+	## 无限武器架：已经装备同一把时不再替换（否则每按一次 D 就在脚下丢一把同名枪 → 刷物品）。
+	## 按 item_id 判定（同 `network_world._try_host_pickup`），避免 duplicate() 实例不同引用漏判。
+	## 只把弹夹补满，让玩家能“取弹”；备弹不重复叠加（见下方 reserve 分支）。
+	if infinite and old != null and not weapon_data.item_id.is_empty() \
+			and old.item_id == weapon_data.item_id:
+		if weapon_data.is_ranged and weapon_data.magazine_capacity > 0:
+			state.set_magazine_ammo(weapon_data.item_id, weapon_data.magazine_capacity)
+		Global.play_pickup_sfx(weapon_data.pickup_sound, weapon_data.pickup_sound_pitch)
+		_hold_timer = 0.0
+		return
+
 	if old:
 		_drop_weapon(old, slot)
 		print("[拾取] 替换 %s 槽: %s → %s" % [slot, old.item_name, weapon_data.item_name])
@@ -932,6 +950,11 @@ func _do_pickup() -> void:
 	## ★`>= 0` 而非 `> 0`：0 = 确实没有备弹（打光了），只有 -1（未携带）才回退初始备弹。
 	## 旧判据把"0 备弹"当成"未设置" → 打光备弹的枪丢出去再捡回来，备弹会回满。
 	var reserve: int = pickup_reserve_ammo if pickup_reserve_ammo >= 0 else weapon_data.initial_reserve_ammo
+	## 无限武器架：备弹只在玩家身上一份都没有时给首次，之后不叠加 —— 否则站架子前
+	## 反复取用能把 initial_reserve_ammo 刷成无限（Hotfix 2026-11-26）。
+	if infinite and reserve > 0 and not weapon_data.ammo_item_id.is_empty() \
+			and state.count_ammo_item(weapon_data.ammo_item_id) > 0:
+		reserve = 0
 	if reserve > 0 and not weapon_data.ammo_item_id.is_empty():
 		var ammo_res: ItemData = _find_ammo_resource(state, weapon_data.ammo_item_id)
 		if ammo_res:
@@ -946,6 +969,12 @@ func _do_pickup() -> void:
 	Global.play_pickup_sfx(weapon_data.pickup_sound, weapon_data.pickup_sound_pitch)
 	## ★地图预摆补给：拾取成功即标记该补给点已消耗（随存档持久化，防重载复活）。
 	## 走 Global 入口而非直接写 quest_flags —— 联机下 Client 会转交 Host 复核。
+	## 无限武器架（2026-11-26）：不消失、不记 consumed；归零长按计时，避免按住时
+	## 满进度后**每帧**重入本函数。
+	if infinite:
+		_hold_timer = 0.0
+		_network_pickup_request_pending = false
+		return
 	if not map_source_key.is_empty():
 		Global.mark_map_pickup_consumed(map_source_key)
 	queue_free()

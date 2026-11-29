@@ -272,8 +272,7 @@ def run_scenario(name: str, spec: dict, keep_logs: bool) -> tuple[bool, str]:
 
     deadline = time.time() + spec["timeout"]
     timed_out = False
-    # 轮询等待：一旦日志里出现"所有期望 *_COMPLETE 齐了"或"任意 *_FAILED"，
-    # 即判定测试已出结论，立刻终止剩余进程，避免已知 bug/挂死场景空等满 timeout。
+    # 失败标记立即收尾；成功标记齐全后留出有界的正常退出窗口，避免误杀成功用例。
     poll_interval = 2.0
     while True:
         if all(p.poll() is not None for _r, p, _h in procs):
@@ -289,6 +288,19 @@ def run_scenario(name: str, spec: dict, keep_logs: bool) -> tuple[bool, str]:
             if exp and not all(m in text for m in exp):
                 all_expected = False
         if any_failed or all_expected:
+            if all_expected and not any_failed:
+                # Markers can precede the fixture's normal ENet disconnect by a few frames.
+                # Give successful fixtures a bounded shared grace period before forced cleanup.
+                grace_deadline = min(deadline, time.time() + 8.0)
+                for _role, process, _handle in procs:
+                    if process.poll() is None:
+                        remaining = grace_deadline - time.time()
+                        if remaining <= 0.0:
+                            break
+                        try:
+                            process.wait(timeout=remaining)
+                        except subprocess.TimeoutExpired:
+                            break
             break
         if time.time() >= deadline:
             timed_out = True

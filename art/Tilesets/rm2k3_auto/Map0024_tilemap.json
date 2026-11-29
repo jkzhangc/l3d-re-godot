@@ -720984,5 +720984,777 @@
     },
     "duration": 0.3,
     "note": "frame 0 的格位即 lower_tiles 里的坐标，右侧连续格为其余帧（水面 3 帧 / Block C 4 帧）"
-  }
+  },
+  "item_pickups": [
+    {
+      "map_id": 24,
+      "event_id": 41,
+      "event_name": "アイテム１",
+      "x": 8,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0041",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "source_variable_id": 1369,
+      "source_variable_name": "L3Dハンドガン系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 339,
+          "source_item_name": "ハンドガン/ﾍﾞﾚｯﾀM92F",
+          "item_id": "pistol_01",
+          "resource_path": "res://object/weapon_pistol.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: ハンドガン/ﾍﾞﾚｯﾀM92F"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 340,
+          "source_item_name": "ハンドガン/S&W M36",
+          "item_id": "pistol_02",
+          "resource_path": "res://object/weapon_pistol_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: ハンドガン/S&W M36"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 341,
+          "source_item_name": "ハンドガン/FN-57",
+          "item_id": "pistol_03",
+          "resource_path": "res://object/weapon_pistol_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ハンドガン/FN-57"
+        },
+        {
+          "page_id": 5,
+          "source_item_id": 342,
+          "source_item_name": "ハンドガン/ﾍﾞﾚｯﾀM93R",
+          "item_id": "pistol_04",
+          "resource_path": "res://object/weapon_pistol_04.tres",
+          "page_value": 4,
+          "mapping_reason": "显式精确别名: ハンドガン/ﾍﾞﾚｯﾀM93R"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        272,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 4 个可达页合并为随机池（变量 1369/L3Dハンドガン系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 42,
+      "event_name": "アイテム２",
+      "x": 9,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0042",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4
+      ],
+      "source_variable_id": 1370,
+      "source_variable_name": "L3Dショットガン系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 367,
+          "source_item_name": "ショットガン/M870",
+          "item_id": "shotgun_01",
+          "resource_path": "res://object/weapon_shotgun.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: ショットガン/M870"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 368,
+          "source_item_name": "ショットガン/ﾍﾞﾈﾘM4",
+          "item_id": "shotgun_02",
+          "resource_path": "res://object/weapon_shotgun_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: ショットガン/ﾍﾞﾈﾘM4"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 369,
+          "source_item_name": "ショットガン/Striker",
+          "item_id": "shotgun_03",
+          "resource_path": "res://object/weapon_shotgun_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ショットガン/Striker"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        304,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1370/L3Dショットガン系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 43,
+      "event_name": "アイテム３",
+      "x": 10,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0043",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3
+      ],
+      "source_variable_id": 1371,
+      "source_variable_name": "L3Dサブマシンガン系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 379,
+          "source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61",
+          "item_id": "smg_01",
+          "resource_path": "res://object/weapon_smg.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 381,
+          "source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/FN-P90",
+          "item_id": "smg_03",
+          "resource_path": "res://object/weapon_smg_03.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: ｻﾌﾞﾏｼﾝｶﾞﾝ/FN-P90"
+        }
+      ],
+      "unmapped_items": [
+        {
+          "page_id": 4,
+          "source_item_id": 382,
+          "source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/MP5",
+          "reason": "未知物品，无精确映射: ｻﾌﾞﾏｼﾝｶﾞﾝ/MP5"
+        }
+      ],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        336,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 2 个可达页合并为随机池（变量 1371/L3Dサブマシンガン系 分档；未映射页 [4]）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 44,
+      "event_name": "アイテム４",
+      "x": 11,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0044",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4
+      ],
+      "source_variable_id": 1372,
+      "source_variable_name": "L3Dｱｻﾙﾄﾗｲﾌﾙ系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 391,
+          "source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/AK-47",
+          "item_id": "rifle_01",
+          "resource_path": "res://object/weapon_rifle.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/AK-47"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 392,
+          "source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/M4-A1",
+          "item_id": "rifle_02",
+          "resource_path": "res://object/weapon_rifle_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/M4-A1"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 393,
+          "source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/FA-MAS",
+          "item_id": "rifle_03",
+          "resource_path": "res://object/weapon_rifle_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/FA-MAS"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        368,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1372/L3Dｱｻﾙﾄﾗｲﾌﾙ系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 45,
+      "event_name": "アイテム５",
+      "x": 12,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0045",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4
+      ],
+      "source_variable_id": 1373,
+      "source_variable_name": "L3Dｽﾅｲﾊﾟｰﾗｲﾌﾙﾙ系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 402,
+          "source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/M700",
+          "item_id": "sniper_01",
+          "resource_path": "res://object/weapon_sniper.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/M700"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 403,
+          "source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ",
+          "item_id": "sniper_02",
+          "resource_path": "res://object/weapon_sniper_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 404,
+          "source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/H&K PSG1",
+          "item_id": "sniper_03",
+          "resource_path": "res://object/weapon_sniper_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/H&K PSG1"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        400,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1373/L3Dｽﾅｲﾊﾟｰﾗｲﾌﾙﾙ系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 46,
+      "event_name": "アイテム６",
+      "x": 13,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0046",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4
+      ],
+      "source_variable_id": 1374,
+      "source_variable_name": "L3Dマグナム系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 355,
+          "source_item_name": "マグナム/ｺﾙﾄｱﾅｺﾝﾀﾞ",
+          "item_id": "magnum_01",
+          "resource_path": "res://object/weapon_magnum.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: マグナム/ｺﾙﾄｱﾅｺﾝﾀﾞ"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 356,
+          "source_item_name": "マグナム/ﾃﾞｻﾞｰﾄｲｰｸﾞﾙ",
+          "item_id": "magnum_02",
+          "resource_path": "res://object/weapon_magnum_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: マグナム/ﾃﾞｻﾞｰﾄｲｰｸﾞﾙ"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 357,
+          "source_item_name": "マグナム/ｴﾝﾄﾞﾌｨｰﾙﾄﾞ",
+          "item_id": "magnum_03",
+          "resource_path": "res://object/weapon_magnum_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: マグナム/ｴﾝﾄﾞﾌｨｰﾙﾄﾞ"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        432,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1374/L3Dマグナム系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 47,
+      "event_name": "アイテム７",
+      "x": 14,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0047",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "source_variable_id": 1380,
+      "source_variable_name": "L3D大型銃系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 421,
+          "source_item_name": "Ｒランチャー/RPG-7",
+          "item_id": "rocket_01",
+          "resource_path": "res://object/weapon_rocket_launcher.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: Ｒランチャー/RPG-7"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 422,
+          "source_item_name": "Ｒランチャー/M202",
+          "item_id": "rocket_02",
+          "resource_path": "res://object/weapon_rocket_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: Ｒランチャー/M202"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 423,
+          "source_item_name": "携帯式地対空ミサイル",
+          "item_id": "rocket_03",
+          "resource_path": "res://object/weapon_rocket_03.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: 携帯式地対空ミサイル"
+        },
+        {
+          "page_id": 5,
+          "source_item_id": 429,
+          "source_item_name": "軽機関銃/M249",
+          "item_id": "mg_01",
+          "resource_path": "res://object/weapon_mg_01.tres",
+          "page_value": 4,
+          "mapping_reason": "显式精确别名: 軽機関銃/M249"
+        },
+        {
+          "page_id": 6,
+          "source_item_id": 431,
+          "source_item_name": "対戦車ﾗｲﾌﾙ/ﾊﾞﾚｯﾄM82",
+          "item_id": "at_rifle_01",
+          "resource_path": "res://object/weapon_at_rifle_01.tres",
+          "page_value": 5,
+          "mapping_reason": "显式精确别名: 対戦車ﾗｲﾌﾙ/ﾊﾞﾚｯﾄM82"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        464,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 5 个可达页合并为随机池（变量 1380/L3D大型銃系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 48,
+      "event_name": "アイテム８",
+      "x": 15,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0048",
+      "page_id": 2,
+      "page_ids": [
+        2,
+        3,
+        4
+      ],
+      "source_variable_id": 1375,
+      "source_variable_name": "L3Dグレラン系",
+      "items": [
+        {
+          "page_id": 2,
+          "source_item_id": 413,
+          "source_item_name": "Ｇﾗﾝﾁｬｰ/M79[炸裂弾]",
+          "item_id": "launcher_01",
+          "resource_path": "res://object/weapon_grenade_launcher.tres",
+          "page_value": 1,
+          "mapping_reason": "显式精确别名: Ｇﾗﾝﾁｬｰ/M79[炸裂弾]"
+        },
+        {
+          "page_id": 3,
+          "source_item_id": 414,
+          "source_item_name": "Ｇﾗﾝﾁｬｰ/Denel-MGL",
+          "item_id": "launcher_02",
+          "resource_path": "res://object/weapon_launcher_02.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: Ｇﾗﾝﾁｬｰ/Denel-MGL"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 415,
+          "source_item_name": "ボウガン",
+          "item_id": "bowgun_01",
+          "resource_path": "res://object/weapon_bowgun.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ボウガン"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        496,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1375/L3Dグレラン系 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 50,
+      "event_name": "アイテム９",
+      "x": 16,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0050",
+      "page_id": 3,
+      "page_ids": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "source_variable_id": 1384,
+      "source_variable_name": "回復形",
+      "items": [
+        {
+          "page_id": 3,
+          "source_item_id": 199,
+          "source_item_name": "緑ハーブ代理",
+          "item_id": "greenherbs_01",
+          "resource_path": "res://object/item_greenherbs.tres",
+          "page_value": 2,
+          "mapping_reason": "显式精确别名: 緑ハーブ代理"
+        },
+        {
+          "page_id": 4,
+          "source_item_id": 196,
+          "source_item_name": "ミネラルウォータ代理",
+          "item_id": "mineralwater_01",
+          "resource_path": "res://object/item_mineralwater.tres",
+          "page_value": 3,
+          "mapping_reason": "显式精确别名: ミネラルウォータ代理"
+        },
+        {
+          "page_id": 5,
+          "source_item_id": 556,
+          "source_item_name": "鎮痛剤",
+          "item_id": "painkiller_01",
+          "resource_path": "res://object/item_painkiller.tres",
+          "page_value": 4,
+          "mapping_reason": "显式精确别名: 鎮痛剤"
+        },
+        {
+          "page_id": 6,
+          "source_item_id": 557,
+          "source_item_name": "アドレナリン",
+          "item_id": "adrenaline_01",
+          "resource_path": "res://object/item_adrenaline.tres",
+          "page_value": 5,
+          "mapping_reason": "显式精确别名: アドレナリン"
+        }
+      ],
+      "unmapped_items": [],
+      "pool_mode": "multi_page",
+      "item_id": "",
+      "resource_path": "",
+      "position": [
+        528,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "同一物品事件的 4 个可达页合并为随机池（变量 1384/回復形 分档；全部页已映射）"
+    },
+    {
+      "map_id": 24,
+      "event_id": 51,
+      "event_name": "アイテム１０",
+      "x": 17,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0051",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 0,
+      "source_value": null,
+      "position": [
+        560,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；显式精确别名: スプレー代理"
+    },
+    {
+      "map_id": 24,
+      "event_id": 52,
+      "event_name": "アイテム１１",
+      "x": 18,
+      "y": 4,
+      "source_key": "rm2k3:map:0024:event:0052",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 0,
+      "source_value": null,
+      "position": [
+        592,
+        144
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；显式精确别名: スプレー代理"
+    },
+    {
+      "map_id": 24,
+      "event_id": 53,
+      "event_name": "固定スプレー４",
+      "x": 281,
+      "y": 26,
+      "source_key": "rm2k3:map:0024:event:0053",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1388,
+      "source_value": 6,
+      "position": [
+        9008,
+        848
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1388/固定スプレー4 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 55,
+      "event_name": "固定スプレー３",
+      "x": 254,
+      "y": 222,
+      "source_key": "rm2k3:map:0024:event:0055",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1387,
+      "source_value": 6,
+      "position": [
+        8144,
+        7120
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1387/固定スプレー3 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 56,
+      "event_name": "固定スプレー５",
+      "x": 56,
+      "y": 215,
+      "source_key": "rm2k3:map:0024:event:0056",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1389,
+      "source_value": 6,
+      "position": [
+        1808,
+        6896
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1389/固定スプレー5 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 57,
+      "event_name": "固定スプレー２",
+      "x": 217,
+      "y": 62,
+      "source_key": "rm2k3:map:0024:event:0057",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1386,
+      "source_value": 6,
+      "position": [
+        6960,
+        2000
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1386/固定スプレー2 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 58,
+      "event_name": "固定スプレー６",
+      "x": 31,
+      "y": 119,
+      "source_key": "rm2k3:map:0024:event:0058",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1390,
+      "source_value": 6,
+      "position": [
+        1008,
+        3824
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1390/固定スプレー6 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 59,
+      "event_name": "固定スプレー１",
+      "x": 241,
+      "y": 38,
+      "source_key": "rm2k3:map:0024:event:0059",
+      "page_id": 2,
+      "source_item_id": 198,
+      "source_item_name": "スプレー代理",
+      "item_id": "first_aid_spray",
+      "resource_path": "res://object/item_first_aid_spray.tres",
+      "source_variable_id": 1385,
+      "source_value": 6,
+      "position": [
+        7728,
+        1232
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1385/固定スプレー1 非零）；显式精确别名: スプレー代理",
+      "empty_weight": 5.0,
+      "empty_ratio": 0.8333,
+      "rnd_range": [
+        1,
+        6
+      ]
+    },
+    {
+      "map_id": 24,
+      "event_id": 66,
+      "event_name": "墓堀道具",
+      "x": 210,
+      "y": 65,
+      "source_key": "rm2k3:map:0024:event:0066",
+      "page_id": 2,
+      "source_item_id": 316,
+      "source_item_name": "シャベル",
+      "item_id": "shovel",
+      "resource_path": "res://object/weapon_shovel.tres",
+      "source_variable_id": 0,
+      "source_value": null,
+      "position": [
+        6736,
+        2096
+      ],
+      "generator": "rm2k3_fixed_pickup_v1",
+      "mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；显式精确别名: シャベル"
+    }
+  ],
+  "item_pickups_export_ok": true,
+  "item_pickups_preserve_keys": [
+    "rm2k3:map:0024:event:0060",
+    "rm2k3:map:0024:event:0061",
+    "rm2k3:map:0024:event:0062",
+    "rm2k3:map:0024:event:0063",
+    "rm2k3:map:0024:event:0064",
+    "rm2k3:map:0024:event:0065",
+    "rm2k3:map:0024:event:0067",
+    "rm2k3:map:0024:event:0068",
+    "rm2k3:map:0024:event:0099"
+  ],
+  "item_pickups_report": "Map0024_item_pickups_report.json"
 }

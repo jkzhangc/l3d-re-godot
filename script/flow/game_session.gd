@@ -146,6 +146,20 @@ func _replace_map(path: String, packed: PackedScene) -> void:
 	if tree == null:
 		_changing = false
 		return
+	## 名单等非地图UI走引擎整场切换，不能装入MapHost；先验证再释放旧图。
+	var next_scene: Node = packed.instantiate()
+	if not next_scene is Node2D:
+		next_scene.free()
+		_changing = false
+		var err: Error = tree.change_scene_to_packed(packed)
+		if err != OK:
+			push_error("[GameSession] UI切场失败：%s (%s)" % [path, error_string(err)])
+		else:
+			# UI场景没有地图GameInit替它收起联网切场的加载遮罩。
+			var global: Node = tree.root.get_node_or_null("Global")
+			if global != null:
+				global.call("hide_loading_screen")
+		return
 	var old: Node = tree.current_scene
 	if is_instance_valid(active_map):
 		old = active_map
@@ -160,12 +174,9 @@ func _replace_map(path: String, packed: PackedScene) -> void:
 		old.queue_free()
 		await tree.process_frame
 	if not is_inside_tree() or _closing:
+		next_scene.free()
 		return
-	var map: Node2D = packed.instantiate() as Node2D
-	if map == null:
-		_changing = false
-		push_error("[GameSession] 目标地图根不是Node2D：%s" % path)
-		return
+	var map := next_scene as Node2D
 	# current_scene只能是root直接子节点；业务地图身份统一走MapLocator。
 	tree.current_scene = self
 	# 子节点_ready之前设置活动地图，保证随机拾取键使用源地图相对路径。

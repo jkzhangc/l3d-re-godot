@@ -121,7 +121,8 @@ def group_of(rec):
     if cls == "ThrowableData" or t == 8:
         return "投掷物"
     if cls == "WeaponData" or t == 3:
-        return "主武器（远程）" if rec.get("is_ranged") else "副武器 / 近战"
+        # Godot 不序列化默认值；直接调用分类函数也必须与 WeaponData 默认 true 一致。
+        return "主武器（远程）" if rec.get("is_ranged", True) else "副武器 / 近战"
     if t == 6:
         return "治疗品"
     if t == 7:

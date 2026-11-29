@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://script/key_item_pickup.gd" id="1_pick"]
+
+[node name="KeyItemPickup" type="Node2D"]
+script = ExtResource("1_pick")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+region_enabled = true
+
+[node name="HintLabel" type="Label" parent="."]
+offset_left = -180.0
+offset_top = -78.0
+offset_right = 180.0
+offset_bottom = -54.0
+horizontal_alignment = 1
+visible = false

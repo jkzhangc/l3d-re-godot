@@ -555,6 +555,71 @@ func physics_update(delta: float) -> void:
 	_move_with_stuck_recovery(character, move_dir, speed, delta)
 	_push_apart_from_other_enemies(character, delta, move_dir)
 
+## Idle 调查固定坐标时复用本实例的路径，不调用 enter、不触碰玩家目标。
+func reset_point_path() -> void:
+	_path.clear()
+	_path_idx = 0
+	_repath_timer = 0.0
+	_stuck_frames = 0
+	_wp_best_dist = 1e30
+	_wp_tracked_idx = -1
+	var shape: CollisionShape2D = character.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	_collision_half = Vector2(12.0, 14.0)
+	if shape != null and shape.shape is RectangleShape2D:
+		_collision_half = (shape.shape as RectangleShape2D).size * 0.5
+	_body_half = _collision_half
+
+
+## 返回 true 表示到达声源或其最近可站航点；无路/构建中只等待，绝不直冲或跳过拐点。
+func move_toward_point(point: Vector2, speed: float, delta: float) -> bool:
+	var enemy: CharacterBody2D = character
+	enemy.velocity = Vector2.ZERO
+	if enemy.global_position.distance_to(point) <= WAYPOINT_RADIUS:
+		enemy.update_moving(false)
+		return true
+	_build_step()
+	_repath_timer = maxf(0.0, _repath_timer - delta)
+	_update_stuck_state(enemy)
+	if _stuck_frames >= STUCK_SKIP_FRAMES:
+		reset_point_path()
+		_repath_timer = REPATH_INTERVAL
+	if _path.is_empty():
+		if _repath_timer > 0.0:
+			enemy.update_moving(false)
+			return false
+		_repath_timer = REPATH_FAIL_INTERVAL
+		if not _ensure_astar_grid():
+			_repath_timer = REPATH_INTERVAL
+			enemy.update_moving(false)
+			return false
+		_path = _find_path(enemy.global_position, point)
+		_path_idx = 0
+		if _path.is_empty():
+			enemy.update_moving(false)
+			return false
+	# 紧贴航点再转弯，避免宽容差提前切角后被航段硬校验永远挡住。
+	while _path_idx < _path.size() \
+			and enemy.global_position.distance_to(_path[_path_idx]) <= 1.0:
+		_path_idx += 1
+	if _path_idx >= _path.size():
+		enemy.update_moving(false)
+		return true
+	var waypoint: Vector2 = _path[_path_idx]
+	if not _segment_followable(enemy.global_position, waypoint):
+		_path.clear()
+		_repath_timer = REPATH_INTERVAL
+		enemy.update_moving(false)
+		return false
+	var direction: Vector2 = (waypoint - enemy.global_position).normalized()
+	var step_speed: float = minf(maxf(speed, 0.0), enemy.global_position.distance_to(waypoint) / maxf(delta, 0.001))
+	enemy.velocity = direction * step_speed
+	enemy.update_facing_from_direction(direction)
+	enemy.update_moving(step_speed > 0.0)
+	_move_with_stuck_recovery(enemy, direction, step_speed, delta)
+	_push_apart_from_other_enemies(enemy, delta, direction)
+	return false
+
+
 # 移动工具
 # ═══════════════════════════════════════
 

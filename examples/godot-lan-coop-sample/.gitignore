@@ -1,0 +1,4 @@
+# Godot 导入缓存与临时文件，不属于源码
+.godot/
+*.tmp
+*.translation

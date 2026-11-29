@@ -72,6 +72,9 @@ func _run() -> void:
 		var resolved: ItemData = null
 		if data is WeaponData:
 			weapons += 1
+			var expected_group: String = "主武器（远程）" if (data as WeaponData).is_ranged else "副武器 / 近战"
+			_check(str(entry.get("group", "")) == expected_group,
+				"收藏目录分类匹配真实 WeaponData（含未序列化默认值） " + data.item_id)
 			resolved = WHITELIST.weapon_by_id(data.item_id)
 		elif data is ThrowableData:
 			throwables += 1

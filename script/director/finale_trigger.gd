@@ -5,7 +5,7 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
 ## 系统：关卡流程 ｜ 层：玩法（Node2D，关卡作者标记）
-## 联机：**Host 权威** —— Client 触发 = 向 Host 请求，Host 广播 ED 给全体（见 HoldoutMachine）
+## 联机：Host权威校验条件/距离 → 各端演出 → 全员完成屏障 → Host提交标准ED，不依赖防守机器。
 ## 职责：独立摆放的「触发最终 ED」节点：VX 行走图 + 靠近提示 + 确定键。
 ##       触发后交给场景里的 HoldoutMachine 走它那条 ED 路径
 ##       （`start_finale_ending()` → 黑屏 → 角色结局 → 总结 → 名单）。
@@ -21,7 +21,7 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ##   ① 实例化 `object/finale_trigger.tscn` 摆到目标位置；
 ##   ② 拖入行走图、选角色格 / 朝向；
 ##   ③ `machine_path` 留空 = 自动用**场景里最近的** HoldoutMachine（推荐）；
-##      场景里没有机器时会走本机兜底（联机下直接拒绝，见 `_start_local_ending`）。
+##      场景没有机器时仍可单人/多人撤离：Host提交后各端接标准CampaignEnding。
 ##   ④ 需要挡路就保留「碰撞」组的 default（32×32 实体层 33，与医疗箱同款）。
 
 const FRAME_W: int = 48
@@ -84,6 +84,22 @@ const EVAC_GATE := preload("res://script/director/evac_gate.gd")
 ## 本机兜底时播放的音效（有机器时以机器上的 `ending_sound` 为准）。
 @export var ending_sound: AudioStream
 
+@export_group("自定义撤离条件")
+## 指定容器全部装满后才可撤离；相对本节点或源地图根。空数组 = 不要求油桶。
+@export var required_oil_containers: Array[NodePath] = []
+## 所有任务标记均为true才可撤离；空数组 = 不要求标记。
+@export var required_flags: Array[String] = []
+## 可选自定义条件节点，须实现 can_evacuate() -> bool；找不到/接口不符时拒绝撤离。
+@export var condition_node_path: NodePath
+## 条件尚未满足时的提示；满足后直接复用 interact_label。
+@export var unavailable_label: String = "暂时无法撤离"
+
+@export_group("撤离前演出")
+## 自定义剧情编辑器里的key。空 = 不演出，按原流程直接进入ED。
+@export var presentation_story_key: String = ""
+## 演出上下文节点（相对本触发器）；空 = 本触发器，剧情步骤里的self表示该节点。
+@export var presentation_target_path: NodePath
+
 @export_group("撤离条件（联机）")
 ## 联机时要求**所有存活玩家**都在 `gather_radius` 内才能起 ED（单机不检查）。
 ## 2026-11-21 用户确认：倒地/死亡玩家不阻塞，只要求存活的到齐。
@@ -104,6 +120,16 @@ var _facing_index: int = 0
 var _facing_timer: float = 0.0
 var _can_trigger: bool = false
 var _triggered: bool = false
+var _request_pending: bool = false
+var _request_msec: int = 0
+var _presentation_token: int = 0
+var _presentation_done: bool = false
+var _ending_started: bool = false
+var _presentation_lock: bool = false
+var _presentation_enemy_freeze: bool = false
+var _playback: Node
+signal presentation_started(token: int)
+signal presentation_completed(token: int)
 ## 撤离到齐状态（每帧刷新；单机恒 ready）
 var _evac_near: int = 0
 var _evac_total: int = 0
@@ -120,6 +146,7 @@ func _ready() -> void:
 	_facing_timer = facing_duration
 	if Engine.is_editor_hint():
 		return
+	add_to_group("finale_trigger")
 
 
 func _process(delta: float) -> void:
@@ -144,7 +171,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or _triggered:
+	if Engine.is_editor_hint() or _triggered or Global.actions_locked or get_tree().paused:
 		return
 	## 隐藏时不能互动（2026-10-28 用户实测：被隐藏的触发器仍能按确定键起 ED）。
 	if not is_visible_in_tree() or not _can_trigger:
@@ -161,24 +188,204 @@ func _unhandled_input(event: InputEvent) -> void:
 # 触发
 # ═══════════════════════════════════════
 
-## 手动 / 交互触发入口（幂等：one_shot 时只生效一次）。
+## 手动 / 交互同一入口。联机只提交节点键，Host重查条件、距离和存活状态。
 func trigger() -> void:
-	if one_shot and _triggered:
+	if _triggered or _ending_started or Global.actions_locked:
 		return
-	## 程序化调用也守同一道门（联机存活队友未到齐 → 不开 ED）
+	if _request_pending and Time.get_ticks_msec() - _request_msec < 1000:
+		return
+	if not can_evacuate():
+		return
+	if _is_online_session():
+		var world: Node = _network_world()
+		if world == null or not world.has_method("request_finale_trigger"):
+			return
+		_request_pending = true
+		_request_msec = Time.get_ticks_msec()
+		world.call("request_finale_trigger", _network_path())
+		return
+	begin_synced_presentation(1)
+
+
+func reset_network_request() -> void:
+	_request_pending = false
+
+
+## Host权威与本地提示共用条件。指定坏路径必须拒绝，不能静默放行。
+func can_evacuate() -> bool:
 	_refresh_evac_state()
-	if not _evac_ready:
+	return is_visible_in_tree() and _custom_conditions_met() and _evac_ready
+
+
+func _custom_conditions_met() -> bool:
+	for path: NodePath in required_oil_containers:
+		var container: Node = _resolve_condition_node(path)
+		if container == null or not container.is_in_group("oil_barrel_container") or not container.has_method("is_full") or not bool(container.call("is_full")):
+			return false
+	for flag: String in required_flags:
+		if flag.is_empty() or not Global.has_quest_flag(flag):
+			return false
+	if not condition_node_path.is_empty():
+		var node: Node = _resolve_condition_node(condition_node_path)
+		if node == null or node == self or not node.has_method("can_evacuate") or not bool(node.call("can_evacuate")):
+			return false
+	return true
+
+
+func _resolve_condition_node(path: NodePath) -> Node:
+	if path.is_empty() or path.is_absolute():
+		return null
+	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var candidate: Node = get_node_or_null(path)
+	if candidate == null and root != null:
+		candidate = root.get_node_or_null(path)
+	if root == null or candidate == null:
+		return null
+	return candidate if root == candidate or root.is_ancestor_of(candidate) else null
+
+
+func get_presentation_story_key() -> String:
+	return presentation_story_key
+
+
+## 各端收到同一token后按本地数据执行；不接受客户端传资源或任意步骤。
+func begin_synced_presentation(token: int) -> void:
+	if token <= 0 or _ending_started or (_triggered and token <= _presentation_token):
 		return
+	_presentation_token = token
+	_presentation_done = false
+	_request_pending = false
 	_triggered = true
 	_hide_label()
-	var machine: Node = _resolve_machine()
-	if machine != null and machine.has_method("start_finale_ending"):
-		print("[FinaleTrigger] %s → 交给防守机器 %s 起 ED" % [name, machine.name])
-		## 把触发点与半径一起交给机器：Host 端按**这个位置**校验全员到齐，
-		## 而不是按机器自己的位置（触发器可能离机器很远）。
-		machine.call("start_finale_ending", global_position, gather_radius)
+	if not _presentation_lock:
+		_presentation_lock = true
+		Global.lock_movement()
+		Global.lock_actions()
+	if not _is_online_session():
+		for player: Node2D in Players.all_entities():
+			player.set_meta("finale_cinematic", true)
+	## 撤离演出是全员事务：单/多人均冻结敌人，持有到取消或离开地图。
+	if not _presentation_enemy_freeze:
+		_presentation_enemy_freeze = true
+		Global.freeze_enemies()
+	presentation_started.emit(token)
+	if presentation_story_key.is_empty():
+		_on_presentation_finished(true)
 		return
-	_start_local_ending()
+	var story_data: Script = load("res://script/story/story_script_data.gd") as Script
+	if not bool(story_data.call("has_script", presentation_story_key)):
+		_on_presentation_finished(false)
+		return
+	var context: Node = self if presentation_target_path.is_empty() else _resolve_condition_node(presentation_target_path)
+	if context == null:
+		_on_presentation_finished(false)
+		return
+	var playback_script: Script = load("res://script/story/story_playback.gd") as Script
+	_playback = playback_script.new()
+	add_child(_playback)
+	_playback.connect("finished", _on_presentation_finished, CONNECT_ONE_SHOT)
+	var state: PlayerState = Players.get_active_state()
+	var cname: String = state.character.character_name if state != null and state.character != null else ""
+	_playback.call("play_key", presentation_story_key, cname, context)
+
+
+func _on_presentation_finished(success: bool) -> void:
+	if not success:
+		push_warning("[FinaleTrigger] 撤离演出配置失败：" + presentation_story_key)
+		if _is_online_session():
+			var world: Node = _network_world()
+			if world != null:
+				world.call("finale_presentation_failed", _network_path(), _presentation_token)
+		else:
+			cancel_synced_presentation(_presentation_token)
+		return
+	_presentation_done = true
+	presentation_completed.emit(_presentation_token)
+	if _is_online_session():
+		var world: Node = _network_world()
+		if world != null:
+			world.call("finale_presentation_finished", _network_path(), _presentation_token)
+	else:
+		finish_synced_presentation(_presentation_token)
+
+
+## 只有Host广播commit后才进入原有ED；本端播完不提前跳过其他玩家。
+func finish_synced_presentation(token: int) -> void:
+	if _ending_started or token != _presentation_token:
+		return
+	_ending_started = true
+	## 中途加入者可能在start后立即收到已提交的commit；终止尚未播完的本地步骤，
+	## 释放动作锁但保留色调节点直至切图，不能让计时器在ED背后继续改世界。
+	if is_instance_valid(_playback):
+		if _playback.is_connected("finished", _on_presentation_finished):
+			_playback.disconnect("finished", _on_presentation_finished)
+		_playback.call("cancel")
+	var machine: Node = _resolve_machine()
+	if _is_online_session():
+		if machine != null and machine.has_method("apply_remote_ending"):
+			machine.call("apply_remote_ending", ending_fade_seconds)
+		else:
+			_start_local_ending(true)
+	elif machine != null and machine.has_method("start_finale_ending"):
+		machine.call("start_finale_ending", global_position, gather_radius)
+	else:
+		_start_local_ending()
+	_release_presentation_lock()
+
+
+func _release_presentation_lock() -> void:
+	if _presentation_lock:
+		_presentation_lock = false
+		Global.unlock_actions()
+		Global.unlock_movement()
+
+
+func _exit_tree() -> void:
+	_release_presentation_lock()
+	_release_enemy_freeze()
+
+
+func _release_enemy_freeze() -> void:
+	if _presentation_enemy_freeze:
+		_presentation_enemy_freeze = false
+		Global.unfreeze_enemies()
+
+
+func cancel_synced_presentation(token: int) -> void:
+	if token != _presentation_token or _ending_started:
+		return
+	if is_instance_valid(_playback):
+		if _playback.is_connected("finished", _on_presentation_finished):
+			_playback.disconnect("finished", _on_presentation_finished)
+		_playback.call("cancel")
+		_playback.queue_free()
+	_playback = null
+	_release_presentation_lock()
+	_release_enemy_freeze()
+	if not _is_online_session():
+		for player: Node2D in Players.all_entities():
+			player.remove_meta("finale_cinematic")
+	_triggered = false
+	_request_pending = false
+	_presentation_token = 0
+	_presentation_done = false
+
+
+func _network_world() -> Node:
+	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	return root.find_child("NetworkWorld", true, false) if root != null else null
+
+
+func _network_path() -> NodePath:
+	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	return root.get_path_to(self) if root != null else NodePath()
+
+
+## 剧情 direction 步骤入口（实际渲染由既有VX帧解析负责）。
+func set_story_direction(value: int) -> void:
+	walk_direction = clampi(value, 0, 3)
+	facing_animated = false
+	_refresh_sprite()
 
 
 ## 目标机器：`machine_path` 优先（相对本节点 → 相对场景根）；留空则取场景里**最近**的一台。
@@ -207,13 +414,13 @@ func _resolve_machine() -> Node:
 
 
 ## 场景里没有防守机器时的**本机兜底**：直接起一段本地 ED。
-## ⚠ 联机下拒绝：没有机器就没有「Host 广播 ED」的通道，各端各自起会时序分叉。
-func _start_local_ending() -> void:
+## 联机仅在收到Host提交后调用（host_authorized=true），禁止任意本地提前进ED。
+func _start_local_ending(host_authorized: bool = false) -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
-	if _is_online_session():
-		print("[FinaleTrigger] 联机会话里找不到 HoldoutMachine → 拒绝本机起 ED（ED 必须由 Host 广播）")
+	if _is_online_session() and not host_authorized:
+		print("[FinaleTrigger] 未经Host提交，不允许本机直接起ED")
 		_triggered = false
 		return
 	## 单一所有者不变量（与 HoldoutMachine._begin_ending 同款）：先收掉残留的 ED 所有者。
@@ -226,7 +433,7 @@ func _start_local_ending() -> void:
 	ending.set("fade_seconds", ending_fade_seconds)
 	tree.root.add_child(ending)
 	ending.call("start")
-	print("[FinaleTrigger] 场景里没有 HoldoutMachine → 本机直接起 ED")
+	print("[FinaleTrigger] 进入标准CampaignEnding（Host提交=%s）" % host_authorized)
 
 
 # ═══════════════════════════════════════
@@ -355,11 +562,13 @@ func _refresh_evac_state() -> void:
 func _update_label() -> void:
 	if _label == null:
 		return
-	var show: bool = _can_trigger and not _triggered and is_visible_in_tree()
+	var show: bool = _can_trigger and not _triggered and is_visible_in_tree() and not Global.actions_locked
 	_label.visible = show
 	if not show:
 		return
-	if _evac_ready:
+	if not _custom_conditions_met():
+		_label.text = unavailable_label
+	elif _evac_ready:
 		_label.text = interact_label
 	else:
 		_label.text = "%s（等待队友 %d/%d）" % [interact_label, _evac_near, _evac_total]

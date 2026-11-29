@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Characters/木箱.png" id="1_box"]
+[ext_resource type="Script" path="res://script/item_data.gd" id="2_item"]
+
+[resource]
+script = ExtResource("2_item")
+item_id = "dorayaki"
+item_name = "铜锣烧"
+item_type = 2
+description = "哆啦A梦最爱吃的铜锣烧。装在被遗忘在仓库里的点心里，得拿去交给在后院等着的哆啦A梦。"
+pickup_texture = ExtResource("1_box")
+pickup_char_idx = 0
+pickup_direction = 2
+pickup_requires_function_key = true

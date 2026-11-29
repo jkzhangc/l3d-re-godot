@@ -380,6 +380,13 @@ func _run_auto_client_team_wipe_test() -> void:
 	print("[NetworkWorld] AUTO_TEAM_WIPE_CLIENT_FADE_OK")
 
 
+func _finish_auto_host_after_client_leave() -> void:
+	# 团灭有独立的双方收尾协程；普通 smoke 的提前退出会抢掉 Host 恢复断言。
+	if _is_auto_team_wipe_test():
+		return
+	super._finish_auto_host_after_client_leave()
+
+
 ## 第二次进图（团灭重载后）的 Host 验证：客户端已回到场景，所有会话状态满血
 ## （团灭重置 + spawn 兜底），且没有任何玩家带着倒地/死亡 entry 标记。
 func _run_auto_host_team_wipe_verify() -> void:

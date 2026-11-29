@@ -135,6 +135,9 @@ static func sync_item_pickups(map: Node2D, data: Dictionary) -> Dictionary:
 		pool.set("items", pool_items)
 		pool.set("weights", pool_weights)
 		point.set("pool", pool)
+		## 2026-11-26：原作「無限固定武器」架 —— 取用后不消失、可反复拿。
+		if entry.has("infinite"):
+			point.set("infinite", bool(entry.get("infinite", false)))
 		point.position = Vector2(float(entry.get("x", 0)) * 32.0 + 16.0,
 			float(entry.get("y", 0)) * 32.0 + 16.0)
 		point.set_meta(GENERATOR_META, PICKUP_GENERATOR)

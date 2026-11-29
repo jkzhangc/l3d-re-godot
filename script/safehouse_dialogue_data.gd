@@ -52,6 +52,7 @@ const STAGE_AFTER_SUMMARY: String = "b"
 ## 只有第二战役的 Map0014 / Map0018 用到；没有这批的图不会多出一页。
 const STAGE_CLOSING: String = "c"
 
+# ==== SAFEHOUSE_DATA_BEGIN ====
 const DIALOGUES: Dictionary = {
 	## ── 第一章 · 起始安全屋（Map0139，A/B 各 10 人 / 共 30 行）──
 	"ch1_start": {
@@ -390,8 +391,24 @@ const DIALOGUES: Dictionary = {
 	## ── 死亡岛 · 第三章 结束安全屋（Map0032 セーフハウス），2 批 / 共 29 行 ──
 	## 这张图多了固定的多啦A梦对话：迎接 → 10 人应答 → 说明（4 屏）→ 10 人道谢 → 收尾。
 	## NPC 页由 `npc` 单独存放，展示时插在角色页之间；其他角色仍走 a/b 两批。
+	## 实核 Map0032/事件147「全マップ共通処理１」第2页，必须读取 0x34（条件块也能误解析）。
+	## 指令54 あたり1 [100,50,50]，55 等待[5,0]；头像依次为2 / 2,11,2,2 / 2（4×4，0起）。
+	## 公共815的关门/到达声属于章节结算，不在这里重复；公共814仅处理角色选择。
 	"death3_end": {
 		"npc_name": "多啦A梦",
+		"npc_presentation": {
+			"a": [{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 2, "before": [
+				{"type": "sound", "path": "res://sound/あたり1.ogg", "volume_db": 0.0, "pitch": 0.5, "pan": 0.5},
+				{"type": "wait", "seconds": 0.5}
+			]}],
+			"b": [
+				{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 2},
+				{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 11},
+				{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 2},
+				{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 2}
+			],
+			"c": [{"portrait": "res://art/Face/主人公顔.png", "portrait_index": 2}]
+		},
 		"npc": {
 			"a": [["啊、你好。", "我是多啦A梦。"]],
 			"b": [
@@ -428,6 +445,9 @@ const DIALOGUES: Dictionary = {
 		},
 	},
 }
+# ==== SAFEHOUSE_DATA_END ====
+
+const BINDINGS := preload("res://script/safehouse_dialogue_bindings.gd")
 
 ## 场景路径关键词 → 台词表 key（按顺序匹配，先命中先用）。
 const SCENE_KEYS: Array = [
@@ -452,6 +472,24 @@ const SCENE_KEYS: Array = [
 
 ## 该场景是否有安全屋台词；返回空串表示没有。
 static func key_for_scene(scene_path: String) -> String:
+	return resolve_scene_key(scene_path, BINDINGS.MAP_BINDINGS)
+
+
+## 显式覆盖优先于历史关键词规则，包括空串禁用；测试和编辑器预览也走此入口。
+static func resolve_scene_key(scene_path: String, overrides: Dictionary) -> String:
+	var path: String = scene_path
+	if path.begins_with("uid://"):
+		var uid: int = ResourceUID.text_to_id(path)
+		if ResourceUID.has_id(uid):
+			path = ResourceUID.get_id_path(uid)
+	path = path.replace("\\", "/").simplify_path()
+	if overrides.has(path):
+		var explicit: Variant = overrides[path]
+		return str(explicit) if explicit is String and (explicit == "" or DIALOGUES.has(explicit)) else ""
+	return automatic_key_for_scene(path)
+
+
+static func automatic_key_for_scene(scene_path: String) -> String:
 	for pair: Array in SCENE_KEYS:
 		if scene_path.contains(str(pair[0])):
 			return str(pair[1])
@@ -560,3 +598,18 @@ static func npc_pages_for(key: String, stage: String) -> Array:
 	var npc: Dictionary = (DIALOGUES[key] as Dictionary).get("npc", {})
 	var value: Variant = npc.get(stage, [])
 	return value if value is Array else []
+
+
+## 展示元数据与原台词分离；页号与 npc[stage] 对齐，不改变 A/B/C 角色抽取。
+static func npc_entries_for(key: String, stage: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var data: Dictionary = DIALOGUES.get(key, {})
+	var presentation: Dictionary = data.get("npc_presentation", {})
+	var metadata: Array = presentation.get(stage, [])
+	var pages: Array = npc_pages_for(key, stage)
+	for index: int in pages.size():
+		var entry: Dictionary = metadata[index].duplicate(true) if index < metadata.size() else {}
+		entry["lines"] = pages[index].duplicate()
+		entry["speaker"] = npc_name(key)
+		out.append(entry)
+	return out

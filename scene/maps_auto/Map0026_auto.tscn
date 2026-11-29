@@ -1,25 +1,974 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://script/map/map_context.gd" id="1_8xcyu"]
-[ext_resource type="TileSet" path="res://tres/Map0026_lower_tileset.tres" id="2_2amlq"]
-[ext_resource type="TileSet" path="res://tres/Map0026_upper_tileset.tres" id="3_immlc"]
+[ext_resource type="Script" path="res://script/map/map_context.gd" id="1_nlm3j"]
+[ext_resource type="TileSet" path="res://tres/Map0026_lower_tileset.tres" id="2_8pmma"]
+[ext_resource type="PackedScene" path="res://object/random_pickup.tscn" id="3_ktktb"]
+[ext_resource type="Script" path="res://script/random_pickup.gd" id="4_r4iv8"]
+[ext_resource type="Resource" path="res://object/item_first_aid_spray.tres" id="5_pcm8u"]
+[ext_resource type="Script" path="res://script/director/drop_pool_data.gd" id="6_xyosl"]
+[ext_resource type="TileSet" path="res://tres/Map0026_upper_tileset.tres" id="7_qh6w8"]
+[ext_resource type="Resource" path="res://object/weapon_pistol.tres" id="7_vkg1p"]
+[ext_resource type="Resource" path="res://object/weapon_pistol_02.tres" id="8_kegub"]
+[ext_resource type="Resource" path="res://object/weapon_pistol_03.tres" id="9_qsnl8"]
+[ext_resource type="Resource" path="res://object/weapon_pistol_04.tres" id="10_d3jsi"]
+[ext_resource type="Resource" path="res://object/weapon_shotgun.tres" id="11_l6bdc"]
+[ext_resource type="Resource" path="res://object/weapon_shotgun_02.tres" id="12_euyik"]
+[ext_resource type="Resource" path="res://object/weapon_shotgun_03.tres" id="13_wd75o"]
+[ext_resource type="Resource" path="res://object/weapon_smg.tres" id="14_uka0f"]
+[ext_resource type="Resource" path="res://object/weapon_smg_03.tres" id="15_pt61q"]
+[ext_resource type="Resource" path="res://object/weapon_rocket_launcher.tres" id="16_rq2bc"]
+[ext_resource type="Resource" path="res://object/weapon_rocket_02.tres" id="17_i0gw0"]
+[ext_resource type="Resource" path="res://object/weapon_rocket_03.tres" id="18_mo7wu"]
+[ext_resource type="Resource" path="res://object/weapon_mg_01.tres" id="19_c3hqh"]
+[ext_resource type="Resource" path="res://object/weapon_at_rifle_01.tres" id="20_v711j"]
+[ext_resource type="Resource" path="res://object/weapon_rifle.tres" id="21_8e8rl"]
+[ext_resource type="Resource" path="res://object/weapon_rifle_02.tres" id="22_0452c"]
+[ext_resource type="Resource" path="res://object/weapon_rifle_03.tres" id="23_ddtof"]
+[ext_resource type="Resource" path="res://object/weapon_sniper.tres" id="24_wnbmu"]
+[ext_resource type="Resource" path="res://object/weapon_sniper_02.tres" id="25_bh6e3"]
+[ext_resource type="Resource" path="res://object/weapon_sniper_03.tres" id="26_yr121"]
+[ext_resource type="Resource" path="res://object/weapon_magnum.tres" id="27_xlfyj"]
+[ext_resource type="Resource" path="res://object/weapon_magnum_02.tres" id="28_fhssk"]
+[ext_resource type="Resource" path="res://object/weapon_magnum_03.tres" id="29_jfpeg"]
+[ext_resource type="Resource" path="res://object/weapon_grenade_launcher.tres" id="30_vg66i"]
+[ext_resource type="Resource" path="res://object/weapon_launcher_02.tres" id="31_0k2fh"]
+[ext_resource type="Resource" path="res://object/weapon_bowgun.tres" id="32_am5ig"]
+[ext_resource type="Resource" path="res://object/item_grenade.tres" id="33_n81u5"]
+[ext_resource type="Resource" path="res://object/item_acid_bottle.tres" id="34_d2pqf"]
+[ext_resource type="Resource" path="res://object/item_molotov.tres" id="35_nfkyj"]
+[ext_resource type="Resource" path="res://object/item_bolt_grenade.tres" id="36_u7y4k"]
+[ext_resource type="Resource" path="res://object/item_nitrogen.tres" id="37_maic2"]
+[ext_resource type="Resource" path="res://object/item_throwing_knife.tres" id="38_i6t40"]
+[ext_resource type="Resource" path="res://object/weapon_combat_knife.tres" id="39_wg2k3"]
+[ext_resource type="Resource" path="res://object/weapon_metal_bat.tres" id="40_ugqjx"]
+[ext_resource type="Resource" path="res://object/weapon_fire_axe.tres" id="41_6eptp"]
+[ext_resource type="Resource" path="res://object/weapon_sledgehammer.tres" id="42_siogu"]
+[ext_resource type="Resource" path="res://object/weapon_shovel.tres" id="43_e1wsw"]
+[ext_resource type="Resource" path="res://object/weapon_pipe.tres" id="44_aggry"]
+[ext_resource type="Resource" path="res://object/weapon_fire_extinguisher.tres" id="44_kegub"]
+[ext_resource type="Resource" path="res://object/item_greenherbs.tres" id="45_8qv7f"]
+[ext_resource type="Resource" path="res://object/item_mineralwater.tres" id="46_47dko"]
+[ext_resource type="Resource" path="res://object/item_painkiller.tres" id="47_gdkk4"]
+[ext_resource type="Resource" path="res://object/item_adrenaline.tres" id="48_5taf2"]
 
-[node name="Map0026" type="Node2D" unique_id=1400684412]
-script = ExtResource("1_8xcyu")
+[sub_resource type="Resource" id="Resource_qsnl8"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("5_pcm8u")])
+weights = Array[float]([1.0])
+
+[sub_resource type="Resource" id="Resource_d3jsi"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("7_vkg1p"), ExtResource("8_kegub"), ExtResource("9_qsnl8"), ExtResource("10_d3jsi")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_l6bdc"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("11_l6bdc"), ExtResource("12_euyik"), ExtResource("13_wd75o")])
+weights = Array[float]([1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_euyik"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("14_uka0f"), ExtResource("15_pt61q")])
+weights = Array[float]([1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_wd75o"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("16_rq2bc"), ExtResource("17_i0gw0"), ExtResource("18_mo7wu"), ExtResource("19_c3hqh"), ExtResource("20_v711j")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_uka0f"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("21_8e8rl"), ExtResource("22_0452c"), ExtResource("23_ddtof")])
+weights = Array[float]([1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_pt61q"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("24_wnbmu"), ExtResource("25_bh6e3"), ExtResource("26_yr121")])
+weights = Array[float]([1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_rq2bc"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("27_xlfyj"), ExtResource("28_fhssk"), ExtResource("29_jfpeg")])
+weights = Array[float]([1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_i0gw0"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("30_vg66i"), ExtResource("31_0k2fh"), ExtResource("32_am5ig")])
+weights = Array[float]([1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_mo7wu"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("33_n81u5"), ExtResource("34_d2pqf"), ExtResource("35_nfkyj"), ExtResource("36_u7y4k"), ExtResource("37_maic2"), ExtResource("38_i6t40")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_c3hqh"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("39_wg2k3"), ExtResource("40_ugqjx"), ExtResource("41_6eptp"), ExtResource("42_siogu"), ExtResource("43_e1wsw"), ExtResource("44_kegub"), ExtResource("44_aggry")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_v711j"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("39_wg2k3"), ExtResource("40_ugqjx"), ExtResource("41_6eptp"), ExtResource("42_siogu"), ExtResource("43_e1wsw"), ExtResource("44_kegub"), ExtResource("44_aggry")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_8e8rl"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("39_wg2k3"), ExtResource("40_ugqjx"), ExtResource("41_6eptp"), ExtResource("42_siogu"), ExtResource("43_e1wsw"), ExtResource("44_kegub"), ExtResource("44_aggry")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_0452c"]
+script = ExtResource("6_xyosl")
+items = Array[Resource]([ExtResource("45_8qv7f"), ExtResource("46_47dko"), ExtResource("47_gdkk4"), ExtResource("48_5taf2")])
+weights = Array[float]([1.0, 1.0, 1.0, 1.0])
+
+[node name="Map0026" type="Node2D" unique_id=283459793]
+script = ExtResource("1_nlm3j")
 map_id = "rm2k3_0026"
 camera_boundary_paths = Array[NodePath]([NodePath("GroundLayer"), NodePath("UpperLayer")])
 
-[node name="GroundLayer" type="TileMapLayer" parent="." unique_id=285466127]
+[node name="GroundLayer" type="TileMapLayer" parent="." unique_id=1837395785]
 tile_map_data = PackedByteArray("AAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAACAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAFAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAKAAAAAAAAAAAAAAALAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAANAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAPAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAARAAAAAAAAAAAAAAASAAAAAAAAAAAAAAATAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAABAAEAAAAAAAAAAAACAAEAAAAAAAAAAAADAAEAAAAAAAAAAAAEAAEAAAAAAAAAAAAFAAEAAAAAAAAAAAAGAAEAAAAAAAAAAAAHAAEAAAAAAAAAAAAIAAEAAAAAAAAAAAAJAAEAAAAAAAAAAAAKAAEAAAAAAAAAAAALAAEAAAAAAAAAAAAMAAEAAAAAAAAAAAANAAEAAAAAAAAAAAAOAAEAAAAAAAAAAAAPAAEAAAAAAAAAAAAQAAEAAAAAAAAAAAARAAEAAAAAAAAAAAASAAEAAAAAAAAAAAATAAEAAAAAAAAAAAAAAAIAAAAAAAAAAAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAADAAIAAAAAAAAAAAAEAAIAAAAAAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAAAAAAAAAAHAAIAAAAAAAAAAAAIAAIAAAAAAAAAAAAJAAIAAAAAAAAAAAAKAAIAAAAAAAAAAAALAAIAAAAAAAAAAAAMAAIAAAAAAAAAAAANAAIAAAAAAAAAAAAOAAIAAAAAAAAAAAAPAAIAAAAAAAAAAAAQAAIAAAAAAAAAAAARAAIAAAAAAAAAAAASAAIAAAAAAAAAAAATAAIAAAAAAAAAAAAAAAMAAAAAAAAAAAABAAMAAAAAAAAAAAACAAMAAAABAAAAAAADAAMAAAACAAAAAAAEAAMAAAACAAAAAAAFAAMAAAACAAAAAAAGAAMAAAACAAAAAAAHAAMAAAACAAAAAAAIAAMAAAACAAAAAAAJAAMAAAACAAAAAAAKAAMAAAACAAAAAAALAAMAAAACAAAAAAAMAAMAAAACAAAAAAANAAMAAAACAAAAAAAOAAMAAAADAAAAAAAPAAMAAAAAAAAAAAAQAAMAAAAAAAAAAAARAAMAAAAAAAAAAAASAAMAAAAAAAAAAAATAAMAAAAAAAAAAAAAAAQAAAAAAAAAAAABAAQAAAAAAAAAAAACAAQAAAAEAAAAAAADAAQAAAAFAAAAAAAEAAQAAAAFAAAAAAAFAAQAAAAFAAAAAAAGAAQAAAAFAAAAAAAHAAQAAAAFAAAAAAAIAAQAAAAFAAAAAAAJAAQAAAAFAAAAAAAKAAQAAAAFAAAAAAALAAQAAAAFAAAAAAAMAAQAAAAFAAAAAAANAAQAAAAFAAAAAAAOAAQAAAAGAAAAAAAPAAQAAAAAAAAAAAAQAAQAAAAAAAAAAAARAAQAAAAAAAAAAAASAAQAAAAAAAAAAAATAAQAAAAAAAAAAAAAAAUAAAAAAAAAAAABAAUAAAAAAAAAAAACAAUAAAAEAAAAAAADAAUAAAAHAAAAAAAEAAUAAAAHAAAAAAAFAAUAAAAHAAAAAAAGAAUAAAAHAAAAAAAHAAUAAAAHAAAAAAAIAAUAAAAHAAAAAAAJAAUAAAAHAAAAAAAKAAUAAAAHAAAAAAALAAUAAAAHAAAAAAAMAAUAAAAHAAAAAAANAAUAAAAHAAAAAAAOAAUAAAAGAAAAAAAPAAUAAAAAAAAAAAAQAAUAAAAAAAAAAAARAAUAAAAAAAAAAAASAAUAAAAAAAAAAAATAAUAAAAAAAAAAAAAAAYAAAAAAAAAAAABAAYAAAAAAAAAAAACAAYAAAAEAAAAAAADAAYAAAAIAAAAAAAEAAYAAAAJAAAAAAAFAAYAAAAJAAAAAAAGAAYAAAAJAAAAAAAHAAYAAAAJAAAAAAAIAAYAAAAJAAAAAAAJAAYAAAAJAAAAAAAKAAYAAAAJAAAAAAALAAYAAAAJAAAAAAAMAAYAAAAJAAAAAAANAAYAAAAKAAAAAAAOAAYAAAAGAAAAAAAPAAYAAAAAAAAAAAAQAAYAAAAAAAAAAAARAAYAAAAAAAAAAAASAAYAAAAAAAAAAAATAAYAAAAAAAAAAAAAAAcAAAAAAAAAAAABAAcAAAAAAAAAAAACAAcAAAAEAAAAAAADAAcAAAALAAAAAAAEAAcAAAAMAAAAAAAFAAcAAAAMAAAAAAAGAAcAAAAMAAAAAAAHAAcAAAAMAAAAAAAIAAcAAAAMAAAAAAAJAAcAAAAMAAAAAAAKAAcAAAAMAAAAAAALAAcAAAAMAAAAAAAMAAcAAAAMAAAAAAANAAcAAAANAAAAAAAOAAcAAAAGAAAAAAAPAAcAAAAAAAAAAAAQAAcAAAAAAAAAAAARAAcAAAAAAAAAAAASAAcAAAAAAAAAAAATAAcAAAAAAAAAAAAAAAgAAAAAAAAAAAABAAgAAAAAAAAAAAACAAgAAAAEAAAAAAADAAgAAAALAAAAAAAEAAgAAAAMAAAAAAAFAAgAAAAMAAAAAAAGAAgAAAAMAAAAAAAHAAgAAAAMAAAAAAAIAAgAAAAMAAAAAAAJAAgAAAAMAAAAAAAKAAgAAAAMAAAAAAALAAgAAAAMAAAAAAAMAAgAAAAMAAAAAAANAAgAAAANAAAAAAAOAAgAAAAGAAAAAAAPAAgAAAAAAAAAAAAQAAgAAAAAAAAAAAARAAgAAAAAAAAAAAASAAgAAAAAAAAAAAATAAgAAAAAAAAAAAAAAAkAAAAAAAAAAAABAAkAAAAAAAAAAAACAAkAAAAEAAAAAAADAAkAAAALAAAAAAAEAAkAAAAMAAAAAAAFAAkAAAAMAAAAAAAGAAkAAAAMAAAAAAAHAAkAAAAMAAAAAAAIAAkAAAAMAAAAAAAJAAkAAAAMAAAAAAAKAAkAAAAMAAAAAAALAAkAAAAMAAAAAAAMAAkAAAAMAAAAAAANAAkAAAANAAAAAAAOAAkAAAAGAAAAAAAPAAkAAAAAAAAAAAAQAAkAAAAAAAAAAAARAAkAAAAAAAAAAAASAAkAAAAAAAAAAAATAAkAAAAAAAAAAAAAAAoAAAAAAAAAAAABAAoAAAAAAAAAAAACAAoAAAAEAAAAAAADAAoAAAALAAAAAAAEAAoAAAAMAAAAAAAFAAoAAAAMAAAAAAAGAAoAAAAMAAAAAAAHAAoAAAAMAAAAAAAIAAoAAAAMAAAAAAAJAAoAAAAMAAAAAAAKAAoAAAAMAAAAAAALAAoAAAAMAAAAAAAMAAoAAAAMAAAAAAANAAoAAAANAAAAAAAOAAoAAAAGAAAAAAAPAAoAAAAAAAAAAAAQAAoAAAAAAAAAAAARAAoAAAAAAAAAAAASAAoAAAAAAAAAAAATAAoAAAAAAAAAAAAAAAsAAAAAAAAAAAABAAsAAAAAAAAAAAACAAsAAAAEAAAAAAADAAsAAAAOAAAAAAAEAAsAAAAPAAAAAAAFAAsAAAAPAAAAAAAGAAsAAAAPAAAAAAAHAAsAAAAAAAEAAAAIAAsAAAAPAAAAAAAJAAsAAAAPAAAAAAAKAAsAAAAPAAAAAAALAAsAAAAPAAAAAAAMAAsAAAAPAAAAAAANAAsAAAABAAEAAAAOAAsAAAAGAAAAAAAPAAsAAAAAAAAAAAAQAAsAAAAAAAAAAAARAAsAAAAAAAAAAAASAAsAAAAAAAAAAAATAAsAAAAAAAAAAAAAAAwAAAAAAAAAAAABAAwAAAAAAAAAAAACAAwAAAACAAEAAAADAAwAAAADAAEAAAAEAAwAAAADAAEAAAAFAAwAAAADAAEAAAAGAAwAAAAEAAEAAAAHAAwAAAAFAAEAAAAIAAwAAAAGAAEAAAAJAAwAAAADAAEAAAAKAAwAAAADAAEAAAALAAwAAAADAAEAAAAMAAwAAAADAAEAAAANAAwAAAADAAEAAAAOAAwAAAAHAAEAAAAPAAwAAAAAAAAAAAAQAAwAAAAAAAAAAAARAAwAAAAAAAAAAAASAAwAAAAAAAAAAAATAAwAAAAAAAAAAAAAAA0AAAAAAAAAAAABAA0AAAAAAAAAAAACAA0AAAAAAAAAAAADAA0AAAAAAAAAAAAEAA0AAAAAAAAAAAAFAA0AAAAAAAAAAAAGAA0AAAACAAEAAAAHAA0AAAADAAEAAAAIAA0AAAAHAAEAAAAJAA0AAAAAAAAAAAAKAA0AAAAAAAAAAAALAA0AAAAAAAAAAAAMAA0AAAAAAAAAAAANAA0AAAAAAAAAAAAOAA0AAAAAAAAAAAAPAA0AAAAAAAAAAAAQAA0AAAAAAAAAAAARAA0AAAAAAAAAAAASAA0AAAAAAAAAAAATAA0AAAAAAAAAAAAAAA4AAAAAAAAAAAABAA4AAAAAAAAAAAACAA4AAAAAAAAAAAADAA4AAAAAAAAAAAAEAA4AAAAAAAAAAAAFAA4AAAAAAAAAAAAGAA4AAAAAAAAAAAAHAA4AAAAAAAAAAAAIAA4AAAAAAAAAAAAJAA4AAAAAAAAAAAAKAA4AAAAAAAAAAAALAA4AAAAAAAAAAAAMAA4AAAAAAAAAAAANAA4AAAAAAAAAAAAOAA4AAAAAAAAAAAAPAA4AAAAAAAAAAAAQAA4AAAAAAAAAAAARAA4AAAAAAAAAAAASAA4AAAAAAAAAAAATAA4AAAAAAAAAAAA=")
-tile_set = ExtResource("2_2amlq")
+tile_set = ExtResource("2_8pmma")
 
-[node name="DecorLayer" type="Node2D" parent="." unique_id=1332054218]
+[node name="DecorLayer" type="Node2D" parent="." unique_id=1582805966]
 y_sort_enabled = true
 
-[node name="UpperLayer" type="TileMapLayer" parent="." unique_id=475893956]
+[node name="ItemPickupPoint_RM2K3_E0056" type="Node2D" parent="DecorLayer" unique_id=1863981552 instance=ExtResource("3_ktktb")]
+position = Vector2(336, 208)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_qsnl8")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0056"
+metadata/rm2k3_source = {
+"event_id": 56.0,
+"event_name": "セーフハウス固定ｽﾌﾟﾚ",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "first_aid_spray",
+"map_id": 26.0,
+"mapping_reason": "完整L3D固定地面拾取命令模板（赋常量物品ID→通常武器入手处理）；固定补给显示条件（变量 1408/ｾｰﾌﾊｳｽ固定item表示ok 非零）；显式精确别名: スプレー代理",
+"page_id": 2.0,
+"position": [336.0, 208.0],
+"resource_path": "res://object/item_first_aid_spray.tres",
+"source_item_id": 198.0,
+"source_item_name": "スプレー代理",
+"source_key": "rm2k3:map:0026:event:0056",
+"source_value": 1.0,
+"source_variable_id": 1408.0,
+"x": 10.0,
+"y": 6.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0041" type="Node2D" parent="DecorLayer" unique_id=2140006264 instance=ExtResource("3_ktktb")]
+position = Vector2(432, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_d3jsi")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0041"
+metadata/rm2k3_source = {
+"event_id": 41.0,
+"event_name": "ハンドガン列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "pistol_01",
+"mapping_reason": "显式精确别名: ハンドガン/ﾍﾞﾚｯﾀM92F",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_pistol.tres",
+"source_item_id": 339.0,
+"source_item_name": "ハンドガン/ﾍﾞﾚｯﾀM92F"
+}, {
+"item_id": "pistol_02",
+"mapping_reason": "显式精确别名: ハンドガン/S&W M36",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_pistol_02.tres",
+"source_item_id": 340.0,
+"source_item_name": "ハンドガン/S&W M36"
+}, {
+"item_id": "pistol_03",
+"mapping_reason": "显式精确别名: ハンドガン/FN-57",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_pistol_03.tres",
+"source_item_id": 341.0,
+"source_item_name": "ハンドガン/FN-57"
+}, {
+"item_id": "pistol_04",
+"mapping_reason": "显式精确别名: ハンドガン/ﾍﾞﾚｯﾀM93R",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/weapon_pistol_04.tres",
+"source_item_id": 342.0,
+"source_item_name": "ハンドガン/ﾍﾞﾚｯﾀM93R"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 4 个可达页合并为随机池（变量 1369/L3Dハンドガン系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0],
+"pool_mode": "multi_page",
+"position": [432.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0041",
+"source_variable_id": 1369.0,
+"source_variable_name": "L3Dハンドガン系",
+"unmapped_items": [],
+"x": 13.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0042" type="Node2D" parent="DecorLayer" unique_id=1089875902 instance=ExtResource("3_ktktb")]
+position = Vector2(336, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_l6bdc")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0042"
+metadata/rm2k3_source = {
+"event_id": 42.0,
+"event_name": "ショットガン列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "shotgun_01",
+"mapping_reason": "显式精确别名: ショットガン/M870",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_shotgun.tres",
+"source_item_id": 367.0,
+"source_item_name": "ショットガン/M870"
+}, {
+"item_id": "shotgun_02",
+"mapping_reason": "显式精确别名: ショットガン/ﾍﾞﾈﾘM4",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_shotgun_02.tres",
+"source_item_id": 368.0,
+"source_item_name": "ショットガン/ﾍﾞﾈﾘM4"
+}, {
+"item_id": "shotgun_03",
+"mapping_reason": "显式精确别名: ショットガン/Striker",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_shotgun_03.tres",
+"source_item_id": 369.0,
+"source_item_name": "ショットガン/Striker"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1370/L3Dショットガン系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0],
+"pool_mode": "multi_page",
+"position": [336.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0042",
+"source_variable_id": 1370.0,
+"source_variable_name": "L3Dショットガン系",
+"unmapped_items": [],
+"x": 10.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0043" type="Node2D" parent="DecorLayer" unique_id=1170605749 instance=ExtResource("3_ktktb")]
+position = Vector2(400, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_euyik")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0043"
+metadata/rm2k3_source = {
+"event_id": 43.0,
+"event_name": "サブマシンガン列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "smg_01",
+"mapping_reason": "显式精确别名: ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_smg.tres",
+"source_item_id": 379.0,
+"source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61"
+}, {
+"item_id": "smg_03",
+"mapping_reason": "显式精确别名: ｻﾌﾞﾏｼﾝｶﾞﾝ/FN-P90",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_smg_03.tres",
+"source_item_id": 381.0,
+"source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/FN-P90"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 2 个可达页合并为随机池（变量 1371/L3Dサブマシンガン系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0],
+"pool_mode": "multi_page",
+"position": [400.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0043",
+"source_variable_id": 1371.0,
+"source_variable_name": "L3Dサブマシンガン系",
+"unmapped_items": [],
+"x": 12.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0044" type="Node2D" parent="DecorLayer" unique_id=622392603 instance=ExtResource("3_ktktb")]
+position = Vector2(16, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_wd75o")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0044"
+metadata/rm2k3_source = {
+"event_id": 44.0,
+"event_name": "重火器列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "rocket_01",
+"mapping_reason": "显式精确别名: Ｒランチャー/RPG-7",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_rocket_launcher.tres",
+"source_item_id": 421.0,
+"source_item_name": "Ｒランチャー/RPG-7"
+}, {
+"item_id": "rocket_02",
+"mapping_reason": "显式精确别名: Ｒランチャー/M202",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_rocket_02.tres",
+"source_item_id": 422.0,
+"source_item_name": "Ｒランチャー/M202"
+}, {
+"item_id": "rocket_03",
+"mapping_reason": "显式精确别名: 携帯式地対空ミサイル",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_rocket_03.tres",
+"source_item_id": 423.0,
+"source_item_name": "携帯式地対空ミサイル"
+}, {
+"item_id": "mg_01",
+"mapping_reason": "显式精确别名: 軽機関銃/M249",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/weapon_mg_01.tres",
+"source_item_id": 429.0,
+"source_item_name": "軽機関銃/M249"
+}, {
+"item_id": "at_rifle_01",
+"mapping_reason": "显式精确别名: 対戦車ﾗｲﾌﾙ/ﾊﾞﾚｯﾄM82",
+"page_id": 6.0,
+"page_value": 5.0,
+"resource_path": "res://object/weapon_at_rifle_01.tres",
+"source_item_id": 431.0,
+"source_item_name": "対戦車ﾗｲﾌﾙ/ﾊﾞﾚｯﾄM82"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 5 个可达页合并为随机池（变量 1380/L3D大型銃系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0, 6.0],
+"pool_mode": "multi_page",
+"position": [16.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0044",
+"source_variable_id": 1380.0,
+"source_variable_name": "L3D大型銃系",
+"unmapped_items": [],
+"x": 0.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0045" type="Node2D" parent="DecorLayer" unique_id=354249421 instance=ExtResource("3_ktktb")]
+position = Vector2(368, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_uka0f")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0045"
+metadata/rm2k3_source = {
+"event_id": 45.0,
+"event_name": "アサルトライフル列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "rifle_01",
+"mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/AK-47",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_rifle.tres",
+"source_item_id": 391.0,
+"source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/AK-47"
+}, {
+"item_id": "rifle_02",
+"mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/M4-A1",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_rifle_02.tres",
+"source_item_id": 392.0,
+"source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/M4-A1"
+}, {
+"item_id": "rifle_03",
+"mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/FA-MAS",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_rifle_03.tres",
+"source_item_id": 393.0,
+"source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/FA-MAS"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1372/L3Dｱｻﾙﾄﾗｲﾌﾙ系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0],
+"pool_mode": "multi_page",
+"position": [368.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0045",
+"source_variable_id": 1372.0,
+"source_variable_name": "L3Dｱｻﾙﾄﾗｲﾌﾙ系",
+"unmapped_items": [],
+"x": 11.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0046" type="Node2D" parent="DecorLayer" unique_id=1871453041 instance=ExtResource("3_ktktb")]
+position = Vector2(112, 272)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_pt61q")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0046"
+metadata/rm2k3_source = {
+"event_id": 46.0,
+"event_name": "スナイパーライフル列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "sniper_01",
+"mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/M700",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_sniper.tres",
+"source_item_id": 402.0,
+"source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/M700"
+}, {
+"item_id": "sniper_02",
+"mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_sniper_02.tres",
+"source_item_id": 403.0,
+"source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ"
+}, {
+"item_id": "sniper_03",
+"mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/H&K PSG1",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_sniper_03.tres",
+"source_item_id": 404.0,
+"source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/H&K PSG1"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1373/L3Dｽﾅｲﾊﾟｰﾗｲﾌﾙﾙ系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0],
+"pool_mode": "multi_page",
+"position": [112.0, 272.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0046",
+"source_variable_id": 1373.0,
+"source_variable_name": "L3Dｽﾅｲﾊﾟｰﾗｲﾌﾙﾙ系",
+"unmapped_items": [],
+"x": 3.0,
+"y": 8.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0047" type="Node2D" parent="DecorLayer" unique_id=1988243081 instance=ExtResource("3_ktktb")]
+position = Vector2(16, 336)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_rq2bc")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0047"
+metadata/rm2k3_source = {
+"event_id": 47.0,
+"event_name": "マグナム列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "magnum_01",
+"mapping_reason": "显式精确别名: マグナム/ｺﾙﾄｱﾅｺﾝﾀﾞ",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_magnum.tres",
+"source_item_id": 355.0,
+"source_item_name": "マグナム/ｺﾙﾄｱﾅｺﾝﾀﾞ"
+}, {
+"item_id": "magnum_02",
+"mapping_reason": "显式精确别名: マグナム/ﾃﾞｻﾞｰﾄｲｰｸﾞﾙ",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_magnum_02.tres",
+"source_item_id": 356.0,
+"source_item_name": "マグナム/ﾃﾞｻﾞｰﾄｲｰｸﾞﾙ"
+}, {
+"item_id": "magnum_03",
+"mapping_reason": "显式精确别名: マグナム/ｴﾝﾄﾞﾌｨｰﾙﾄﾞ",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_magnum_03.tres",
+"source_item_id": 357.0,
+"source_item_name": "マグナム/ｴﾝﾄﾞﾌｨｰﾙﾄﾞ"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1374/L3Dマグナム系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0],
+"pool_mode": "multi_page",
+"position": [16.0, 336.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0047",
+"source_variable_id": 1374.0,
+"source_variable_name": "L3Dマグナム系",
+"unmapped_items": [],
+"x": 0.0,
+"y": 10.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0048" type="Node2D" parent="DecorLayer" unique_id=39114421 instance=ExtResource("3_ktktb")]
+position = Vector2(16, 304)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_i0gw0")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0048"
+metadata/rm2k3_source = {
+"event_id": 48.0,
+"event_name": "爆発物列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "launcher_01",
+"mapping_reason": "显式精确别名: Ｇﾗﾝﾁｬｰ/M79[炸裂弾]",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_grenade_launcher.tres",
+"source_item_id": 413.0,
+"source_item_name": "Ｇﾗﾝﾁｬｰ/M79[炸裂弾]"
+}, {
+"item_id": "launcher_02",
+"mapping_reason": "显式精确别名: Ｇﾗﾝﾁｬｰ/Denel-MGL",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_launcher_02.tres",
+"source_item_id": 414.0,
+"source_item_name": "Ｇﾗﾝﾁｬｰ/Denel-MGL"
+}, {
+"item_id": "bowgun_01",
+"mapping_reason": "显式精确别名: ボウガン",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_bowgun.tres",
+"source_item_id": 415.0,
+"source_item_name": "ボウガン"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 3 个可达页合并为随机池（变量 1375/L3Dグレラン系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0],
+"pool_mode": "multi_page",
+"position": [16.0, 304.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0048",
+"source_variable_id": 1375.0,
+"source_variable_name": "L3Dグレラン系",
+"unmapped_items": [],
+"x": 0.0,
+"y": 9.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0049" type="Node2D" parent="DecorLayer" unique_id=2081302320 instance=ExtResource("3_ktktb")]
+position = Vector2(144, 208)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_mo7wu")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0049"
+metadata/rm2k3_source = {
+"event_id": 49.0,
+"event_name": "投擲列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "grenade_01",
+"mapping_reason": "显式精确别名: 手榴弾",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/item_grenade.tres",
+"source_item_id": 565.0,
+"source_item_name": "手榴弾"
+}, {
+"item_id": "acid_bottle_01",
+"mapping_reason": "显式精确别名: ディモ酢瓶",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/item_acid_bottle.tres",
+"source_item_id": 570.0,
+"source_item_name": "ディモ酢瓶"
+}, {
+"item_id": "molotov_01",
+"mapping_reason": "显式精确别名: 火炎瓶",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/item_molotov.tres",
+"source_item_id": 571.0,
+"source_item_name": "火炎瓶"
+}, {
+"item_id": "bolt_grenade_01",
+"mapping_reason": "显式精确别名: ボルトグレネード",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/item_bolt_grenade.tres",
+"source_item_id": 572.0,
+"source_item_name": "ボルトグレネード"
+}, {
+"item_id": "nitrogen_01",
+"mapping_reason": "显式精确别名: 液体窒素ボトル",
+"page_id": 6.0,
+"page_value": 5.0,
+"resource_path": "res://object/item_nitrogen.tres",
+"source_item_id": 573.0,
+"source_item_name": "液体窒素ボトル"
+}, {
+"item_id": "throwing_knife_01",
+"mapping_reason": "显式精确别名: スローイングナイフ",
+"page_id": 7.0,
+"page_value": 6.0,
+"resource_path": "res://object/item_throwing_knife.tres",
+"source_item_id": 566.0,
+"source_item_name": "スローイングナイフ"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 6 个可达页合并为随机池（变量 1376/L3D投擲系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
+"pool_mode": "multi_page",
+"position": [144.0, 208.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0049",
+"source_variable_id": 1376.0,
+"source_variable_name": "L3D投擲系",
+"unmapped_items": [],
+"x": 4.0,
+"y": 6.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0050" type="Node2D" parent="DecorLayer" unique_id=1655197925 instance=ExtResource("3_ktktb")]
+position = Vector2(144, 368)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_c3hqh")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0050"
+metadata/rm2k3_source = {
+"event_id": 50.0,
+"event_name": "近接列１",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "combat_knife",
+"mapping_reason": "显式精确别名: コンバットナイフ",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_combat_knife.tres",
+"source_item_id": 444.0,
+"source_item_name": "コンバットナイフ"
+}, {
+"item_id": "bat_01",
+"mapping_reason": "显式精确别名: 金属バット",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_metal_bat.tres",
+"source_item_id": 308.0,
+"source_item_name": "金属バット"
+}, {
+"item_id": "fire_axe",
+"mapping_reason": "显式精确别名: 防火斧",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_fire_axe.tres",
+"source_item_id": 310.0,
+"source_item_name": "防火斧"
+}, {
+"item_id": "sledgehammer",
+"mapping_reason": "显式精确别名: スレッジハンマー",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/weapon_sledgehammer.tres",
+"source_item_id": 311.0,
+"source_item_name": "スレッジハンマー"
+}, {
+"item_id": "shovel",
+"mapping_reason": "显式精确别名: シャベル",
+"page_id": 7.0,
+"page_value": 5.0,
+"resource_path": "res://object/weapon_shovel.tres",
+"source_item_id": 316.0,
+"source_item_name": "シャベル"
+}, {
+"item_id": "extinguisher_01",
+"mapping_reason": "现有item_name精确匹配: 消火器",
+"page_id": 8.0,
+"page_value": 6.0,
+"resource_path": "res://object/weapon_fire_extinguisher.tres",
+"source_item_id": 313.0,
+"source_item_name": "消火器"
+}, {
+"item_id": "pipe",
+"mapping_reason": "显式精确别名: 鉄パイプ",
+"page_id": 9.0,
+"page_value": 7.0,
+"resource_path": "res://object/weapon_pipe.tres",
+"source_item_id": 317.0,
+"source_item_name": "鉄パイプ"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 7 个可达页合并为随机池（变量 1377/L3D近接１系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 9.0],
+"pool_mode": "multi_page",
+"position": [144.0, 368.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0050",
+"source_variable_id": 1377.0,
+"source_variable_name": "L3D近接１系",
+"unmapped_items": [],
+"x": 4.0,
+"y": 11.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0051" type="Node2D" parent="DecorLayer" unique_id=888160271 instance=ExtResource("3_ktktb")]
+position = Vector2(48, 176)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_v711j")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0051"
+metadata/rm2k3_source = {
+"event_id": 51.0,
+"event_name": "近接列２",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "combat_knife",
+"mapping_reason": "显式精确别名: コンバットナイフ",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_combat_knife.tres",
+"source_item_id": 444.0,
+"source_item_name": "コンバットナイフ"
+}, {
+"item_id": "bat_01",
+"mapping_reason": "显式精确别名: 金属バット",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_metal_bat.tres",
+"source_item_id": 308.0,
+"source_item_name": "金属バット"
+}, {
+"item_id": "fire_axe",
+"mapping_reason": "显式精确别名: 防火斧",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_fire_axe.tres",
+"source_item_id": 310.0,
+"source_item_name": "防火斧"
+}, {
+"item_id": "sledgehammer",
+"mapping_reason": "显式精确别名: スレッジハンマー",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/weapon_sledgehammer.tres",
+"source_item_id": 311.0,
+"source_item_name": "スレッジハンマー"
+}, {
+"item_id": "shovel",
+"mapping_reason": "显式精确别名: シャベル",
+"page_id": 7.0,
+"page_value": 5.0,
+"resource_path": "res://object/weapon_shovel.tres",
+"source_item_id": 316.0,
+"source_item_name": "シャベル"
+}, {
+"item_id": "extinguisher_01",
+"mapping_reason": "现有item_name精确匹配: 消火器",
+"page_id": 8.0,
+"page_value": 6.0,
+"resource_path": "res://object/weapon_fire_extinguisher.tres",
+"source_item_id": 313.0,
+"source_item_name": "消火器"
+}, {
+"item_id": "pipe",
+"mapping_reason": "显式精确别名: 鉄パイプ",
+"page_id": 9.0,
+"page_value": 7.0,
+"resource_path": "res://object/weapon_pipe.tres",
+"source_item_id": 317.0,
+"source_item_name": "鉄パイプ"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 7 个可达页合并为随机池（变量 1378/L3D近接２系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 9.0],
+"pool_mode": "multi_page",
+"position": [48.0, 176.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0051",
+"source_variable_id": 1378.0,
+"source_variable_name": "L3D近接２系",
+"unmapped_items": [],
+"x": 1.0,
+"y": 5.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0052" type="Node2D" parent="DecorLayer" unique_id=386845111 instance=ExtResource("3_ktktb")]
+position = Vector2(48, 208)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_8e8rl")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0052"
+metadata/rm2k3_source = {
+"event_id": 52.0,
+"event_name": "近接列３",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "combat_knife",
+"mapping_reason": "显式精确别名: コンバットナイフ",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_combat_knife.tres",
+"source_item_id": 444.0,
+"source_item_name": "コンバットナイフ"
+}, {
+"item_id": "bat_01",
+"mapping_reason": "显式精确别名: 金属バット",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_metal_bat.tres",
+"source_item_id": 308.0,
+"source_item_name": "金属バット"
+}, {
+"item_id": "fire_axe",
+"mapping_reason": "显式精确别名: 防火斧",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/weapon_fire_axe.tres",
+"source_item_id": 310.0,
+"source_item_name": "防火斧"
+}, {
+"item_id": "sledgehammer",
+"mapping_reason": "显式精确别名: スレッジハンマー",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/weapon_sledgehammer.tres",
+"source_item_id": 311.0,
+"source_item_name": "スレッジハンマー"
+}, {
+"item_id": "shovel",
+"mapping_reason": "显式精确别名: シャベル",
+"page_id": 7.0,
+"page_value": 5.0,
+"resource_path": "res://object/weapon_shovel.tres",
+"source_item_id": 316.0,
+"source_item_name": "シャベル"
+}, {
+"item_id": "extinguisher_01",
+"mapping_reason": "现有item_name精确匹配: 消火器",
+"page_id": 8.0,
+"page_value": 6.0,
+"resource_path": "res://object/weapon_fire_extinguisher.tres",
+"source_item_id": 313.0,
+"source_item_name": "消火器"
+}, {
+"item_id": "pipe",
+"mapping_reason": "显式精确别名: 鉄パイプ",
+"page_id": 9.0,
+"page_value": 7.0,
+"resource_path": "res://object/weapon_pipe.tres",
+"source_item_id": 317.0,
+"source_item_name": "鉄パイプ"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 7 个可达页合并为随机池（变量 1379/L3D近接３系 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 9.0],
+"pool_mode": "multi_page",
+"position": [48.0, 208.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0052",
+"source_variable_id": 1379.0,
+"source_variable_name": "L3D近接３系",
+"unmapped_items": [],
+"x": 1.0,
+"y": 6.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0053" type="Node2D" parent="DecorLayer" unique_id=353463421 instance=ExtResource("3_ktktb")]
+position = Vector2(368, 208)
+script = ExtResource("4_r4iv8")
+pool = SubResource("Resource_0452c")
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0026:event:0053"
+metadata/rm2k3_source = {
+"event_id": 53.0,
+"event_name": "回復列",
+"generator": "rm2k3_fixed_pickup_v1",
+"item_id": "",
+"items": [{
+"item_id": "greenherbs_01",
+"mapping_reason": "显式精确别名: 緑ハーブ代理",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/item_greenherbs.tres",
+"source_item_id": 199.0,
+"source_item_name": "緑ハーブ代理"
+}, {
+"item_id": "mineralwater_01",
+"mapping_reason": "显式精确别名: ミネラルウォータ代理",
+"page_id": 4.0,
+"page_value": 3.0,
+"resource_path": "res://object/item_mineralwater.tres",
+"source_item_id": 196.0,
+"source_item_name": "ミネラルウォータ代理"
+}, {
+"item_id": "painkiller_01",
+"mapping_reason": "显式精确别名: 鎮痛剤",
+"page_id": 5.0,
+"page_value": 4.0,
+"resource_path": "res://object/item_painkiller.tres",
+"source_item_id": 556.0,
+"source_item_name": "鎮痛剤"
+}, {
+"item_id": "adrenaline_01",
+"mapping_reason": "显式精确别名: アドレナリン",
+"page_id": 6.0,
+"page_value": 5.0,
+"resource_path": "res://object/item_adrenaline.tres",
+"source_item_id": 557.0,
+"source_item_name": "アドレナリン"
+}],
+"map_id": 26.0,
+"mapping_reason": "同一物品事件的 4 个可达页合并为随机池（变量 1384/回復形 分档；全部页已映射）",
+"page_id": 3.0,
+"page_ids": [3.0, 4.0, 5.0, 6.0],
+"pool_mode": "multi_page",
+"position": [368.0, 208.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0026:event:0053",
+"source_variable_id": 1384.0,
+"source_variable_name": "回復形",
+"unmapped_items": [],
+"x": 11.0,
+"y": 6.0
+}
+
+[node name="UpperLayer" type="TileMapLayer" parent="." unique_id=1402755233]
 y_sort_enabled = true
 tile_map_data = PackedByteArray("AAADAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAADAAYAAAABAAAAAAAFAAYAAAABAAAAAAADAAcAAAACAAAAAAAFAAcAAAACAAAAAAADAAkAAAAAAAAAAAAFAAkAAAAAAAAAAAADAAoAAAABAAAAAAAFAAoAAAABAAAAAAADAAsAAAACAAAAAAAFAAsAAAACAAAAAAA=")
-tile_set = ExtResource("3_immlc")
+tile_set = ExtResource("7_qh6w8")
 
-[node name="PlayerSpawn" type="Marker2D" parent="." unique_id=1894310591]
+[node name="PlayerSpawn" type="Marker2D" parent="." unique_id=1941835908]
 position = Vector2(320, 240)

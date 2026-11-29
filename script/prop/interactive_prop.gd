@@ -16,6 +16,7 @@ extends Node2D
 ##   由子弹 / 投掷物在**原有伤害流程之后**额外通知，不改变任何既有结算。
 
 const WALK := preload("res://script/vx_walk_sheet.gd")
+const MAP_LOCATOR = preload("res://script/map/map_locator.gd")
 
 ## 被命中后算作「已熄灭 / 已破坏」的子弹 tag（由 BulletData.hit_tag 传入）。
 @export var consume_tags: Array[String] = ["extinguish"]
@@ -94,15 +95,17 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	add_to_group(&"interactive_prop")
-	_net_world = _find_network_world()
-	if _net_world != null and _net_world.has_signal("interactive_prop_consumed_received"):
-		_net_world.connect("interactive_prop_consumed_received", _on_net_consumed)
+	_try_bind_network_world()
 	if consumed:
 		_apply_consumed_visual()
 
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or consumed:
+		return
+	if not is_instance_valid(_net_world):
+		_try_bind_network_world()
+	if consumed:
 		return
 	if not animated or step_frames.size() <= 1:
 		return
@@ -153,6 +156,9 @@ func on_melee_hit(weapon_id: String) -> void:
 func consume(reason: String = "") -> void:
 	if consumed:
 		return
+	var net: Node = get_node_or_null("/root/Net")
+	if net != null and net.has_method("is_online_session") and bool(net.call("is_online_session")) and not bool(net.get("is_host")):
+		return
 	consumed = true
 	remove_from_group(&"interactive_prop")
 	_disable_collision()
@@ -178,12 +184,17 @@ func _broadcast_consumed() -> void:
 		return
 	if not bool(net.get("is_host")):
 		return
-	if _net_world != null and _net_world.has_method("broadcast_interactive_prop_consumed"):
-		_net_world.call("broadcast_interactive_prop_consumed", get_path())
+	_try_bind_network_world()
+	if is_instance_valid(_net_world) and _net_world.has_method("broadcast_interactive_prop_consumed"):
+		var map: Node = MAP_LOCATOR.get_map_root(get_tree())
+		_net_world.call("broadcast_interactive_prop_consumed", map.get_path_to(self) if map != null else get_path())
 
 
 func _on_net_consumed(node_path: NodePath) -> void:
-	if consumed or str(node_path) != str(get_path()):
+	if consumed:
+		return
+	var map: Node = MAP_LOCATOR.get_map_root(get_tree())
+	if str(node_path) != str(get_path()) and (map == null or node_path != map.get_path_to(self)):
 		return
 	_remote_consumed = true
 	consumed = true
@@ -216,13 +227,28 @@ func _schedule_release() -> void:
 	timer.timeout.connect(queue_free)
 
 
+func _try_bind_network_world() -> void:
+	if is_instance_valid(_net_world):
+		return
+	_net_world = _find_network_world()
+	if _net_world == null or not _net_world.has_signal("interactive_prop_consumed_received"):
+		return
+	if not _net_world.is_connected("interactive_prop_consumed_received", _on_net_consumed):
+		_net_world.connect("interactive_prop_consumed_received", _on_net_consumed)
+	# 地图先ready、世界后装配：消费首包缓存，避免晚绑定漏掉熄灭。
+	var cached: Variant = _net_world.get("_consumed_prop_paths")
+	var map: Node = MAP_LOCATOR.get_map_root(get_tree())
+	if cached is Dictionary and map != null:
+		var key: NodePath = map.get_path_to(self)
+		if cached.has(str(key)) or cached.has(str(get_path())):
+			_on_net_consumed(key)
+
+
 func _find_network_world() -> Node:
 	if not is_inside_tree():
 		return null
-	var scene: Node = get_tree().current_scene
-	if scene == null:
-		return null
-	return scene.find_child("NetworkWorld", true, false)
+	var scene: Node = MAP_LOCATOR.get_map_root(get_tree())
+	return scene.find_child("NetworkWorld", true, false) if scene != null else null
 
 
 func _apply_consumed_visual() -> void:

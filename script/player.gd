@@ -260,8 +260,11 @@ const DeathService := preload("res://script/player_death_service.gd")
 ## （≈1.3 个 60Hz 快照间隔）；抖动时插值器自己临时加缓冲，平稳时不再白等那 15ms。
 ## ⚠ 再往下压就低于 1 个快照间隔 → 会出现"样本用尽→停在最新位置"的顿感；
 ## 由插值器的自适应层兜底（`network_snapshot_interp.gd`）。
+## 与 NetworkWorld.PLAYER_SNAPSHOT_INTERVAL 的 60Hz 热包节拍一致；
+## 用于插值器辨认批量交付，不增加延迟、不启用玩家外推。
+const NETWORK_SNAPSHOT_INTERVAL := 1.0 / 60.0
 const NETWORK_RENDER_DELAY := 0.022
-## 生效延迟**硬上限**：抖动再持续，远端玩家也不会被渲染得比 55ms 更旧（延迟可预期）。
+## 接收端插值缓冲**硬上限**55ms；不含线路、收包及下一物理帧的等待时间。
 const NETWORK_MAX_RENDER_DELAY := 0.055
 
 var _remote_interp: Variant = null
@@ -373,7 +376,8 @@ func _init() -> void:
 func _ready() -> void:
 ## 初始化实体表现并绑定单机座位。network_controlled 实体由 NetworkWorld 接管，不能注册到单机 active_seat。
 	add_to_group("player")
-	_remote_interp = NETWORK_SNAPSHOT_INTERP.new(NETWORK_RENDER_DELAY, NETWORK_MAX_RENDER_DELAY)
+	_remote_interp = NETWORK_SNAPSHOT_INTERP.new(
+		NETWORK_RENDER_DELAY, NETWORK_MAX_RENDER_DELAY, false, NETWORK_SNAPSHOT_INTERVAL)
 	# NetworkWorld 会在实体加入场景前预先标记动态玩家；此处绝不能把它们
 	# 错绑到单人 active_seat。
 	if not network_controlled:
@@ -413,6 +417,27 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Players.unregister_entity(self)
+
+
+## AUTO 镜头跟随物理目标时，远端也在该物理帧采样；固定/IDLE镜头仍逐渲染帧采样。
+## 不改变网络样本、插值算法或延迟；不触碰本机预测和Host权威移动。
+func _uses_physics_network_presentation() -> bool:
+	if not network_controlled or network_local_prediction or network_local_player or Net.is_host:
+		return false
+	var camera: Camera2D = get_viewport().get_camera_2d()
+	return is_instance_valid(camera) and camera.has_method("uses_physics_follow") \
+		and camera.call("uses_physics_follow") == true
+
+
+func _sample_remote_network_position() -> void:
+	var render_position: Variant = _remote_interp.sample_render_position()
+	if render_position != null:
+		global_position = render_position
+
+
+func _physics_process(_delta: float) -> void:
+	if not _is_dying and _network_has_target and _uses_physics_network_presentation():
+		_sample_remote_network_position()
 
 
 # ═══════════════════════════════════════
@@ -519,6 +544,8 @@ func _rescue_if_stuck(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_carried_barrel_sprite()
+	if is_instance_valid(_network_throw_aim_indicator):
+		_network_throw_aim_indicator.direction = get_facing_vector()
 	_update_burn_status(delta)  # 灼烧 DoT（本机/远端实体均结算，死态内部早退）
 	## 卡墙自救：放在联机分支**之前** —— 联机实体在下面会提前 return，放后面就只管单机了。
 	_rescue_if_stuck(delta)
@@ -559,10 +586,9 @@ func _process(delta: float) -> void:
 				var excess := error_length - dead_band
 				global_position += error.normalized() * excess * (1.0 - exp(-rate * delta))
 		elif not network_local_prediction and not _is_dying and _network_has_target:
-			# 远端玩家：按固定延迟在两个快照样本间插值，起停干脆、匀速贴合。
-			var render_position: Variant = _remote_interp.sample_render_position()
-			if render_position != null:
-				global_position = render_position
+			# 位置仍由原缓冲插值；仅跟随实际镜头节拍，不能在两种回调里重复采样。
+			if not _uses_physics_network_presentation():
+				_sample_remote_network_position()
 		return
 	if _is_dying:
 		_process_death(delta)
@@ -694,8 +720,9 @@ func apply_network_local_spawn_position(new_position: Vector2) -> void:
 	_network_prediction_initialized = true
 
 
-## 仅更新客户端可见状态。Host 传 snap=true，客户端由 _process 平滑插值。
-func apply_network_presentation(new_position: Vector2, new_facing: int, moving: bool, walking: bool, snap: bool = false) -> void:
+## 仅更新客户端可见状态。Host 传 snap=true；Client 按活动镜头节拍采样原插值缓冲。
+## apply_position=false：可靠软同步已提交位置，本入口只补朝向/起停外观；死亡仍强制对齐。
+func apply_network_presentation(new_position: Vector2, new_facing: int, moving: bool, walking: bool, snap: bool = false, apply_position: bool = true) -> void:
 	if not (network_local_player and _facing_locked):
 		_facing = clampi(new_facing, FaceDir.DOWN, FaceDir.UP)
 	if _is_dying:
@@ -706,6 +733,8 @@ func apply_network_presentation(new_position: Vector2, new_facing: int, moving: 
 		_remote_interp.reset(new_position)
 		return
 	update_appearance(moving, walking)
+	if not apply_position:
+		return
 	if network_local_player and not network_local_prediction:
 		# 非预测的本地玩家（历史兼容路径）：直接对齐权威坐标。
 		global_position = new_position
@@ -1034,6 +1063,10 @@ func apply_oil_barrel_carry(carrying: bool) -> void:
 	if st != null:
 		st.carried_oil_barrel = carrying
 	if carrying:
+		## 联机禁用了离线状态机；取消旧举枪/攻击协程并退出武器表现。
+		_network_attack_token += 1
+		player_in_weapon_state = false
+		exit_weapon_mode()
 		_oil_barrel_pick_msec = Time.get_ticks_msec()
 		clear_fire_buffer()
 		var sm: Node = get_node_or_null("StateMachine")
@@ -1317,7 +1350,7 @@ func get_melee_attack_stage() -> int:
 
 ## 联机举起/放下必须由 Host 确认后播放，过渡期间 NetworkWorld 会锁住其他战斗输入。
 func play_network_weapon_transition(wd: WeaponData, raising: bool) -> void:
-	if not wd:
+	if not wd or is_carrying_oil_barrel():
 		return
 	_network_attack_token += 1
 	var token := _network_attack_token
@@ -1360,7 +1393,7 @@ func _run_network_weapon_transition(token: int, wd: WeaponData, raising: bool) -
 ## `stage`：近战段数（1 = 第一击，2 = 第二击/两连击）。远程传默认 1 即可。
 ## ⚠ 段数必须由 Host 给（客户端不能自己判断连击），见 NetworkWorld 的连击窗口。
 func play_network_attack_presentation(wd: WeaponData, stage: int = 1) -> void:
-	if not wd:
+	if not wd or is_carrying_oil_barrel():
 		return
 	_network_attack_token += 1
 	var token := _network_attack_token
@@ -1417,11 +1450,12 @@ func _run_network_shove_presentation(token: int, wd: WeaponData) -> void:
 		await get_tree().create_timer(wd.get_shove_frame_duration(index)).timeout
 	if token == _network_attack_token and is_inside_tree():
 		exit_shove_mode()
-		if _network_shove_was_weapon_mode:
+		if _network_shove_was_weapon_mode and not is_carrying_oil_barrel():
 			set_weapon_ready_frame()
 		else:
 			## 空手推击：推完回空手 Idle，不能把武器"顺手举起来"。
 			exit_weapon_mode()
+			unlock_facing()
 		player_in_weapon_state = false
 
 
@@ -1598,6 +1632,11 @@ func is_weapon_mode_active() -> bool:
 	return _weapon_mode
 
 
+## 持桶快照不能清掉正在播放的合法推击所需的临时武器数据。
+func is_shove_mode_active() -> bool:
+	return _shove_mode
+
+
 func get_network_weapon_id() -> String:
 	return _weapon_data.item_id if _weapon_data else ""
 
@@ -1636,23 +1675,20 @@ func apply_network_throwable_presentation(td: ThrowableData, held: bool, aiming:
 		return
 	exit_weapon_mode()
 	enter_throwable_mode(td)
-	if aiming:
-		if affect_facing_lock:
+	if affect_facing_lock:
+		if aiming:
 			lock_facing()
-		if not _network_throw_aim_indicator or not is_instance_valid(_network_throw_aim_indicator):
-			_network_throw_aim_indicator = Node2D.new()
-			_network_throw_aim_indicator.name = "NetworkThrowAimIndicator"
-			_network_throw_aim_indicator.z_index = 5
-			_network_throw_aim_indicator.set_script(THROW_AIM_INDICATOR_SCRIPT)
-			add_child(_network_throw_aim_indicator)
-		_network_throw_aim_indicator.direction = get_facing_vector()
-		_network_throw_aim_indicator.range_tiles = clampi(range_tiles, 0, td.throw_range_max)
-	else:
-		if affect_facing_lock:
+		else:
 			unlock_facing()
-		if _network_throw_aim_indicator and is_instance_valid(_network_throw_aim_indicator):
-			_network_throw_aim_indicator.queue_free()
-		_network_throw_aim_indicator = null
+	# 掏出即显示，和单机 READY 一致；不提前进入 AIM，避免松键误投。
+	if not is_instance_valid(_network_throw_aim_indicator):
+		_network_throw_aim_indicator = Node2D.new()
+		_network_throw_aim_indicator.name = "NetworkThrowAimIndicator"
+		_network_throw_aim_indicator.z_index = 5
+		_network_throw_aim_indicator.set_script(THROW_AIM_INDICATOR_SCRIPT)
+		add_child(_network_throw_aim_indicator)
+	_network_throw_aim_indicator.direction = get_facing_vector()
+	_network_throw_aim_indicator.range_tiles = clampi(range_tiles, 0, td.throw_range_max)
 
 
 func enter_throwable_mode(td: ThrowableData) -> void:
@@ -1919,6 +1955,8 @@ func _ignite_burn() -> void:
 
 ## 每帧更新：灼烧 DoT 掉血 + 计时与火焰视觉摘除。
 func _update_burn_status(delta: float) -> void:
+	if bool(get_meta("finale_cinematic", false)):
+		return
 	if _is_dying or _burning_time <= 0.0 or not HitResolver.is_damage_authority():
 		return
 	_burning_time -= delta
@@ -1943,7 +1981,7 @@ func _update_burn_status(delta: float) -> void:
 
 
 func take_damage(damage: float, _knockback_force: float, direction: Vector2, _is_headshot: bool = false, _knockback_stun: float = 0.0, _hitstun_duration: float = 0.0, source_id: int = 0, element: int = 0, causes_heat: bool = false, source_owner: Node = null, source_is_player_origin: bool = false, is_explosion: bool = false) -> void:
-	if _is_dying or not HitResolver.is_damage_authority():
+	if _is_dying or not HitResolver.is_damage_authority() or bool(get_meta("finale_cinematic", false)):
 		return
 
 	## ★自爆无效体质（安雄，原作 §6）：**自己打出的爆炸**不伤自己。
@@ -2196,7 +2234,8 @@ func _submit_network_support_use() -> bool:
 ## 看护（说明书 §6.2，静香被动）：手动使用治疗品 → 全队同时回复相同 HP。
 ## 提为独立方法是为了让联机 Host 权威侧（network_world._try_host_use_healing）复用同一规则。
 func apply_nursing_passive(used: ItemData) -> void:
-	if not used or used.hp_restore <= 0:
+	# 全员恢复已逐个结算；联机救急箱只发喷雾，不能再由看护直接回血。
+	if not used or used.hp_restore <= 0 or used.restore_all_party:
 		return
 	if not (current_character and current_character.nursing):
 		return
@@ -2259,14 +2298,23 @@ func _apply_item_effects_single(item: ItemData) -> void:
 		print("[玩家] アドレナリン：%.0f 秒内攻击力 ×2" % item.adrenaline_seconds)
 
 
-## 单人「恢复全员」：先结算自己，再逐个结算其他在场角色（同一个 ItemData）。
+## 单人「恢复全员」：先结算自己，再结算其他存活座位（含没有实体的备用角色）。
 func _apply_item_effects_to_party(item: ItemData) -> void:
 	_apply_item_effects_single(item)
-	for other: Node2D in Players.all_entities(false):
-		if other == self or not is_instance_valid(other):
+	for seat: PlayerState in Players.seats:
+		if seat == null or not seat.is_alive():
 			continue
-		if other.has_method("_apply_item_effects_single"):
+		var other: Node2D = Players.get_entity_for_seat(seat.seat_index)
+		if other == self:
+			continue
+		if is_instance_valid(other) and other.has_method("_apply_item_effects_single"):
 			other.call("_apply_item_effects_single", item)
+		else:
+			# 单人切换队伍只有当前角色是Player，其他人是替身；仍须恢复座位账本。
+			if item.hp_restore > 0:
+				seat.current_hp = minf(seat.current_hp + item.hp_restore, seat.get_max_hp())
+			if item.tp_restore > 0:
+				seat.change_tp(item.tp_restore)
 	print("[物品] 恢复全员：%s 已结算给全体角色" % item.item_name)
 
 

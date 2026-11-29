@@ -9,12 +9,14 @@ extends CanvasLayer
 ## 依赖：Global.apply_ui_font（字体唯一入口）、CharacterData.portrait_texture()（按索引裁好的头像）、
 ##       Global.lock_movement/unlock_movement（台词期间锁本地移动）
 ##
-## 【不暂停游戏，但锁本地移动】（用户定稿）：
-##   - 不暂停 SceneTree → 联机时**不会阻塞别人**，敌人与队友照常跑；
-##   - 但**本地玩家自己不能走动**（`Global.movement_locked`，只锁移动轴，攻击/开火仍可用）。
+## 【不暂停画面；单人只冻结敌人】（2026-11-28 用户定稿）：
+##   - 不暂停 SceneTree，BGM、环境音、特效与UI继续运行；单人才冻结敌人，联机不影响队友；
+##   - 本机玩家移动与动作均锁定，不能举枪、开火、装填或投掷。
 ## 本层所有节点 mouse_filter = IGNORE，绝不拦截鼠标。
 
 signal dialogue_closed
+## 每一页真正显示时发出（index 从 0 开始）。剧情节点用它触发「第 N 页前的音效」。
+signal page_shown(index: int)
 
 @export_group("行为")
 ## 台词最多显示几段。普通安全屋 2~3 段；死亡岛第三关有「多啦A梦迎接+说明4屏+收尾」
@@ -34,12 +36,20 @@ var _pages: Array[String] = []
 ## 每页各自的说话人 / 头像（2026-10-30：A/B 两页可以随机到不同角色）。
 var _page_speakers: Array[String] = []
 var _page_portraits: Array[Texture2D] = []
+var _page_before: Array[Array] = []
+var _page_transitioning: bool = false
+var _presentation_token: int = 0
+const STORY_DATA := preload("res://script/story/story_script_data.gd")
 var _page_index: int = 0
 var _opened: bool = false
 var _last_closed_msec: int = -100000
+## 单人对话期间持有敌人冻结计数；联机不冻结，任何模式都不暂停 SceneTree。
+var _enemies_frozen: bool = false
 
 
 func _ready() -> void:
+	## 窗口独立处理输入；对话冻结敌人不改变 SceneTree.paused。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process_unhandled_input(true)
 	_window.visible = false
 	var g: Node = get_node_or_null("/root/Global")
@@ -67,9 +77,11 @@ func open(pages: Array, speaker_name: String, portrait: Texture2D = null) -> voi
 		return
 	_page_speakers.clear()
 	_page_portraits.clear()
+	_page_before.clear()
 	for _i: int in range(flat.size()):
 		_page_speakers.append(speaker_name)
 		_page_portraits.append(portrait)
+		_page_before.append([])
 	_present(flat)
 
 
@@ -82,6 +94,7 @@ func open_mixed_pages(entries: Array[Dictionary]) -> void:
 	var texts: Array[String] = []
 	var speakers: Array[String] = []
 	var portraits: Array[Texture2D] = []
+	var before: Array[Array] = []
 	for entry: Dictionary in entries:
 		var lines_v: Variant = entry.get("lines", [])
 		var parts: Array[String] = []
@@ -98,12 +111,14 @@ func open_mixed_pages(entries: Array[Dictionary]) -> void:
 			continue
 		texts.append("\n".join(parts))
 		speakers.append(str(entry.get("speaker", "")))
-		var portrait: Texture2D = entry.get("portrait", null) as Texture2D
-		portraits.append(portrait)
+		portraits.append(STORY_DATA.resolve_portrait(entry))
+		var raw_before: Variant = entry.get("before", [])
+		before.append(raw_before.duplicate(true) if raw_before is Array else [])
 	if texts.is_empty():
 		return
 	_page_speakers = speakers
 	_page_portraits = portraits
+	_page_before = before
 	_present(texts)
 
 
@@ -118,19 +133,86 @@ func _present(flat: Array[String]) -> void:
 		_pages = _pages.slice(0, max_pages)
 		_page_speakers = _page_speakers.slice(0, max_pages)
 		_page_portraits = _page_portraits.slice(0, max_pages)
+		_page_before = _page_before.slice(0, max_pages)
 	_page_index = 0
+	_presentation_token += 1
 	_opened = true
-	_window.visible = true
+	_window.visible = false
 	_lock_movement()
+	_lock_actions()
+	_freeze_enemies_for_dialogue()
+	_show_current_page()
+
+
+## 安全屋首屏先响敲门声、等 0.5 秒再显示头像；关闭后不再恢复旧页。
+func _show_current_page() -> void:
+	var token: int = _presentation_token
+	_page_transitioning = true
+	var steps: Array = _page_before[_page_index] if _page_index < _page_before.size() else []
+	for value: Variant in steps:
+		if not _opened or token != _presentation_token:
+			return
+		if not value is Dictionary:
+			continue
+		var step: Dictionary = value
+		match str(step.get("type", "")):
+			"sound":
+				var path: String = str(step.get("path", ""))
+				var stream: AudioStream = load(path) as AudioStream if ResourceLoader.exists(path) else null
+				var g: Node = get_node_or_null("/root/Global")
+				if stream != null and g != null and g.has_method("play_sfx_managed"):
+					## RM2K3 声像 50 = 居中；是本地 UI 声，不使用地图距离衰减。
+					g.call("play_sfx_managed", stream, self, false,
+						float(step.get("pitch", 1.0)), Vector2.INF, float(step.get("volume_db", 0.0)))
+			"wait":
+				var seconds: float = float(step.get("seconds", 0.0))
+				if seconds > 0.0:
+					await get_tree().create_timer(seconds, true).timeout
+	if not _opened or token != _presentation_token:
+		return
+	_page_transitioning = false
+	_window.visible = true
 	_render_page()
+	page_shown.emit(_page_index)
+
+
+## 对话期间只冻结敌人；不暂停 SceneTree（否则整个画面 / 特效 / 动画都停）。
+## 联机不冻结：Host/Client 各自本地冻结会造成「一边停一边走」的不同步。
+func _freeze_enemies_for_dialogue() -> void:
+	if _enemies_frozen or _is_online_session():
+		return
+	var g: Node = get_node_or_null("/root/Global")
+	if g != null and g.has_method("freeze_enemies"):
+		g.call("freeze_enemies")
+	_enemies_frozen = true
+
+
+func _unfreeze_enemies_after_dialogue() -> void:
+	if not _enemies_frozen:
+		return
+	_enemies_frozen = false
+	var g: Node = get_node_or_null("/root/Global")
+	if g != null and g.has_method("unfreeze_enemies"):
+		g.call("unfreeze_enemies")
+
+
+func _is_online_session() -> bool:
+	var net: Node = get_node_or_null("/root/Net")
+	return net != null and net.has_method("is_online_session") and bool(net.call("is_online_session"))
 
 
 func close() -> void:
 	if not _opened:
 		return
 	_opened = false
+	_presentation_token += 1
+	_page_transitioning = false
 	_window.visible = false
 	_unlock_movement()
+	_unlock_actions()
+	## 先恢复树再发 dialogue_closed：监听方（ChoiceDoor）可能在回调里立刻
+	## 弹选项/继续流程，不能在 paused 状态下创建交互 UI。
+	_unfreeze_enemies_after_dialogue()
 	_last_closed_msec = Time.get_ticks_msec()
 	dialogue_closed.emit()
 
@@ -140,6 +222,11 @@ func close() -> void:
 func _exit_tree() -> void:
 	if _opened:
 		_unlock_movement()
+		_unlock_actions()
+	_opened = false
+	_presentation_token += 1
+	_page_transitioning = false
+	_unfreeze_enemies_after_dialogue()
 
 
 func _lock_movement() -> void:
@@ -152,6 +239,19 @@ func _unlock_movement() -> void:
 	var g: Node = get_node_or_null("/root/Global")
 	if g != null and g.has_method("unlock_movement"):
 		g.call("unlock_movement")
+
+
+## 对话期间连攻击/举枪/投掷一起锁（2026-11-28 用户需求），不只锁移动。
+func _lock_actions() -> void:
+	var g: Node = get_node_or_null("/root/Global")
+	if g != null and g.has_method("lock_actions"):
+		g.call("lock_actions")
+
+
+func _unlock_actions() -> void:
+	var g: Node = get_node_or_null("/root/Global")
+	if g != null and g.has_method("unlock_actions"):
+		g.call("unlock_actions")
 
 
 func is_open() -> bool:
@@ -198,11 +298,13 @@ func _render_page() -> void:
 
 
 func _advance() -> void:
+	if _page_transitioning:
+		return
 	_page_index += 1
 	if _page_index >= _pages.size():
 		close()
 		return
-	_render_page()
+	_show_current_page()
 
 
 func _unhandled_input(event: InputEvent) -> void:

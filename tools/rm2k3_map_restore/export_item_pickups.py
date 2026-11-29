@@ -253,19 +253,31 @@ def analyze_event(map_id, eid, chunks, item_db, variables, profile, index, names
         if not (0 <= x < width and 0 <= y < height):
             raise ValueError('坐标超出地图范围')
         active = [(pid, pg) for pid, pg in pages if not empty_page(pg)]
-        # 無限固定武器架「拿了不消失」，改成一次性 random_pickup 会改变玩法，保留人工处理。
-        if '無限固定武器' in name:
-            raise ValueError('无限固定武器架不自动转换为一次性拾取，保留人工处理')
+        ## 原作「無限固定武器」架（Map0030 事件 60~63）：多页按变量 1401~1404 的
+        ## RND 档位（1/2）切换武器，取用后**不消失**、可反复拿。
+        ## 2026-11-26 用户指出：页内 `变数操作 665 = <物品ID>` 已能直接给出数据库物品，
+        ## 与普通掉落物同一套解析，只是运行期语义为「无限」→ 输出 infinite=True，
+        ## 由 weapon_pickup / random_pickup 的 infinite 分支保底，不再整体跳过。
+        infinite_rack = '無限固定武器' in name
         reachable = _dedupe_pages(active)
         if len(reachable) >= 2:
             pickup = _analyze_pool(reachable, base, item_db, variables, profile,
                                    index, names, aliases, ranges)
+            if infinite_rack:
+                pickup['infinite'] = True
+                pickup['pool_mode'] = 'infinite_rack'
+                pickup['mapping_reason'] = (
+                    '原作无限固定武器架（取用后不消失；变量 %d%s 的 %d 档随机武器）：%s'
+                    % (pickup.get('source_variable_id', 0),
+                       ('/' + pickup['source_variable_name']) if pickup.get('source_variable_name') else '',
+                       len(pickup['items']), pickup['mapping_reason']))
             report.update(status='converted', reason=pickup['mapping_reason'],
                           item_id=pickup['item_id'], resource_path=pickup['resource_path'],
                           item_count=len(pickup['items']),
                           item_ids=[item['item_id'] for item in pickup['items']],
                           source_variable_id=pickup.get('source_variable_id', 0),
                           source_variable_name=pickup.get('source_variable_name', ''),
+                          infinite=bool(pickup.get('infinite')),
                           unmapped_items=pickup['unmapped_items'])
             return pickup, report
         if len(reachable) != 1:
@@ -440,7 +452,8 @@ def export_pickups(game, map_id, width, height, project=PROJECT, alias_path=ALIA
                       'source_key': 'rm2k3:map:%04d:event:%04d' % (map_id, eid),
                       'status': 'error', 'reason': str(exc)}
         if pickup is not None:
-            if not safehouse:
+            ## 无限武器架没有「空档」：每次进图必刷一档武器（原作页条件覆盖全部 RND 范围）。
+            if not safehouse and not pickup.get('infinite'):
                 _apply_empty(pickup, ranges, empty_ratio)
                 if pickup.get('empty_weight'):
                     report['empty_weight'] = pickup['empty_weight']

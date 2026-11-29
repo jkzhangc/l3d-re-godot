@@ -51,6 +51,18 @@ const NETWORK_SUPPORTS: Dictionary = {
 	"mineralwater_01": NETWORK_MINERALWATER,
 }
 
+## 关键道具白名单（2026-11-28）：剧情关键道具接进 NetworkWorld 拾取事务。
+## 远端包只带 item_id，Client 从本表解析资源（联机铁律：不 load 任意路径）。
+const NETWORK_DORAYAKI: ItemData = preload("res://object/item_dorayaki.tres")
+const NETWORK_KEY_ITEMS: Dictionary = {
+	"dorayaki": NETWORK_DORAYAKI,
+}
+
+
+## 按 item_id 取关键道具；不在白名单返回 null。
+static func key_item_by_id(item_id: String) -> ItemData:
+	return NETWORK_KEY_ITEMS.get(item_id) as ItemData
+
 
 # ═══════════════════════════════════════
 # 武器白名单

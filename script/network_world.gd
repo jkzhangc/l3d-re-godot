@@ -4,6 +4,10 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 # @trace SCENE-002
 const MAP_LOCATOR = preload("res://script/map/map_locator.gd")
+const FINALE_NETWORK_SERVICE := preload("res://script/network/finale_network_service.gd")
+
+## 独立撤离协议；RPC 留在本节点以维持稳定的联机场景路径。
+var _finale_service: Variant = null
 
 ## ── 架构定位 ──
 ## 系统：联机世界 ｜ 层：网络（Node，场景内）
@@ -42,6 +46,8 @@ const SPOT_RESOLVER := preload("res://script/director/spawn_spot_resolver.gd")
 ## 命中判据工具（preload 常量，不用 class_name —— 见该文件头说明）。
 const HitResolver := preload("res://script/hit_resolver.gd")
 const HEALING_PICKUP_SCENE: PackedScene = preload("res://object/healing_pickup.tscn")
+## 关键道具拾取物（2026-11-28）：kind = "key_item"，走同一套 Host 权威拾取事务。
+const KEY_ITEM_PICKUP_SCENE: PackedScene = preload("res://object/key_item_pickup.tscn")
 ## 油桶掉落物（2026-11-21）：独立于 ItemData 的搬运物，掉落物快照 kind = "oil"
 const OIL_BARREL_SCENE: PackedScene = preload("res://object/oil_barrel.tscn")
 ## 地图弹药补给节点类型白名单：上行只收节点路径，不能接受客户端指定补给量或资源。
@@ -500,6 +506,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _finale_service != null:
+		_finale_service.cancel()
 	if not is_instance_valid(net):
 		return
 	if net.peer_left.is_connected(_on_peer_left):
@@ -515,9 +523,12 @@ func _on_scene_transition_started(target_scene_path: String) -> void:
 	if _scene_transitioning:
 		return
 	_scene_transitioning = true
+	if _finale_service != null:
+		_finale_service.cancel()
 	_client_local_ready = false
 	# 进入新场景前清空防守战权威快照；旧场景的在途包也会因 _scene_transitioning 被 RPC 端丢弃。
 	_holdout_state.clear()
+	_oil_container_states.clear()
 	print("[NetworkWorld] SCENE_TRANSITION_QUIET current=%s target=%s" % [_scene_path, target_scene_path])
 
 
@@ -531,6 +542,8 @@ func _physics_process(delta: float) -> void:
 	# 断线/自动回归收束期间，Net 仍是有效节点但其 ENet peer 已被 leave() 清空；
 	# 此时再上传输入或广播快照会触发“no multiplayer peer is active”。
 	if not is_instance_valid(net) or not net.has_network() or _scene_transitioning:
+		if _finale_service != null:
+			_finale_service.cancel()
 		return
 	var local_menu_open := _is_local_menu_open()
 	var local_life := _get_local_player_life_state()
@@ -543,13 +556,17 @@ func _physics_process(delta: float) -> void:
 	var global_node: Node = get_node_or_null("/root/Global")
 	if global_node != null and global_node.has_method("is_loading_active"):
 		loading_active = bool(global_node.call("is_loading_active"))
-	var inputs_frozen := local_menu_open or local_life != 0 or _wipe_active or local_swallowed or loading_active
+	var inputs_frozen := get_tree().paused or local_menu_open or local_life != 0 or _wipe_active or local_swallowed or loading_active or Global.actions_locked or is_finale_presentation_active()
 	if not inputs_frozen and local_life == 0:
 		# 救援占用功能键(D)、投掷占用确定键，都必须在普通战斗输入前优先处理。
 		# 倒地/死亡的本地玩家不进入此分支：他们不能开火、装填、投掷或救援他人。
-		var revive_input_active := _capture_revive_input()
-		var throwable_input_active := false if revive_input_active else _capture_throwable_input(delta)
-		if not revive_input_active and not throwable_input_active:
+		var carry_input_active := _capture_oil_barrel_input()
+		var revive_input_active := false if carry_input_active else _capture_revive_input()
+		var throwable_input_active := false if carry_input_active or revive_input_active else _capture_throwable_input(delta)
+		# 持桶只开放推击；举枪、开火和其它双手操作仍由下方及 Host 闸门拦截。
+		if carry_input_active:
+			_capture_shove_input()
+		if not carry_input_active and not revive_input_active and not throwable_input_active:
 			_capture_weapon_switch_input()
 			_capture_weapon_raise_input()
 			_capture_facing_lock_input()
@@ -913,7 +930,7 @@ func _capture_revive_input() -> bool:
 ## 判成超出 REVIVE_RANGE(52px) 而静默拒绝 —— 这正是用户实测「多人救不了玩家」的成因之一。
 func _try_host_start_revive(reviver_id: int, target_id: int, claimed_position: Variant = null,
 		local_input: bool = false) -> void:
-	if _scene_transitioning or _wipe_active or not net.is_host or reviver_id == target_id \
+	if _host_finale_actions_blocked() or _wipe_active or not net.is_host or reviver_id == target_id \
 			or not _players.has(reviver_id) or not _players.has(target_id):
 		return
 	# 长按期间Client每200ms重试，同目标已经受理时必须保留原始起点。
@@ -1276,6 +1293,19 @@ func _request_throwable_range(delta: int) -> void:
 		throwable_range_request.rpc_id(1, clampi(delta, -1, 1))
 
 
+## 联机禁用离线状态机后，搬桶的D交付/放下与双手占用必须在此接管。
+func _capture_oil_barrel_input() -> bool:
+	var entry: Dictionary = _players.get(int(net.my_peer_id), {})
+	var state := entry.get("state") as PlayerState
+	if state == null or not state.carried_oil_barrel:
+		return false
+	var player := _player_node(entry)
+	if is_instance_valid(player) and player.can_drop_oil_barrel() \
+			and Input.is_action_just_pressed("功能键"):
+		player.drop_oil_barrel()
+	return true
+
+
 func _capture_weapon_switch_input() -> void:
 	if Global.item_key_just_pressed("主武器键"):
 		_request_weapon_switch("primary")
@@ -1546,6 +1576,11 @@ func _predict_client_local_movement(blocked: bool = false) -> void:
 	var node := _player_node(entry)
 	if not is_instance_valid(node) or not node.network_local_prediction:
 		return
+	# 收包节点ALWAYS、玩家PAUSABLE：总结暂停时仍可收确认，但不得模拟已离space的玩家。
+	if not node.is_inside_tree() or node.is_queued_for_deletion() or not node.can_process() or not PhysicsServer2D.body_get_space(node.get_rid()).is_valid():
+		node.velocity = Vector2.ZERO
+		_set_input(peer_id, Vector2.ZERO, false)
+		return
 	## 倒地（downed）与真死亡都令 `is_network_dead()` 为真；当前设计是倒地期间
 	## 所有玩家实体都不可移动，因此 downed 与 dead 都跳过本地预测。
 	var downed: bool = bool(entry.get("downed", false))
@@ -1579,6 +1614,9 @@ func _read_local_direction() -> Vector2:
 func _set_input(peer_id: int, direction: Vector2, walking: bool) -> void:
 	if not _players.has(peer_id):
 		return
+	if is_finale_presentation_active():
+		direction = Vector2.ZERO
+		walking = false
 	var entry: Dictionary = _players[peer_id]
 	var normalized := direction.limit_length(1.0)
 	entry["input"] = normalized
@@ -1607,6 +1645,15 @@ func _simulate_host_players(delta: float) -> void:
 		var entry: Dictionary = _players[peer_id]
 		var node := _player_node(entry)
 		if not is_instance_valid(node):
+			continue
+		if not node.is_inside_tree() or node.is_queued_for_deletion() or not node.can_process() or not PhysicsServer2D.body_get_space(node.get_rid()).is_valid():
+			node.velocity = Vector2.ZERO
+			_set_input(peer_id, Vector2.ZERO, false)
+			continue
+		if is_finale_presentation_active():
+			node.velocity = Vector2.ZERO
+			_set_input(peer_id, Vector2.ZERO, false)
+			_sync_state_from_node(peer_id, node, false, false)
 			continue
 		if node.has_method("is_network_dead") and node.is_network_dead():
 			_clear_host_combat_state_for_dead_peer(peer_id)
@@ -1925,7 +1972,7 @@ func _try_host_set_throwable_aiming(peer_id: int, aiming: bool) -> void:
 
 
 func _try_host_adjust_throwable_range(peer_id: int, delta: int) -> void:
-	if not net.is_host or not _players.has(peer_id) or abs(delta) > 1:
+	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id) or abs(delta) > 1:
 		return
 	var entry: Dictionary = _players[peer_id]
 	var state := entry.get("state") as PlayerState
@@ -1944,7 +1991,7 @@ func _try_host_adjust_throwable_range(peer_id: int, delta: int) -> void:
 
 ## 把落点距离直接压到最低（按住 Z 的"从最近处往外扫"）。
 func _try_host_set_throwable_range_to_min(peer_id: int) -> void:
-	if not net.is_host or not _players.has(peer_id):
+	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
 	var state := entry.get("state") as PlayerState
@@ -2007,8 +2054,11 @@ func _get_attack_cooldown_msec(wd: WeaponData, stage: int = 1) -> int:
 	return int(roundi(seconds * 1000.0))
 
 
-func _is_host_combat_busy(peer_id: int) -> bool:
-	return Time.get_ticks_msec() < int(_combat_busy_until_msec.get(peer_id, 0))
+func _is_host_combat_busy(peer_id: int, allow_carry_shove: bool = false) -> bool:
+	var entry: Dictionary = _players.get(peer_id, {})
+	var state := entry.get("state") as PlayerState
+	return (not allow_carry_shove and state != null and state.carried_oil_barrel) or _host_finale_actions_blocked() \
+		or Time.get_ticks_msec() < int(_combat_busy_until_msec.get(peer_id, 0))
 
 
 func _get_network_weapon_transition_duration(wd: WeaponData) -> float:
@@ -2189,7 +2239,7 @@ func _get_network_reload_duration(wd: WeaponData, load_count: int) -> float:
 
 ## Host 权威推击：客户端只发送一次意图；命中查询、击退和疲劳均只在 Host 执行。
 func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
-	if not net.is_host or not _players.has(peer_id) or _is_host_combat_busy(peer_id):
+	if not net.is_host or not _players.has(peer_id) or _is_host_combat_busy(peer_id, true):
 		return
 	var entry: Dictionary = _players[peer_id]
 	var node := _player_node(entry)
@@ -2227,6 +2277,8 @@ func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vec
 
 
 func _perform_host_shove(node: CharacterBody2D, wd: WeaponData, facing: Vector2) -> void:
+	if _host_finale_actions_blocked():
+		return
 	var shape := RectangleShape2D.new()
 	shape.size = wd.shove_range_size
 	var query := PhysicsShapeQueryParameters2D.new()
@@ -2411,13 +2463,7 @@ func _melee_combo_close_msec(wd: WeaponData) -> int:
 	return int(roundi(wd.get_melee_attack_total_duration(false, true) * 1000.0))
 
 
-## 近战命中窗（2026-09-23 稳定化）：命中帧只做**一次**物理查询时，两端位置差一两像素、
-## 或敌人恰好卡在判定盒边缘，就会整刀挥空（实测 weapon 用例偶发 melee_damage_seen=false，
-## 且 Host 侧完全没有 HOST_MELEE_HIT）。命中帧之后追加一个极短窗口继续查询，直到命中或
-## 窗口耗尽 —— 4 个物理帧≈67ms，肉眼无差、体感更跟手；单机走各自近战状态机不受影响。
-const MELEE_HIT_WINDOW_FRAMES := 4
-
-
+## 近战命中窗：沿用配置的命中动画帧时长，挥空可在该帧内重查，命中后不再重复伤害。
 func _schedule_host_melee_hit(node: CharacterBody2D, wd: WeaponData, is_headshot: bool,
 		stage: int = 1) -> void:
 	# 避免切图释放 NetworkWorld 后，旧协程再访问空的 SceneTree。
@@ -2436,12 +2482,16 @@ func _schedule_host_melee_hit(node: CharacterBody2D, wd: WeaponData, is_headshot
 		await tree.create_timer(delay).timeout
 	if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()):
 		return
+	## 与单机相同：命中窗口严格采用该段命中动画帧的时长。
+	var hit_duration: float = wd.get_melee_attack2_frame_duration(hit_idx) if second else wd.get_melee_attack_frame_duration(hit_idx)
+	var deadline_usec: int = Time.get_ticks_usec() + int(hit_duration * 1000000.0)
 	var hits := _perform_host_melee_attack(node, wd, is_headshot, second)
 	var extra := 0
-	while hits == 0 and extra < MELEE_HIT_WINDOW_FRAMES:
+	while hits == 0 and Time.get_ticks_usec() < deadline_usec:
 		extra += 1
 		await tree.physics_frame
-		if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()):
+		if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()) \
+				or Time.get_ticks_usec() >= deadline_usec:
 			break
 		hits = _perform_host_melee_attack(node, wd, is_headshot, second)
 	if hits == 0:
@@ -2498,6 +2548,10 @@ func melee_hit_sfx_presentation(weapon_id: String, position: Vector2) -> void:
 ## 返回本次命中数（0 = 挥空）。调用方据此决定是否在小窗口内重查（见 _schedule_host_melee_hit）。
 func _perform_host_melee_attack(node: CharacterBody2D, wd: WeaponData, is_headshot: bool,
 		second: bool = false) -> int:
+	if _host_finale_actions_blocked() or not is_instance_valid(node) or wd == null:
+		return 0
+	if node.has_method("is_carrying_oil_barrel") and node.is_carrying_oil_barrel():
+		return 0
 	var hit_count := 0
 	var shape := RectangleShape2D.new()
 	## 判定矩形随朝向旋转（2026-10-26）：左右挥击时宽高对调，与单机
@@ -2782,6 +2836,121 @@ func _alert_host_enemies(shooter: CharacterBody2D, range: float) -> void:
 
 # ---------------------------------------------------------------- Explicit lifecycle and RPCs
 
+func _get_finale_service() -> Variant:
+	if _finale_service == null:
+		_finale_service = FINALE_NETWORK_SERVICE.new(self)
+	return _finale_service
+
+
+func _send_finale_to_peer(peer_id: int, method: StringName, node_path: NodePath, token: int = 0) -> void:
+	if method == &"finale_trigger_rejected":
+		rpc_id(peer_id, method, node_path)
+	else:
+		rpc_id(peer_id, method, node_path, token)
+
+
+func is_finale_presentation_active() -> bool:
+	return _finale_service != null and _finale_service.is_active()
+
+
+## 仅撤离事务冻结全体；普通对话的 Global.actions_locked 仍只阻塞本端采样。
+func _host_finale_actions_blocked() -> bool:
+	return _scene_transitioning or is_finale_presentation_active()
+
+
+func _freeze_finale_players() -> void:
+	for peer_id: int in _players.keys():
+		_set_input(peer_id, Vector2.ZERO, false)
+		var node := _player_node(_players[peer_id])
+		if is_instance_valid(node):
+			node.velocity = Vector2.ZERO
+			## 已由Host接受撤离，演出期间不再因敌人/地面持续伤害死亡。
+			## 普通对话没有此标记，联机队友和敌人照常行动。
+			node.set_meta("finale_cinematic", true)
+		if net.is_host:
+			_clear_host_combat_state_for_dead_peer(peer_id)
+	_revive_attempts.clear()
+
+
+func request_finale_trigger(node_path: NodePath) -> void:
+	if _scene_transitioning or not is_instance_valid(net) or not net.is_online_session():
+		return
+	if net.is_host:
+		_get_finale_service().request(int(net.my_peer_id), node_path)
+	elif _client_ready_to_send():
+		finale_trigger_request.rpc_id(1, node_path)
+	else:
+		_get_finale_service().reject_local(node_path)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func finale_trigger_request(node_path: NodePath) -> void:
+	if not net.is_host or _scene_transitioning:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender > 1:
+		_get_finale_service().request(sender, node_path)
+
+
+@rpc("authority", "call_remote", "reliable")
+func finale_trigger_rejected(node_path: NodePath) -> void:
+	if not net.is_host and not _scene_transitioning:
+		_get_finale_service().reject_local(node_path)
+
+
+@rpc("authority", "call_remote", "reliable")
+func finale_presentation_start(node_path: NodePath, token: int) -> void:
+	if not net.is_host and not _scene_transitioning:
+		_get_finale_service().receive_start(node_path, token)
+
+
+## FinaleTrigger 的本地 StoryPlayback 完成回调；Client 只能回报，不能自行开始 ED。
+func finale_presentation_finished(node_path: NodePath, token: int) -> void:
+	if _finale_service != null:
+		_finale_service.finish_local(node_path, token)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func finale_presentation_finished_request(node_path: NodePath, token: int) -> void:
+	if not net.is_host or _scene_transitioning or _finale_service == null:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender > 1 and _ready_client_peers.has(sender):
+		_finale_service.report_finished(sender, node_path, token)
+
+
+## 任一参与端演出配置失败时由Host可靠取消，避免永久锁在完成屏障。
+func finale_presentation_failed(node_path: NodePath, token: int) -> void:
+	if _finale_service == null or _scene_transitioning:
+		return
+	if net.is_host:
+		_finale_service.report_failed(int(net.my_peer_id), node_path, token)
+	elif _client_ready_to_send():
+		finale_presentation_failed_request.rpc_id(1, node_path, token)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func finale_presentation_failed_request(node_path: NodePath, token: int) -> void:
+	if not net.is_host or _scene_transitioning or _finale_service == null:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender > 1 and _ready_client_peers.has(sender):
+		_finale_service.report_failed(sender, node_path, token)
+
+
+@rpc("authority", "call_remote", "reliable")
+func finale_presentation_cancel(node_path: NodePath, token: int) -> void:
+	if net.is_host or _finale_service == null:
+		return
+	_finale_service.receive_cancel(node_path, token)
+
+
+@rpc("authority", "call_remote", "reliable")
+func finale_presentation_commit(node_path: NodePath, token: int) -> void:
+	if not net.is_host and not _scene_transitioning and _finale_service != null:
+		_finale_service.receive_commit(node_path, token)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func weapon_switch_request(slot: String) -> void:
 	if not net.is_host:
@@ -2798,7 +2967,7 @@ func weapon_switch_request(slot: String) -> void:
 ## Host 收到后照旧走 broadcast_campaign_ending → 所有端一起重放演出。
 @rpc("any_peer", "call_remote", "reliable")
 func holdout_ending_request(center: Vector2 = Vector2.INF, radius: float = -1.0) -> void:
-	if not net.is_host:
+	if _host_finale_actions_blocked() or not net.is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1 or not _players.has(sender):
@@ -2843,6 +3012,7 @@ signal interactive_prop_consumed_received(node_path: NodePath)
 
 ## Host 侧已熄灭机关的路径集合（跨 peer 保持一致；换图时清空）。
 var _consumed_prop_paths: Dictionary = {}
+var _oil_container_states: Dictionary = {}
 
 
 ## Host：机关熄灭后广播。由 interactive_prop.consume() 调用（Client 不会走到这里）。
@@ -2857,6 +3027,9 @@ func broadcast_interactive_prop_consumed(node_path: NodePath) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func interactive_prop_state(node_path: NodePath) -> void:
+	if _scene_transitioning:
+		return
+	_consumed_prop_paths[str(node_path)] = true
 	interactive_prop_consumed_received.emit(node_path)
 
 
@@ -2885,11 +3058,15 @@ func oil_container_deposit_request(node_path: NodePath) -> void:
 
 
 func _host_oil_container_deposit(peer_id: int, node_path: NodePath) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not _players.has(peer_id):
 		return
 	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
 	var container: Node = root.get_node_or_null(node_path) if root != null else null
-	if container == null or not container.has_method("host_accept_barrel"):
+	if container == null or not root.is_ancestor_of(container) or not container.is_in_group("oil_barrel_container") or not container.has_method("host_accept_barrel"):
+		return
+	if container.has_method("is_full") and bool(container.call("is_full")):
 		return
 	var entry: Dictionary = _players[peer_id]
 	var player := _player_node(entry)
@@ -2906,20 +3083,47 @@ func _host_oil_container_deposit(peer_id: int, node_path: NodePath) -> void:
 
 
 func broadcast_oil_container_state(node_path: NodePath, count: int, filled: bool) -> void:
-	if net.is_host:
-		oil_container_state.rpc(node_path, count, filled)
+	if net.is_host and not _scene_transitioning:
+		var root: Node = MAP_LOCATOR.get_map_root(get_tree())
+		var container: Node = root.get_node_or_null(node_path) if is_instance_valid(root) else null
+		if not is_instance_valid(container) or not root.is_ancestor_of(container):
+			return
+		var relative_path: NodePath = root.get_path_to(container)
+		_oil_container_states[str(relative_path)] = [count, filled]
+		_send_to_ready_clients(&"oil_container_state", [relative_path, count, filled])
+
+
+func _send_oil_container_states_to(peer_id: int) -> void:
+	# 容器尚未交付过时也补发初始状态；兼容现有容器以绝对路径订阅信号。
+	var root: Node = MAP_LOCATOR.get_map_root(get_tree())
+	if not is_instance_valid(root):
+		return
+	for container: Node in get_tree().get_nodes_in_group("oil_barrel_container"):
+		if not root.is_ancestor_of(container):
+			continue
+		var container_path: NodePath = root.get_path_to(container)
+		var state: Array = _oil_container_states.get(str(container_path),
+			[int(container.get("_filled_count")), bool(container.get("_is_full"))])
+		oil_container_state.rpc_id(peer_id, container_path, int(state[0]), bool(state[1]))
 
 
 @rpc("authority", "call_remote", "reliable")
 func oil_container_state(node_path: NodePath, count: int, filled: bool) -> void:
-	oil_container_state_received.emit(node_path, count, filled)
+	if net.is_host or _scene_transitioning:
+		return
+	_oil_container_states[str(node_path)] = [count, filled]
+	var root: Node = MAP_LOCATOR.get_map_root(get_tree())
+	var container: Node = root.get_node_or_null(node_path) if is_instance_valid(root) else null
+	if is_instance_valid(container) and root.is_ancestor_of(container):
+		# 线上只传源地图相对路径，现有容器信号订阅仍收到本端绝对路径。
+		oil_container_state_received.emit(container.get_path(), count, filled)
 
 
 ## Client → Host：请求开启防守战（2026-10-12 用户需求：客户端也能开启防守战）。
 ## 启动 / 剧本事件 / 刷怪全是 Host 权威，Client 只发请求；Host 侧幂等闸防重复。
 @rpc("any_peer", "call_remote", "reliable")
 func holdout_start_request() -> void:
-	if not net.is_host:
+	if _host_finale_actions_blocked() or not net.is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1 or not _players.has(sender):
@@ -3126,7 +3330,7 @@ func awaken_request() -> void:
 ## 权威值；发动核心走 _activate_awaken_core（无 Input 读取）。成功后广播染色表现，
 ## 并记入 _awaken_active_peers 供中途加入的 Client 补发。
 func _try_host_awaken(peer_id: int) -> void:
-	if not net.is_host or not _players.has(peer_id):
+	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
 	var node := _player_node(entry)
@@ -3249,7 +3453,7 @@ func sa_skill_request(trigger: String) -> void:
 ## （RECITAL 敌人组 / SEEKER 置位 / CROUCH 蹲下）天然权威，成功后经
 ## _execute_skill_effect 尾部的 announce 广播 sa_presentation。
 func _try_host_sa_skill(peer_id: int, trigger: String) -> void:
-	if not net.is_host or not _players.has(peer_id):
+	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id):
 		return
 	var node := _player_node(_players.get(peer_id, {}))
 	if not is_instance_valid(node) or node.current_hp <= 0.0:
@@ -3271,7 +3475,7 @@ func mukiri_request() -> void:
 ## 窗口登记在 Host 权威实体上，命中无效化判定（_should_negate_hit，受击路径
 ## Host 权威）天然生效，见切成功动画经 announce 广播 mukiri_presentation。
 func _try_host_mukiri(peer_id: int) -> void:
-	if not net.is_host or not _players.has(peer_id):
+	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id):
 		return
 	var node := _player_node(_players.get(peer_id, {}))
 	# 规则：只有放下武器才能见切。这里是 Host 最终权威闸门，不能信任 Client
@@ -3285,7 +3489,7 @@ func _try_host_mukiri(peer_id: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func sa_crouch_hold(active: bool) -> void:
-	if not net.is_host:
+	if _host_finale_actions_blocked() or not net.is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1 or not _players.has(sender):
@@ -4099,8 +4303,11 @@ func quest_flag_sync_request() -> void:
 @rpc("authority", "call_remote", "reliable")
 func sync_quest_flags_rpc(flags: Dictionary) -> void:
 	_quest_flags_synced = true
+	var was_restoring: bool = Global.quest_flags_restoring
+	Global.quest_flags_restoring = true
 	for k: Variant in flags:
 		Global.apply_quest_flag(str(k), bool(flags[k]))
+	Global.quest_flags_restoring = was_restoring
 
 
 ## 玩家与敌人快照使用不同 ENet channel，避免可变大小的敌人分片淘汰玩家位置包。
@@ -4141,6 +4348,32 @@ func _accept_dynamic_epoch(snapshot_epoch: int, stream: StringName = &"player") 
 	return true
 
 
+## 警报可靠表现：资源/时长由本地图节点定义，远端仅接收地图相对键和已播放时长。
+func broadcast_alarm_state(node_path: NodePath, age_seconds: float) -> void:
+	if not net.is_host or _scene_transitioning:
+		return
+	_send_to_ready_clients(&"alarm_state", [node_path, age_seconds])
+
+
+func _send_alarm_states_to(peer_id: int) -> void:
+	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	if map == null:
+		return
+	for emitter: Node in get_tree().get_nodes_in_group("alarm_emitter"):
+		if map.is_ancestor_of(emitter) and bool(emitter.get("_triggered")):
+			alarm_state.rpc_id(peer_id, map.get_path_to(emitter), float(emitter.call("get_playback_age")))
+
+
+@rpc("authority", "call_remote", "reliable")
+func alarm_state(node_path: NodePath, age_seconds: float) -> void:
+	if net.is_host or _scene_transitioning or node_path.is_absolute() or ".." in str(node_path).split("/"):
+		return
+	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var emitter: Node = map.get_node_or_null(node_path) if map != null else null
+	if emitter != null and map.is_ancestor_of(emitter) and emitter.is_in_group("alarm_emitter") and emitter.has_method("apply_alarm_state"):
+		emitter.call("apply_alarm_state", age_seconds)
+
+
 func _on_game_scene_ready_received(peer_id: int, ready_scene_path: String) -> void:
 	# Keep a fast client's same-map ready buffered for the replacement world.
 	if not net.is_host or _scene_transitioning:
@@ -4168,7 +4401,7 @@ func _consume_pending_scene_ready() -> void:
 ## 缓冲 ready 路径）：只标记 + 补建实体，可靠快照由 _finish_host_world_initialization
 ## 统一补发，避免发出缺敌人/掉落物的世界快照。
 func _accept_ready_peer(peer_id: int, send_snapshot: bool = true) -> void:
-	if peer_id <= 1 or not net.get_player_names().has(peer_id):
+	if _scene_transitioning or peer_id <= 1 or not net.get_player_names().has(peer_id):
 		return
 	_ready_client_peers[peer_id] = true
 	_add_host_peer(peer_id)
@@ -4188,6 +4421,10 @@ func _accept_ready_peer(peer_id: int, send_snapshot: bool = true) -> void:
 		awaken_presentation.rpc_id(peer_id, awaken_peer, true)
 	# 中途加入的 Client 补发已熄灭的可交互机关（火堆等），否则它仍会被挡住。
 	_send_consumed_props_to(peer_id)
+	_send_oil_container_states_to(peer_id)
+	_send_alarm_states_to(peer_id)
+	if _finale_service != null:
+		_finale_service.accept_ready_peer(peer_id)
 	## 加载画面：本 peer 已就绪；若全场都就绪则广播收起。
 	if _loading_complete_sent:
 		loading_complete.rpc_id(peer_id)
@@ -4272,6 +4509,8 @@ func _on_peer_left(peer_id: int) -> void:
 	if not net.is_host:
 		return
 	_ready_client_peers.erase(peer_id)
+	if _finale_service != null:
+		_finale_service.peer_left(peer_id)
 	_check_loading_complete()
 	var had_player := _players.has(peer_id)
 	if had_player:
@@ -4341,6 +4580,10 @@ func _apply_client_weapon_snapshot(state: PlayerState, node: CharacterBody2D, pu
 	if packet_magazines is Dictionary:
 		state.weapon_magazines = (packet_magazines as Dictionary).duplicate()
 	var remote_weapon := state.get_active_weapon()
+	if bool(public_state.get("carried_oil_barrel", state.carried_oil_barrel)):
+		if not node.is_shove_mode_active():
+			node.exit_weapon_mode()
+		return remote_weapon
 	var transition := str(public_state.get("weapon_transition", ""))
 	if not transition.is_empty() and remote_weapon:
 		# 正常 Client 会先收到可靠表现 RPC；这里只服务于晚加入/丢包后的可见收敛。
@@ -4585,8 +4828,12 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 		var backpack_index := int(public_state.get("backpack_index", -1))
 		if backpack_index >= 0:
 			state.backpack_index = clampi(backpack_index, 0, 1)
+		# 关键道具（2026-11-28）：Host 权威背包列表 → Client 本地背包（只动 KEY_ITEM）。
+		var key_items_value: Variant = public_state.get("key_items", null)
+		if key_items_value is Array:
+			_sync_key_items(state, key_items_value as Array)
 		# 油桶搬运（2026-11-21）：Host 权威标志收敛到 Client 域；变化时同步收枪/解禁表现。
-		var carrying_oil := bool(public_state.get("carried_oil_barrel", false))
+		var carrying_oil := bool(public_state.get("carried_oil_barrel", state.carried_oil_barrel))
 		if state.carried_oil_barrel != carrying_oil:
 			state.carried_oil_barrel = carrying_oil
 			if is_instance_valid(node) and node.has_method("apply_oil_barrel_carry"):
@@ -4607,6 +4854,7 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 		# 否则每 2 秒一次的可靠包会把位置硬切、把行走动画打回起点 —— 客户端表现为
 		# 全体实体周期性"一顿一顿"、踏步动画相位/频率反复跳变。
 		var established: bool = (not created) and node.has_network_position_tracking()
+		var resync_position_applied: bool = false
 		# 只有可靠的 spawn/world snapshot 才能重置初始状态。移动快照不能先写入
 		# stopped 状态再写回 moving，否则每个 20Hz 快照都会把 _anim_step 清零，
 		# 客户端角色会永远停在同一张行走帧上。
@@ -4617,6 +4865,7 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 				pass
 			elif established:
 				node.apply_network_resync_state(character, spawn_position, int(public_state.get("facing", 0)))
+				resync_position_applied = true
 			else:
 				node.apply_network_spawn_state(character, float(public_state.get("hp", node.current_hp)), spawn_position, int(public_state.get("facing", 0)), true)
 		var is_dead := bool(public_state.get("dead", false))
@@ -4638,12 +4887,15 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 			# 本地预测玩家：快照只提供权威纠偏目标与朝向，位置由本地输入驱动。
 			node.apply_network_authority_target(_packet_position(public_state), int(public_state.get("facing", 0)))
 		else:
+			# 可靠软校准已经入样；这里只补外观，不把同一包以零间隔再入样一次。
+			# 血量/倒地/复活仍按上方流程结算，死亡坐标由 Player 始终强制对齐。
 			node.apply_network_presentation(
 				_packet_position(public_state),
 				int(public_state.get("facing", 0)),
 				false if is_dead else bool(public_state.get("moving", false)),
 				false if is_dead else bool(public_state.get("walking", false)),
-				snap and not established
+				snap and not established,
+				not resync_position_applied
 			)
 		entry["moving"] = false if is_dead else bool(public_state.get("moving", false))
 		entry["walking"] = false if is_dead else bool(public_state.get("walking", false))
@@ -4993,11 +5245,12 @@ func _build_pickup_snapshot() -> Array:
 			continue
 		var weapon := pickup.get("weapon_data") as WeaponData
 		var item := pickup.get("item") as ItemData
-		# kind：weapon / throwable / healing（HEALING+SUPPORT 治疗品家族）
+		# kind：weapon / throwable / healing（HEALING+SUPPORT 治疗品家族）/ key_item
 		var pickup_kind := "weapon" if weapon else \
 				"throwable" if item and item.item_type == ItemData.ItemType.THROWABLE else \
 				"healing" if item and (item.item_type == ItemData.ItemType.HEALING
 					or item.item_type == ItemData.ItemType.SUPPORT) else \
+				"key_item" if item and item.item_type == ItemData.ItemType.KEY_ITEM else \
 				"oil" if (pickup.get("is_oil_barrel") == true) else ""
 		if pickup_kind.is_empty():
 			continue
@@ -5022,6 +5275,8 @@ func _build_pickup_snapshot() -> Array:
 			"char_idx": char_idx,
 			"direction": direction,
 			"require_function_key": bool(pickup.get("require_function_key")),
+			## 无限武器架（2026-11-26）：Client 重建镜像时要保留「取用后不消失」标志。
+			"infinite": pickup.get("infinite") == true,
 		}
 		packets.append(packet)
 	packets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["pickup_id"]) < int(b["pickup_id"]))
@@ -5065,6 +5320,8 @@ func oil_barrel_drop_request(position: Vector2) -> void:
 
 
 func _host_drop_oil_barrel(peer_id: int, position: Vector2) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
@@ -5125,6 +5382,8 @@ func ammo_supply_request(node_path: NodePath, claimed_position: Variant = null) 
 ## 路径必须指向本场景内真正的补给节点；玩家必须存活且在交互范围内。
 ## 备弹目标由 Host 的随身 WeaponData 决定，Client 不能传入数量或弹种。
 func _try_host_ammo_supply(peer_id: int, node_path: NodePath, claimed_position: Variant = null) -> int:
+	if _host_finale_actions_blocked():
+		return 0
 	if not net.is_host or _scene_transitioning or _wipe_active or not _players.has(peer_id):
 		return 0
 	if node_path.is_empty() or node_path.is_absolute() or ".." in String(node_path).split("/"):
@@ -5178,6 +5437,8 @@ func switch_toggle_request(node_path: NodePath) -> void:
 ## Host：校验「节点真是开关 + 玩家存活 + 在交互范围内」后执行翻转。
 ## 翻转走开关自己的 `set_on()`（内部会广播给客户端 + 处理联动），不在这里重写表现。
 func _try_host_switch_toggle(peer_id: int, node_path: NodePath) -> bool:
+	if _host_finale_actions_blocked():
+		return false
 	if not net.is_host or _scene_transitioning or _wipe_active or not _players.has(peer_id):
 		return false
 	if node_path.is_empty() or node_path.is_absolute() or ".." in String(node_path).split("/"):
@@ -5258,6 +5519,8 @@ func healing_use_request() -> void:
 ## 规则统一在 Players.consume_spray_for）。成功即回灌玩家快照，让喷雾计数与 HP
 ## 在同一帧内收敛。失败（自己没喷雾）静默返回，Client 侧不会白扣、也不会扣到队友头上。
 func _try_host_use_healing(peer_id: int) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
@@ -5321,6 +5584,8 @@ func support_use_request() -> void:
 ## 用完即空；效果（鎮痛剤免伤 / アドレナリン攻击翻倍）由 apply_item_effects 写在
 ## **权威实体**上，伤害结算也发生在 Host，因此 Client 不需要各自再跑一份计时。
 func _try_host_use_support(peer_id: int) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
@@ -5381,6 +5646,8 @@ func _apply_lag_compensated_position(peer_id: int, node: CharacterBody2D, claime
 
 
 func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = null) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id) or not _pickups.has(pickup_id):
 		return
 	var pickup_value: Variant = _pickups[pickup_id]
@@ -5398,8 +5665,11 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		or healing.item_type == ItemData.ItemType.SUPPORT)
 	## 油桶（2026-11-21）：不是 ItemData，靠脚本字段识别
 	var oil_barrel: bool = (pickup.get("is_oil_barrel") == true) if is_instance_valid(pickup) else false
+	## 关键道具（2026-11-28）：ItemData.ItemType.KEY_ITEM，走 Host 权威拾取事务。
+	var is_key_item: bool = healing != null and healing.item_type == ItemData.ItemType.KEY_ITEM
 	if not is_instance_valid(pickup) or not is_instance_valid(player) or not state \
-			or (not weapon and not throwable and not is_healing_pickup and not oil_barrel):
+			or (not weapon and not throwable and not is_healing_pickup and not oil_barrel
+				and not is_key_item):
 		return
 	if player.global_position.distance_to(pickup.global_position) > 40.0:
 		return
@@ -5413,6 +5683,11 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		if state.carried_oil_barrel:
 			return
 		state.carried_oil_barrel = true
+		_weapon_transition_state.erase(peer_id)
+		_combat_busy_until_msec.erase(peer_id)
+		_host_melee_combo_window.erase(peer_id)
+		_network_throwable_state[peer_id] = {"held": false, "aiming": false, "range": THROW_RANGE_DEFAULT}
+		_apply_host_throwable_presentation(peer_id)
 		if player.has_method("apply_oil_barrel_carry"):
 			player.call("apply_oil_barrel_carry", true)
 		_pickups.erase(pickup_id)
@@ -5428,6 +5703,28 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		_broadcast_reliable_world_snapshot()
 		print("[NetworkWorld] HOST_PICKUP peer=%d pickup=%d oil_barrel" % [peer_id, pickup_id])
 		return
+	## 关键道具（2026-11-28）：Host 权威入包 + 设 pickup_flag + 移除节点 + 快照。
+	if is_key_item:
+		state.add_item(healing.duplicate())
+		var key_flag: String = str(pickup.get("pickup_flag"))
+		if not key_flag.is_empty():
+			Global.request_quest_flag(key_flag, true)
+		var key_sfx: AudioStream = pickup.get("pickup_sound") as AudioStream
+		_pickups.erase(pickup_id)
+		## 头顶飘字 / 屏幕提示在节点移除前调用（位置与 item 都还在）。
+		if pickup.has_method("_show_feedback"):
+			pickup.call("_show_feedback")
+		if pickup.has_method("disable_network_pickup"):
+			pickup.call("disable_network_pickup")
+		pickup.queue_free()
+		if key_sfx != null:
+			Global.play_sfx_managed(key_sfx, MAP_SCENE_QUERY.get_map_root(get_tree()))
+		_announce_pickup_sfx(pickup_id, pickup_position)
+		_send_pickup_snapshot_to_ready_clients()
+		## 背包（key_items）走可靠世界快照立即回灌，Client 不用等周期同步。
+		_broadcast_reliable_world_snapshot()
+		print("[NetworkWorld] HOST_PICKUP peer=%d pickup=%d key_item=%s" % [peer_id, pickup_id, healing.item_id])
+		return
 	if is_healing_pickup:
 		# D2 实测修复：治疗品（喷雾/药品）Host 权威拾取事务。复用 healing_pickup
 		# 的 _do_pickup（**自己座位**持有/上限判定都在其中；2026-09-24 用户定稿取消
@@ -5440,6 +5737,10 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		## 拾取音：Host 侧已由 `_do_pickup` 播过（healing_pickup 内部同一个入口），
 		## 这里只补广播给 Client（2026-11-04）。
 		_announce_pickup_sfx(pickup_id, pickup_position)
+		# 拾取即用也有使用表现：Host的apply_item_effects不会替Client播闪光/音效。
+		# 必须先于可靠库存快照，仅补给拾取者，不能再次结算道具效果。
+		if healing.use_on_pickup:
+			_announce_item_use(peer_id, healing, "healing" if NETWORK_HEALINGS.has(healing.item_id) else "support")
 		_send_pickup_snapshot_to_ready_clients()
 		## 消耗品库存不在高频热包里 → 立刻补一次可靠世界快照，Client HUD 的
 		## 「治疗品 / 辅助品」提示不用等最多 2 秒的周期重同步。
@@ -5487,8 +5788,21 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 	## 地上是把"副武器类"的枪时，被替换的却是第 2 格。
 	## 与单机 `weapon_pickup._do_pickup` 统一走 `PlayerState.resolve_weapon_slot()`：
 	## 默认槽空就放默认槽；两槽都满时替换**当前举着的那一格**。
+	## 2026-11-26：原作「無限固定武器」架 —— Host 拾取成功后保留该掉落物。
+	var infinite_rack: bool = bool(pickup.get("infinite"))
 	var slot: String = state.resolve_weapon_slot(weapon)
 	var old: WeaponData = state.get_equipped_weapon(slot)
+	## 无限架：已经装备同一把（按 item_id 判定）时只补满弹夹，不替换、不掉旧枪，
+	## 否则玩家每按一次 D 就在脚下刷出一把同名枪。
+	if infinite_rack and old != null and not weapon.item_id.is_empty() \
+			and old.item_id == weapon.item_id:
+		if weapon.is_ranged and weapon.magazine_capacity > 0:
+			state.set_magazine_ammo(weapon.item_id, weapon.magazine_capacity)
+		_play_pickup_sfx(weapon, pickup_position)
+		_announce_pickup_sfx(pickup_id, pickup_position)
+		_send_pickup_snapshot_to_ready_clients()
+		print("[NetworkWorld] HOST_PICKUP peer=%d pickup=%d infinite_same=%s" % [peer_id, pickup_id, weapon.item_id])
+		return
 	if old:
 		_spawn_host_dropped_weapon(old, player, state)
 	## 与单机同一入口（收集解锁 mark_acquired、旧枪入 inventory 等副作用都在里面）。
@@ -5502,6 +5816,10 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		# 预摆/新生成的掉落物不带该字段时拿到的是 -1 → 仍然正确回退初始备弹。
 		var pickup_reserve: int = int(pickup.get("pickup_reserve_ammo"))
 		var reserve_to_give: int = pickup_reserve if pickup_reserve >= 0 else weapon.initial_reserve_ammo
+		## 无限架：身上已有该弹药时不再叠加（同单机 weapon_pickup._do_pickup）。
+		if infinite_rack and reserve_to_give > 0 and not weapon.ammo_item_id.is_empty() \
+				and state.count_ammo_item(weapon.ammo_item_id) > 0:
+			reserve_to_give = 0
 		_add_host_reserve_ammo(state, weapon, reserve_to_give)
 	## ★2026-10-03：统一走 `rebind_weapon_after_equip()`，与单机 weapon_pickup 同一入口。
 	## 旧实现条件为 `active_weapon_slot == slot and is_weapon_mode_active()`，语义偏窄：
@@ -5509,12 +5827,13 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 	## 与单机同样会错位（用户实测「举着武器时换枪，行走图对不上」）。
 	if state.active_weapon_slot == slot and player.is_weapon_mode_active():
 		player.rebind_weapon_after_equip(weapon)
-	_pickups.erase(pickup_id)
-	pickup.call("disable_network_pickup") if pickup.has_method("disable_network_pickup") else pickup.hide()
-	pickup.queue_free()
-	## ★地图预摆武器补给点：Host 权威提交时标记已消耗（同上，防重载复活）。
-	if not map_key.is_empty():
-		Global.mark_map_pickup_consumed(map_key)
+	if not infinite_rack:
+		_pickups.erase(pickup_id)
+		pickup.call("disable_network_pickup") if pickup.has_method("disable_network_pickup") else pickup.hide()
+		pickup.queue_free()
+		## ★地图预摆武器补给点：Host 权威提交时标记已消耗（同上，防重载复活）。
+		if not map_key.is_empty():
+			Global.mark_map_pickup_consumed(map_key)
 	## 拾取音（2026-11-04）：同投掷物分支 —— 单机在 weapon_pickup._do_pickup 里播，
 	## 联机走本权威事务，此前 Host 与 Client 都没有声音。
 	_play_pickup_sfx(weapon, pickup_position)
@@ -5649,6 +5968,8 @@ func drop_all_request() -> void:
 ## Host 权威：把该玩家两个武器槽的武器全部丢到地上（弹夹/备弹一并转移），
 ## 清空槽位后广播「状态 + 掉落物」快照 —— 与拾取事务同款不可拆分提交。
 func _try_host_drop_all(peer_id: int) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
@@ -5779,6 +6100,8 @@ func _apply_client_pickup_snapshot(states: Array) -> void:
 			"healing":
 				# 线上旧协议把 HEALING/SUPPORT 都编码为 healing，必须联合查受信任表。
 				ground_item = Whitelist.ground_item_by_id(str(packet.get("item_id", "")))
+			"key_item":
+				ground_item = Whitelist.key_item_by_id(str(packet.get("item_id", "")))
 		if weapon == null and ground_item == null and not is_oil:
 			continue
 		seen[pickup_id] = true
@@ -5803,7 +6126,8 @@ func _apply_client_pickup_snapshot(states: Array) -> void:
 				# `configure_network_pickup(id, true)` 把它标成武器 → **客户端拾取判定失败**。
 				# healing_pickup.tscn 才是 ItemData 家族（含 THROWABLE + HEALING/SUPPORT）的通用载体。
 				var mirror_scene: PackedScene = OIL_BARREL_SCENE if is_oil else \
-						(PICKUP_SCENE if pickup_kind == "weapon" else HEALING_PICKUP_SCENE)
+						(KEY_ITEM_PICKUP_SCENE if pickup_kind == "key_item" else \
+						(PICKUP_SCENE if pickup_kind == "weapon" else HEALING_PICKUP_SCENE))
 				pickup = mirror_scene.instantiate() as Node2D
 				# ★ 必须改成唯一名（2026-09-23 审计实测）：镜像若沿用场景根名（WeaponPickup /
 				# HealingPickup）直接挂进 GroundLayer，就会**占用与地图节点相同的 scene_path
@@ -5834,6 +6158,12 @@ func _apply_client_pickup_snapshot(states: Array) -> void:
 		elif ground_item != null:
 			pickup.set("weapon_data", null)
 			pickup.set("item", ground_item)
+			## 关键道具镜像用自身的 walk_texture（不像 healing_pickup 从 item 读）：
+			## 不补的话 Client 的镜像精灵是空的（2026-11-28）。
+			if pickup_kind == "key_item":
+				pickup.set("walk_texture", ground_item.pickup_texture)
+				pickup.set("char_index", int(packet.get("char_idx", ground_item.pickup_char_idx)))
+				pickup.set("direction", int(packet.get("direction", ground_item.pickup_direction)))
 		else:
 			pickup.set("item", null)
 			# 地面显示参数统一走 WeaponData（与 Host 生成侧同款，2026-09-13 约定）：
@@ -5844,6 +6174,9 @@ func _apply_client_pickup_snapshot(states: Array) -> void:
 			pickup.set("pickup_reserve_ammo", int(packet.get("reserve_ammo", -1)))
 			pickup.set("pickup_magazine_ammo", int(packet.get("magazine_ammo", -1)))
 		pickup.set("require_function_key", bool(packet.get("require_function_key", false)))
+		## 无限武器架（2026-11-26）：保留「取用后不消失」表现；Client 只按快照保留节点。
+		if bool(packet.get("infinite", false)):
+			pickup.set("infinite", true)
 		pickup.global_position = _packet_position(packet)
 		pickup.call("_refresh_sprite")
 		# 武器拾取由 WeaponPickup 的客户端交互逻辑处理；投掷物与治疗品必须允许本地
@@ -5888,6 +6221,8 @@ func safe_door_ready_request(door_key: String) -> void:
 
 
 func _try_host_safe_door_ready(peer_id: int, door_key: String) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	# 倒地/死亡玩家不能确认安全门（L4D2 规则：必须站立状态交互）；
@@ -6531,7 +6866,48 @@ func _public_state(peer_id: int) -> Dictionary:
 		"backpack_index": state.backpack_index if state else 0,
 		## 油桶搬运（2026-11-21，尾部追加）：Client 的开火闸门与 HUD 提示依赖它。
 		"carried_oil_barrel": state.carried_oil_barrel if state else false,
+		## 关键道具背包（2026-11-28，尾部追加）：KEY_ITEM 的 item_id 列表。
+		## 关键道具拾取走 Host 权威事务，Client 靠这个字段把背包补齐/去重。
+		"key_items": _key_items_for(state),
 	}
+
+
+func _key_items_for(state: PlayerState) -> Array[String]:
+	var out: Array[String] = []
+	if state == null:
+		return out
+	for res: Resource in state.inventory:
+		if res is ItemData and (res as ItemData).item_type == ItemData.ItemType.KEY_ITEM:
+			out.append((res as ItemData).item_id)
+	return out
+
+
+## Client 侧把本地背包里的 KEY_ITEM 收敛到 Host 权威列表（只动 KEY_ITEM）。
+func _sync_key_items(state: PlayerState, ids: Array) -> void:
+	if state == null:
+		return
+	var wanted: Dictionary = {}
+	for id_value: Variant in ids:
+		wanted[str(id_value)] = true
+	for i: int in range(state.inventory.size() - 1, -1, -1):
+		var res: Resource = state.inventory[i]
+		if res is ItemData and (res as ItemData).item_type == ItemData.ItemType.KEY_ITEM \
+				and not wanted.has((res as ItemData).item_id):
+			state.remove_item(i)
+	for id_value: Variant in ids:
+		var item_id: String = str(id_value)
+		if item_id.is_empty():
+			continue
+		var proto: ItemData = Whitelist.key_item_by_id(item_id)
+		if proto == null:
+			continue
+		var has: bool = false
+		for res: Resource in state.inventory:
+			if res is ItemData and (res as ItemData).item_id == item_id:
+				has = true
+				break
+		if not has:
+			state.add_item(proto.duplicate())
 
 
 func _ammo_counts_for(state: PlayerState) -> Dictionary:
@@ -6963,6 +7339,8 @@ func quest_pickup_request(node_path: NodePath) -> void:
 
 
 func _try_host_quest_pickup(peer_id: int, node_path: NodePath) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	var scene := MAP_SCENE_QUERY.get_map_root(get_tree())
@@ -6996,6 +7374,8 @@ func wall_place_request(node_path: NodePath) -> void:
 
 
 func _try_host_wall_place(peer_id: int, node_path: NodePath) -> void:
+	if _host_finale_actions_blocked():
+		return
 	if not net.is_host or not _players.has(peer_id):
 		return
 	var scene := MAP_SCENE_QUERY.get_map_root(get_tree())

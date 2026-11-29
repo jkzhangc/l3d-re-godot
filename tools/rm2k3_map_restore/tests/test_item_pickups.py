@@ -193,13 +193,20 @@ class PickupTests(unittest.TestCase):
         self.assertEqual([x['source_item_id'] for x in item['items']], [198, 199])
         self.assertNotIn('empty_weight', item)
 
-    def test_infinite_weapon_rack_is_not_converted(self):
+    def test_infinite_weapon_rack_converts_with_infinite_flag(self):
+        ## 2026-11-26 用户需求：原作「無限固定武器」架取用后不消失；页内 665 变量
+        ## 就是数据库物品 ID，照常映射成多项随机池，只是额外标记 infinite。
         pages = [(1, page(graphic=False)),
                  (2, page(l3d_body(item=198), condition=cond(4, variable=1401, value=1))),
                  (3, page(l3d_body(item=199), condition=cond(4, variable=1401, value=2)))]
         item, report = self.analyze(event(pages, name='無限固定武器１'))
-        self.assertIsNone(item)
-        self.assertEqual(report['status'], 'skipped')
+        self.assertIsNotNone(item)
+        self.assertTrue(item.get('infinite'))
+        self.assertEqual(item.get('pool_mode'), 'infinite_rack')
+        self.assertEqual([x['source_item_id'] for x in item['items']], [198, 199])
+        self.assertNotIn('empty_weight', item)
+        self.assertEqual(report['status'], 'converted')
+        self.assertTrue(report['infinite'])
 
     def test_wrong_command_block_is_never_guessed(self):
         pg = page(l3d_body())

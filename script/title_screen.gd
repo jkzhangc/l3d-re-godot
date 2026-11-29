@@ -260,15 +260,37 @@ func _maybe_show_update_log_on_first_launch() -> void:
 
 
 ## ── F1 更新日志（2026-09-17 用户需求）──
-## 右上角「F1 更新日志」角标 + RM 窗口样式的更新日志面板（F1/Esc/确定键关闭）。
+## 右上角「F1 更新日志」角标 + RM 窗口样式的更新日志面板（F1/Esc 关闭，确定键展开/收起选中版本）。
 
-const CHANGELOG_VERSION_TEXT := "v0.46（2026-11-22）"
+const CHANGELOG_VERSION_TEXT := "v0.47（2026-11-29）"
 ## 更新日志正文字号（12 整数倍铁律）。★折行量宽与建行必须用同一个值（`_wrap_text_to_width`）。
 const CHANGELOG_FONT_SIZE: int = 24
 
 ## ⚠ CHANGELOG_VERSION_TEXT 是「本版已看过」的判据（`Global.changelog_seen_version`）：
 ## 改了它 → 玩家下次启动会**自动弹一次**更新日志。所以每次发版必须换新字符串。
-const CHANGELOG_BODY := """【v0.46 · 新增】
+const CHANGELOG_BODY := """【v0.47 · 新增】
+· 补全「死亡岛」战役的关卡、关键道具、开门选择、剧情头像和安全屋对话
+· 港口撤离加入登船演出，完成后衔接结局与制作人员名单
+· 新增可使用的灭火器：喷雾可攻击敌人，也能扑灭挡路的火焰
+· 更新日志按版本收纳：点击版本标题展开或收起，默认只展开最新版
+
+【v0.47 · 调整】
+· 联机大厅和房间设置更清楚，互联网房间显示延迟，选战役和创建房间更方便
+· 优化联机远端角色的移动显示，减少额外滞后与镜头抖动
+· 门锁、警报与环境音更完整，远处的警报会随距离减弱
+· 补全地图补给与关键道具拾取，并优化物品名称和拾取反馈
+
+【v0.47 · 修复】
+· 修复联机携带油桶外观不同步、客户端无法交付油桶，以及放下后油桶不显示
+· 搬桶时不能举枪攻击，但仍可推开贴近的敌人；单人和联机保持一致
+· 近战攻击判定只在命中动作期间生效，并随角色移动和转向，不再留在原地误伤
+· 联机准备投掷物时就能看到投掷轨迹，无须先按住攻击键
+· 撤离演出期间，单人和联机的敌人都会停止行动
+· 修复结局切入制作人员名单时报错，以及联机团灭重载后的报错
+· 修复联机医疗补给、机关开门后的碰撞与音效不同步等问题
+· 修复手机调整按键布局后，确定键可能消失的问题
+
+【v0.46 · 新增】
 · 新增「无限尸潮」玩法：进图后先倒计时，随后丧尸一波波涌来，不会停
 · 地图上的油桶可以搬到指定容器；集满后尸潮来得更猛，并开启撤离点
 · 撤离点要等所有还活着的玩家到齐才会开门，倒地的人不算到齐
@@ -387,6 +409,8 @@ const CHANGELOG_BODY := """【v0.46 · 新增】
 var _update_log_icon: GradientLabel = null
 var _update_log_panel: Control = null
 var _log_content: VBoxContainer = null
+var _log_sections: Array[Dictionary] = []
+var _log_selected_index: int = 0
 var _log_clip_height: float = 0.0
 var _scroll_log_y: float = 0.0
 
@@ -580,38 +604,127 @@ func _open_update_log(play_sfx: bool = true) -> void:
 	_log_clip_height = clip.size.y
 	_scroll_log_y = 0.0
 
-	var g2: Node = get_node_or_null("/root/Global")
-	## ★正文按裁剪区宽度**预先折行**（2026-09-30 用户截图：右侧被裁，长句后半段看不见）。
-	## `clip_contents` 会直接切掉超宽部分，而 Label 默认不折行 → 必须自己在建行前折。
-	## ⚠ **不用 `Label.autowrap_mode`**：`flow` 的父节点是普通 Control（不是 Container），
-	## VBox 宽度不确定 → Label 的折行高度会算错，`get_combined_minimum_size().y`（滚动量程）
-	## 随之失真。预先折行则每行都是独立 Label，高度与量程都保持原有语义。
+	# 历史正文仍保留在同一份数据中；按版本分组，不丢弃旧版段落。
 	var body_w: float = clip.size.x - 24.0
-	for line: String in CHANGELOG_BODY.split("\n"):
-		if line.strip_edges().is_empty():
-			continue
-		for piece: String in _wrap_text_to_width(line, body_w, CHANGELOG_FONT_SIZE, "  "):
-			var lbl := Label.new()
-			lbl.text = piece
-			if g2 and g2.has_method("apply_hint_font"):
-				g2.apply_hint_font(lbl, CHANGELOG_FONT_SIZE)
-			if g2 and g2.has_method("apply_text_shadow"):
-				g2.apply_text_shadow(lbl)
-			if piece.begins_with("【"):
-				lbl.add_theme_color_override("font_color", Color(1, 0.95, 0.55))
-			else:
-				lbl.add_theme_color_override("font_color", Color(1, 1, 1))
-			_add_changelog_row(flow, lbl)
+	flow.custom_minimum_size.x = body_w
+	_log_sections.clear()
+	_log_selected_index = 0
+	for entry: Dictionary in get_changelog_versions():
+		_add_changelog_version(flow, entry, body_w)
+	_log_selected_index = 0
+	_refresh_changelog_labels()
 
 	# 底部提示（文案按平台取：手机用触摸层的摇杆 / 取消按钮名）
-	var hint_text: String = "↑↓ / 滚轮 滚动    F1 / Esc 返回" if not Global.is_mobile_platform() \
-		else "摇杆上下 滚动    %s 返回" % Global.key_hint(&"取消键")
+	var hint_text: String = "←→ 选版本  点击/确定 展开收起  ↑↓/滚轮 滚动  Esc 返回" if not Global.is_mobile_platform() \
+		else "点击版本 展开/收起  摇杆上下 滚动  %s 返回" % Global.key_hint(&"取消键")
 	var hint := _make_menu_gradient_label(hint_text, Vector2(24, win.size.y - 46.0), 24, text_color_index)
 	win.add_child(hint)
 
 	add_child(panel)
 	_update_log_panel = panel
 	print("[标题画面] 打开更新日志（v%s）" % str(ProjectSettings.get_setting("application/config/version", "")))
+
+
+## 按首次出现的版本分组，同版的新增/调整/修复以及空行均原样保留。
+static func get_changelog_versions() -> Array[Dictionary]:
+	var versions: Array[Dictionary] = []
+	var lines: PackedStringArray = CHANGELOG_BODY.split("\n")
+	for line_index: int in range(lines.size()):
+		var line: String = lines[line_index]
+		if line.begins_with("【v"):
+			var version: String = line.trim_prefix("【").get_slice(" ", 0)
+			if versions.is_empty() or versions.back()["version"] != version:
+				versions.append({"version": version, "body": ""})
+		if not versions.is_empty():
+			var index: int = versions.size() - 1
+			versions[index]["body"] += line + ("\n" if line_index < lines.size() - 1 else "")
+	return versions
+
+
+func _add_changelog_version(flow: VBoxContainer, entry: Dictionary, body_w: float) -> void:
+	var index: int = _log_sections.size()
+	var section := VBoxContainer.new()
+	section.name = "Version" + str(entry["version"]).replace(".", "_")
+	section.add_theme_constant_override("separation", 8)
+	flow.add_child(section)
+	var button := Button.new()
+	button.name = "Header"
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(body_w, 48)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.16, 0.25, 0.85)
+	style.border_color = Color(0.5, 0.5, 0.7, 0.7)
+	style.set_border_width_all(1)
+	button.add_theme_stylebox_override("normal", style)
+	var selected_style: StyleBoxFlat = style.duplicate()
+	selected_style.border_color = Color(1, 0.95, 0.55)
+	button.add_theme_stylebox_override("pressed", selected_style)
+	button.add_theme_stylebox_override("hover", selected_style)
+	section.add_child(button)
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.offset_left = 12
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Global.apply_hint_font(label, CHANGELOG_FONT_SIZE)
+	button.add_child(label)
+	var body := VBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", 8)
+	section.add_child(body)
+	for line: String in str(entry["body"]).split("\n"):
+		if line.strip_edges().is_empty():
+			continue
+		for piece: String in _wrap_text_to_width(line, body_w, CHANGELOG_FONT_SIZE, "  "):
+			var lbl := Label.new()
+			lbl.text = piece
+			Global.apply_hint_font(lbl, CHANGELOG_FONT_SIZE)
+			Global.apply_text_shadow(lbl)
+			lbl.add_theme_color_override("font_color", Color(1, 0.95, 0.55) if piece.begins_with("【") else Color.WHITE)
+			_add_changelog_row(body, lbl)
+	_log_sections.append({"version": entry["version"], "root": section,
+		"button": button, "label": label, "body": body})
+	button.toggled.connect(_set_changelog_expanded.bind(index))
+	button.set_pressed_no_signal(index == 0)
+	_set_changelog_expanded(index == 0, index)
+
+
+func _set_changelog_expanded(expanded: bool, index: int) -> void:
+	if index < 0 or index >= _log_sections.size():
+		return
+	_log_selected_index = index
+	var entry: Dictionary = _log_sections[index]
+	(entry["body"] as VBoxContainer).visible = expanded
+	_refresh_changelog_labels()
+	call_deferred("_refresh_changelog_layout")
+
+
+func _refresh_changelog_labels() -> void:
+	for i: int in range(_log_sections.size()):
+		var entry: Dictionary = _log_sections[i]
+		var expanded: bool = (entry["body"] as Control).visible
+		var suffix: String = CHANGELOG_VERSION_TEXT.trim_prefix(str(entry["version"])) + " · 最新" if i == 0 else ""
+		(entry["label"] as Label).text = "%s%s %s %s" % ["> " if i == _log_selected_index else "  ",
+			"[-]" if expanded else "[+]", entry["version"], suffix]
+
+
+func _refresh_changelog_layout(reveal_selected: bool = false) -> void:
+	if not is_instance_valid(_log_content):
+		return
+	_log_content.size.y = _log_content.get_combined_minimum_size().y
+	if reveal_selected and not _log_sections.is_empty():
+		var header: Control = _log_sections[_log_selected_index]["root"]
+		_scroll_log_y = header.position.y
+	_scroll_update_log(0.0)
+
+
+func _select_changelog_version(step: int) -> void:
+	if _log_sections.is_empty():
+		return
+	_log_selected_index = wrapi(_log_selected_index + step, 0, _log_sections.size())
+	_refresh_changelog_labels()
+	call_deferred("_refresh_changelog_layout", true)
 
 
 ## 更新日志正文行挂进 VBox。
@@ -654,6 +767,8 @@ func _close_update_log() -> void:
 		_update_log_panel.queue_free()
 	_update_log_panel = null
 	_log_content = null
+	_log_sections.clear()
+	_log_selected_index = 0
 	_scroll_log_y = 0.0
 	Global.play_ui_sfx("cursor", sfx_cursor_path)
 
@@ -702,12 +817,21 @@ func _input(event: InputEvent) -> void:
 		return
 	if _records_overlay != null:
 		return
-	# ── F1 更新日志（2026-09-17）：打开时吞掉全部菜单输入，F1/Esc/确定键关闭 ──
+	# ── F1 更新日志（2026-09-17）：打开时吞掉全部菜单输入，F1/Esc 关闭，确定键展开/收起选中版本 ──
 	var f1_pressed: bool = event is InputEventKey and event.pressed and not event.echo \
 			and (event as InputEventKey).keycode == KEY_F1
 	if _update_log_panel != null:
-		if f1_pressed or event.is_action_pressed("取消键") or event.is_action_pressed("确定键"):
+		if f1_pressed or event.is_action_pressed("取消键"):
 			_close_update_log()
+			return
+		if event.is_action_pressed("确定键") and not _log_sections.is_empty():
+			var button: Button = _log_sections[_log_selected_index]["button"]
+			button.button_pressed = not button.button_pressed
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("左") or event.is_action_pressed("右"):
+			_select_changelog_version(-1 if event.is_action_pressed("左") else 1)
+			get_viewport().set_input_as_handled()
 			return
 		# 滚动：滚轮（↑↓ 的连续滚动在 _process 驱动，这里不再叠加按键跳变，
 		# 否则第一次按下会先瞬移 48px 再开始滑——2026-09-17 用户反馈）

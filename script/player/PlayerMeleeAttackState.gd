@@ -127,6 +127,11 @@ func process_update(delta: float) -> void:
 			_set_post_attack_frame(_seq_idx)
 			return
 
+		## 命中区只活在配置的命中帧（通常第二帧），不延伸到后摇/等待阶段。
+		if _seq_idx == _hit_idx():
+			_cleanup_hitbox()
+			_hit_done = true
+			_free_debug_region()
 		_seq_idx += 1
 		if _seq_idx >= _current_sequence().size():
 			# 攻击动画结束 → 检查是否有攻击后动画（かいりき 被动：近战无硬直）
@@ -172,8 +177,10 @@ func physics_update(delta: float) -> void:
 		character.update_facing(move_dir)
 
 	# 近战判定区域存在时检测命中（只检测一次）
-	if _hitbox and not _hit_done:
-		_check_melee_hits()
+	if _hitbox:
+		_sync_melee_hitbox()
+		if not _hit_done:
+			_check_melee_hits()
 
 	# 转向发生在上面 —— 预测框放最后更新，避免比角色朝向晚一帧
 	_update_debug_region()
@@ -258,6 +265,7 @@ func _start_second_attack() -> void:
 	_is_headshot = _roll_critical()
 	character.set_melee_attack_stage(_stage)
 	_set_attack_frame(_seq_idx)
+	_spawn_debug_region()
 	print("[近战] 第二击开始（%s）" % _wd.item_name)
 
 
@@ -297,12 +305,19 @@ func _create_melee_hitbox() -> void:
 	shape.position = Vector2.ZERO
 	_hitbox.add_child(shape)
 
-	# 放置判定区域：角色位置 + 前方偏移
+	# 先挂入地图再设置全局坐标，兼容带变换的地图根。
 	var offset: Vector2 = _get_melee_offset()
-	_hitbox.global_position = character.global_position + offset
-
 	MAP_SCENE_QUERY.get_map_root(character.get_tree()).add_child(_hitbox)
+	_sync_melee_hitbox()
 	print("[小刀] 近战判定区域已创建 | 段=%d | 偏移=%s | 大小=%s" % [_stage, offset, _hitbox_size()])
+
+
+## 命中帧内随玩家移动/转向；分段偏移和横纵尺寸共用原武器口径。
+func _sync_melee_hitbox() -> void:
+	_hitbox.global_position = character.global_position + _get_melee_offset()
+	var collision := _hitbox.get_child(0) as CollisionShape2D
+	var rect := collision.shape as RectangleShape2D
+	rect.size = _hitbox_size()
 
 
 func _get_melee_offset() -> Vector2:
@@ -314,8 +329,22 @@ func _check_melee_hits() -> void:
 	if not _hitbox:
 		return
 
-	var bodies: Array[Node2D] = _hitbox.get_overlapping_bodies()
-	var areas: Array[Area2D] = _hitbox.get_overlapping_areas()
+	# Area 的重叠缓存要等下一物理帧才刷新，移动/转向后不能拿旧位置伤人。
+	# 用当前变换即时查询，同时保留原 Area 供调试/生命周期管理。
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = (_hitbox.get_child(0) as CollisionShape2D).shape
+	query.transform = _hitbox.global_transform
+	query.collision_mask = HitResolver.ENEMY_HIT_MASK
+	query.collide_with_bodies = true
+	query.collide_with_areas = true
+	var bodies: Array[Node2D] = []
+	var areas: Array[Area2D] = []
+	for result: Dictionary in character.get_world_2d().direct_space_state.intersect_shape(query, 128):
+		var collider := result.get("collider") as Node2D
+		if collider is Area2D:
+			areas.append(collider as Area2D)
+		elif collider != null:
+			bodies.append(collider)
 
 	## 暴击时伤害按武器倍率放大（数值与黄色伤害数字一致）；第二击再乘自己的伤害倍率。
 	var damage: float = _wd.get_effective_damage() * (_wd.critical_damage if _is_headshot else 1.0)
@@ -474,7 +503,7 @@ func _spawn_debug_region() -> void:
 
 
 ## 每帧刷新：命中帧前 = 角色位置 + 朝向 × 前伸偏移 的**预测框**（虚线，跟随转向）；
-## 命中帧后 = 真实 hitbox 的位置（实线，位置已固定，不随角色移动）。
+## 命中帧内 = 真实 hitbox 的位置（实线，同步跟随角色移动/转向）。
 func _update_debug_region() -> void:
 	if _debug_region == null or not is_instance_valid(_debug_region):
 		return

@@ -31,6 +31,7 @@ script = ExtResource("9wspawn")
 script = ExtResource("2_lg75x")
 bullet_texture = ExtResource("3_lg75x")
 speed = 1000.0
+penetration = 5
 offset_left = Vector2(0, -16)
 offset_right = Vector2(0, -16)
 collision_size = Vector2(32, 6)

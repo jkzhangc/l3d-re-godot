@@ -40,6 +40,12 @@ const DIRECTIONS: int = 4
 ## 编辑器始终显示预览，方便摆放。
 @export var multiplayer_only: bool = false
 
+@export_group("无限取用")
+## 2026-11-26 用户需求（死亡岛第三关事件 60~63）：原作「無限固定武器」架。
+## 刷出的拾取物取用后不消失（见 weapon_pickup.infinite）；本节点每次进图重新随机
+## 一档武器，不写持久化的 roll / consumed key。
+@export var infinite: bool = false
+
 ## ★持久化 key（2026-10-12）：地图预摆（owner 非空）时 = 场景路径 + 本节点路径，
 ## 用于「已拾取不复活」+「重载后内容不变」。动态生成（owner 空）时为空 = 不持久化。
 var _source_key: String = ""
@@ -65,7 +71,9 @@ func _ready() -> void:
 
 	## ★地图预摆补给点：算持久化 key；已消费则不刷出（防重载复活，2026-10-12）。
 	## 动态生成（owner 空，如 Director/ItemManager 随机投放）不持久化，保持旧行为。
-	if owner != null:
+	## 无限武器架：不参与 consumed / roll 持久化（原作每次进图由「全マップ共通処理」
+	## 重新 RND 变量 1401~1404，重载后可以换一档）。
+	if owner != null and not infinite:
 		var source_map: Node = _placed_source_map()
 		if source_map != null:
 			_source_key = Global.map_pickup_key(
@@ -75,7 +83,7 @@ func _ready() -> void:
 			queue_free()
 			return
 
-	var picked: Resource = _roll_deterministic()
+	var picked: Resource = pool.roll() if infinite and pool != null else _roll_deterministic()
 	if picked == null:
 		if pool != null and not pool.items.is_empty():
 			# 池里有空条目（原作野外补给点有概率不刷新）：本点安静地不出物，不记为已消耗，
@@ -96,6 +104,9 @@ func _ready() -> void:
 		# 地面显示参数统一走 WeaponData（2026-09-13：完全按武器数据来）
 		WEAPON_PICKUP_SCRIPT.apply_weapon_ground_display(wp, wd)
 		wp.set("require_function_key", require_function_key)
+		## 无限武器架：拾取物本身也不消失（仅武器支持；物品补给没有此语义）。
+		if infinite:
+			wp.set("infinite", true)
 		spawned = wp
 	elif picked is ItemData:
 		var ip: Node2D = ITEM_PICKUP_SCENE.instantiate()

@@ -45,6 +45,10 @@ const WORLD_LAYER_BIT: int = 1
 static func move_with_assist(body: CharacterBody2D, velocity: Vector2, enabled: bool,
 		speed: float, max_shift: float, step: float, follow_input: bool,
 		world_mask: int = WORLD_LAYER_BIT) -> bool:
+	# NetworkWorld为暂停期间收包而ALWAYS运行，但暂停的CollisionObject2D已离开物理space。
+	# 单凭is_instance_valid/velocity=0不足以允许move_and_slide（仍会body_test_motion）。
+	if not can_simulate_body(body):
+		return false
 	if not enabled or velocity.is_zero_approx():
 		body.move_and_slide()
 		return false
@@ -60,6 +64,13 @@ static func move_with_assist(body: CharacterBody2D, velocity: Vector2, enabled: 
 	body.global_position += nudge.normalized() * minf(nudge.length(), max_step)
 	body.move_and_slide()
 	return true
+
+
+## 暂停/离树/关闭process_mode的物理体不能做运动查询；网络收包本身不受此门控。
+static func can_simulate_body(body: CharacterBody2D) -> bool:
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.is_queued_for_deletion() or not body.can_process():
+		return false
+	return PhysicsServer2D.body_get_space(body.get_rid()).is_valid()
 
 
 ## 计算蹭墙修正向量（**未限速**，返回"理想修正量"；ZERO 表示当前无需修正）。

@@ -480,7 +480,7 @@ func _process_hold(delta: float, throwable_replacement: bool) -> bool:
 func _do_pickup() -> bool:
 ## 单机/Host 权威拾取事务：按类型增加治疗品或投掷物，并按规则处理已有投掷物。
 ## 返回是否拾取成功（联机 Host 事务据此决定是否广播快照；失败=留在地上）。
-	if not item:
+	if not item or is_queued_for_deletion():
 		return false
 	var state: PlayerState = Players.get_state_for_entity(_player_ref)
 	if not state:
@@ -565,6 +565,24 @@ func _do_pickup_use_immediately(state: PlayerState) -> bool:
 func _can_use_immediately(state: PlayerState) -> bool:
 	if item == null or state == null:
 		return false
+	if item.restore_all_party:
+		if Players.is_online_session():
+			# 联机救急箱发的是喷雾，不是直接加血；按实际收纳结果判定。
+			var spray: ItemData = preload("res://object/item_first_aid_spray.tres")
+			for seat: PlayerState in Players.seats:
+				if seat != null and seat.healing_item_count < Players.spray_per_seat_cap() \
+						and (seat.healing_item == null or seat.healing_item.item_id == spray.item_id):
+					return true
+			return false
+		# 单人含未出场的队员；自己满血不能挡住队友的恢复。
+		for seat: PlayerState in Players.seats:
+			if seat == null or not seat.is_alive():
+				continue
+			if item.hp_restore > 0 and seat.current_hp < seat.get_max_hp():
+				return true
+			if item.tp_restore > 0 and seat.current_tp < seat.get_max_tp():
+				return true
+		return item.painkiller_seconds > 0.0 or item.adrenaline_seconds > 0.0
 	if item.hp_restore > 0 and state.current_hp < state.get_max_hp():
 		return true
 	if item.tp_restore > 0 and state.current_tp < state.get_max_tp():

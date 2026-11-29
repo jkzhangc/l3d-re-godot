@@ -104,6 +104,12 @@ func _setup_phantom_camera() -> void:
 		_setup_map_limits()
 
 
+## 远端玩家显示与镜头使用同一节拍，避免高刷新率下相对镜头交替前后摆动。
+## 只暴露实际 Host 调度，不改变 AUTO、阻尼或全局物理插值。
+func uses_physics_follow() -> bool:
+	return is_instance_valid(_pcam_host) and _pcam_host.is_physics_based()
+
+
 ## 网络实体在场景加载后才创建时，由 NetworkWorld 重新绑定镜头目标。
 func set_follow_target(target: Node2D) -> void:
 	_target = target if target and is_instance_valid(target) else null

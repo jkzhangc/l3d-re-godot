@@ -145,6 +145,10 @@ var _offset_overlay: Control = null
 var _offset_preview_btn: Button = null
 var _region_overlay: Control = null
 var _region_preview_btn: Button = null
+## 远程武器「子弹组」编辑器（2026-11-27 用户需求）：整组管理 + 单颗子弹字段编辑。
+var _bullet_overlay: Control = null
+## bullet_data.gd 的字段中文说明（## 注释），构建子弹面板时缓存一次。
+var _bullet_field_docs: Dictionary = {}
 var _toast: Label = null
 var _toast_tween: Tween = null
 
@@ -1378,6 +1382,9 @@ func _build_asset_row(prop: String, obj: Resource, mode: int) -> Control:
 
 func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 	var hint_string: String = str(info.get("hint_string", ""))
+	## 远程武器 bullet_list：原实现只显示「资源数组 · N 项」摘要，无法管理。
+	if prop == "bullet_list":
+		return _build_bullet_list_editor(arr)
 	if hint_string.begins_with("4:") or hint_string.begins_with("21:"):
 		## Array[String] / Array[StringName]：一行一项（用换行分隔，避免台词里的逗号被拆开）
 		var te := TextEdit.new()
@@ -1443,6 +1450,386 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 		summary.tooltip_text = "\n".join(paths)
 		summary.text += "（鼠标悬停查看路径）"
 	return summary
+
+
+## ── 子弹组（WeaponData.bullet_list）────────────────────────────────────────
+## 2026-11-27 用户需求：物品编辑器要能管理远程武器的「子弹组」。
+## 每颗子弹：摘要 + 编辑（弹出字段面板）+ 上移/下移/删除；底部可追加现有 .tres 或新建。
+## ⚠ 内嵌子弹（SubResource）没有 resource_path，不能走 `_select_entry`：字段直接写回
+## BulletData 对象本身，随武器 .tres 一起保存。
+func _build_bullet_list_editor(arr: Array) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	if arr.is_empty():
+		box.add_child(_label("（空：远程武器没有子弹，射不出去）", 11, C_MUTED))
+	for i: int in arr.size():
+		if not (arr[i] is BulletData):
+			box.add_child(_label("#%d 非 BulletData：%s" % [i + 1, str(arr[i])], 11, C_ERR))
+			continue
+		var bd: BulletData = arr[i] as BulletData
+		var idx: int = i
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var name_text: String = bd.resource_path.get_file() if not bd.resource_path.is_empty() else "内嵌子弹"
+		var summary := _label("#%d  %s · 伤害 %.1f · 速度 %.0f · 射程 %.0f · 穿透 %d"
+			% [i + 1, name_text, bd.damage, bd.speed, bd.max_range, bd.penetration], 11, C_TEXT)
+		summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		summary.clip_text = true
+		row.add_child(summary)
+		var edit := _button("编辑", false)
+		edit.custom_minimum_size = Vector2(52, 26)
+		edit.pressed.connect(func(): _open_bullet_editor(bd, idx))
+		row.add_child(edit)
+		var up := _button("↑", false)
+		up.custom_minimum_size = Vector2(28, 26)
+		up.pressed.connect(func(): _move_bullet(idx, -1))
+		row.add_child(up)
+		var down := _button("↓", false)
+		down.custom_minimum_size = Vector2(28, 26)
+		down.pressed.connect(func(): _move_bullet(idx, 1))
+		row.add_child(down)
+		var del := _button("删", false)
+		del.custom_minimum_size = Vector2(32, 26)
+		del.pressed.connect(func(): _delete_bullet(idx))
+		row.add_child(del)
+		box.add_child(row)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 4)
+	var add_existing := _button("+ 选择现有子弹 .tres", false)
+	add_existing.pressed.connect(func():
+		_open_browser(MODE_RESOURCE, "", func(path: String):
+			var res: Resource = load(path)
+			if res is BulletData:
+				var list: Array = _bullet_list_copy()
+				list.append(res)
+				_apply_bullet_list(list)
+			else:
+				_toast_show("不是 BulletData：%s" % path, C_ERR)))
+	actions.add_child(add_existing)
+	var add_new := _button("+ 新建内嵌子弹", false)
+	add_new.pressed.connect(func():
+		var list: Array = _bullet_list_copy()
+		list.append(BulletData.new())
+		_apply_bullet_list(list))
+	actions.add_child(add_new)
+	box.add_child(actions)
+	return box
+
+
+func _bullet_list_copy() -> Array:
+	var out: Array = []
+	if _res == null:
+		return out
+	var value: Variant = _res.get("bullet_list")
+	if value is Array:
+		out = (value as Array).duplicate()
+	return out
+
+
+func _apply_bullet_list(list: Array) -> void:
+	if _res == null:
+		return
+	var typed: Array[BulletData] = []
+	for value: Variant in list:
+		if value is BulletData:
+			typed.append(value as BulletData)
+	_res.set("bullet_list", typed)
+	_dirty = true
+	_update_header()
+	_rebuild_inspector()
+
+
+func _move_bullet(index: int, delta: int) -> void:
+	var list: Array = _bullet_list_copy()
+	var target: int = index + delta
+	if index < 0 or index >= list.size() or target < 0 or target >= list.size():
+		return
+	var tmp: Variant = list[target]
+	list[target] = list[index]
+	list[index] = tmp
+	_apply_bullet_list(list)
+
+
+func _delete_bullet(index: int) -> void:
+	var list: Array = _bullet_list_copy()
+	if index < 0 or index >= list.size():
+		return
+	list.remove_at(index)
+	_apply_bullet_list(list)
+
+
+func _open_bullet_editor(bd: BulletData, index: int) -> void:
+	if _bullet_overlay != null:
+		return
+	var vp: Vector2 = get_viewport_rect().size
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_bullet_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	panel.size = Vector2(minf(940.0, vp.x - 60.0), minf(740.0, vp.y - 60.0))
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+
+	var source: String = bd.resource_path if not bd.resource_path.is_empty() else "内嵌子资源（随武器保存）"
+	var title := _label("子弹 #%d：%s" % [index + 1, source], 15, C_TEXT)
+	title.position = Vector2(18, 12)
+	title.size = Vector2(panel.size.x - 150, 24)
+	title.clip_text = true
+	panel.add_child(title)
+
+	var close := _button("关闭", true)
+	close.position = Vector2(panel.size.x - 108, 10)
+	close.size = Vector2(90, 30)
+	close.pressed.connect(func():
+		overlay.queue_free()
+		_bullet_overlay = null
+		_rebuild_inspector())
+	panel.add_child(close)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(14, 46)
+	scroll.size = panel.size - Vector2(28, 60)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.custom_minimum_size = Vector2(scroll.size.x - 22, 0)
+	vb.add_theme_constant_override("separation", 2)
+	scroll.add_child(vb)
+	_build_bullet_fields(vb, bd)
+
+
+## 按 bullet_data.gd 的 @export_group 顺序分组；解析失败就全部归「字段」。
+func _bullet_field_groups() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var index: Dictionary = {}
+	var g: Dictionary = _parse_script_groups("res://script/bullet_data.gd")
+	for name: String in g.get("groups", []):
+		if not index.has(name):
+			index[name] = out.size()
+			out.append({"name": name, "fields": []})
+	for field: String in g.get("order", []):
+		var gname: String = str((g.get("field_group", {}) as Dictionary).get(field, "字段"))
+		var gi: int = int(index.get(gname, -1))
+		if gi < 0:
+			gi = out.size()
+			index[gname] = gi
+			out.append({"name": gname, "fields": []})
+		(out[gi]["fields"] as Array).append(field)
+	return out
+
+
+func _bullet_prop_info(bd: BulletData) -> Dictionary:
+	var out: Dictionary = {}
+	for p: Dictionary in bd.get_property_list():
+		var usage: int = int(p.get("usage", 0))
+		if usage & PROPERTY_USAGE_EDITOR == 0 or usage & PROPERTY_USAGE_STORAGE == 0:
+			continue
+		var prop: String = str(p.get("name", ""))
+		if prop in ["script", "resource_local_to_scene", "resource_path", "resource_name"]:
+			continue
+		out[prop] = p
+	return out
+
+
+func _build_bullet_fields(parent: VBoxContainer, bd: BulletData) -> void:
+	var infos: Dictionary = _bullet_prop_info(bd)
+	_bullet_field_docs = _parse_script_groups("res://script/bullet_data.gd").get("field_doc", {})
+	var seen: Dictionary = {}
+	for group: Dictionary in _bullet_field_groups():
+		var fields: Array = group.get("fields", [])
+		var usable: Array[String] = []
+		for field: String in fields:
+			if infos.has(field) and not seen.has(field):
+				usable.append(field)
+		if usable.is_empty():
+			continue
+		parent.add_child(_label("▾  %s" % str(group.get("name", "字段")), 12, C_ACCENT))
+		for field: String in usable:
+			seen[field] = true
+			_add_bullet_field_row(parent, bd, field, infos[field])
+	var rest: Array[String] = []
+	for field: String in infos.keys():
+		if not seen.has(field):
+			rest.append(field)
+	rest.sort()
+	if not rest.is_empty():
+		parent.add_child(_label("▾  其它", 12, C_ACCENT))
+		for field: String in rest:
+			_add_bullet_field_row(parent, bd, field, infos[field])
+
+
+func _add_bullet_field_row(parent: VBoxContainer, bd: BulletData, prop: String, info: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var name_label := _label(prop, 11, C_MUTED)
+	name_label.custom_minimum_size = Vector2(176, 0)
+	name_label.clip_text = true
+	name_label.tooltip_text = "%s\n类型：%s" % [prop, _type_name(int(info.get("type", 0)))]
+	row.add_child(name_label)
+	var editor: Control = _bullet_field_control(bd, prop, info)
+	editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(editor)
+	## 字段说明（bullet_data.gd 的 ## 注释）：放在属性行下面，灰色小字自动折行。
+	var doc: String = str(_bullet_field_docs.get(prop, "")).strip_edges()
+	if not doc.is_empty():
+		var doc_margin := MarginContainer.new()
+		doc_margin.add_theme_constant_override("margin_left", 184)
+		doc_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var doc_label := _label(doc, 10, Color("#8f8f8f"))
+		doc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		doc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		doc_margin.add_child(doc_label)
+		parent.add_child(doc_margin)
+
+
+func _bullet_field_control(bd: BulletData, prop: String, info: Dictionary) -> Control:
+	var type: int = int(info.get("type", 0))
+	var hint: int = int(info.get("hint", 0))
+	var hint_string: String = str(info.get("hint_string", ""))
+	var value: Variant = bd.get(prop)
+	var apply := func(v: Variant):
+		bd.set(prop, v)
+		_dirty = true
+		_update_header()
+
+	if hint == PROPERTY_HINT_ENUM and type == TYPE_INT:
+		var names: Array[String] = []
+		for part: String in hint_string.split(","):
+			names.append(part.get_slice(":", 0))
+		if names.is_empty():
+			names.append("0")
+		var opt := OptionButton.new()
+		opt.add_theme_font_override("font", _font)
+		opt.add_theme_font_size_override("font_size", 12)
+		for n: String in names:
+			opt.add_item(n)
+		opt.select(clampi(int(value), 0, names.size() - 1))
+		opt.item_selected.connect(func(i: int): apply.call(i))
+		return opt
+
+	if type == TYPE_BOOL:
+		var cb := CheckBox.new()
+		cb.button_pressed = bool(value)
+		cb.text = "开 / 关"
+		cb.add_theme_font_override("font", _font)
+		cb.add_theme_font_size_override("font_size", 12)
+		cb.toggled.connect(func(on: bool): apply.call(on))
+		return cb
+
+	if type == TYPE_INT or type == TYPE_FLOAT:
+		var rng: Vector3 = _parse_range(hint_string)
+		var spin := SpinBox.new()
+		spin.add_theme_font_override("font", _font)
+		spin.add_theme_font_size_override("font_size", 12)
+		spin.min_value = rng.x
+		spin.max_value = rng.y
+		spin.step = 1.0 if type == TYPE_INT else maxf(rng.z, 0.001)
+		spin.allow_greater = true
+		spin.allow_lesser = true
+		spin.set_value_no_signal(float(value))
+		spin.value_changed.connect(func(v: float):
+			apply.call(int(round(v)) if type == TYPE_INT else v))
+		return spin
+
+	if type == TYPE_STRING:
+		var le := LineEdit.new()
+		le.text = str(value)
+		le.add_theme_font_override("font", _font)
+		le.add_theme_font_size_override("font_size", 12)
+		var last: String = le.text
+		var commit := func():
+			if le.text == last:
+				return
+			last = le.text
+			apply.call(le.text)
+		le.text_submitted.connect(func(_t: String): commit.call())
+		le.focus_exited.connect(func(): commit.call())
+		return le
+
+	if type == TYPE_VECTOR2:
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		var x_spin := SpinBox.new()
+		var y_spin := SpinBox.new()
+		for spin: SpinBox in [x_spin, y_spin]:
+			spin.min_value = -4096.0
+			spin.max_value = 4096.0
+			spin.step = 0.1
+			spin.allow_greater = true
+			spin.allow_lesser = true
+			spin.add_theme_font_override("font", _font)
+			spin.add_theme_font_size_override("font_size", 12)
+			spin.custom_minimum_size = Vector2(130, 0)
+			box.add_child(spin)
+		var vec: Vector2 = value if value is Vector2 else Vector2.ZERO
+		x_spin.set_value_no_signal(vec.x)
+		y_spin.set_value_no_signal(vec.y)
+		var push := func():
+			apply.call(Vector2(float(x_spin.value), float(y_spin.value)))
+		x_spin.value_changed.connect(func(_v: float): push.call())
+		y_spin.value_changed.connect(func(_v: float): push.call())
+		return box
+
+	if type == TYPE_OBJECT and str(info.get("class_name", "")) == "Texture2D":
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 4)
+		var te := LineEdit.new()
+		var tex: Texture2D = value as Texture2D
+		te.text = tex.resource_path if tex != null else ""
+		te.placeholder_text = "贴图路径（留空 = 无）"
+		te.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		te.add_theme_font_override("font", _font)
+		te.add_theme_font_size_override("font_size", 12)
+		hb.add_child(te)
+		var apply_tex := func():
+			var path: String = te.text.strip_edges()
+			if path.is_empty():
+				apply.call(null)
+			elif ResourceLoader.exists(path):
+				apply.call(load(path))
+			else:
+				_toast_show("贴图不存在：%s" % path, C_ERR)
+		te.text_submitted.connect(func(_t: String): apply_tex.call())
+		te.focus_exited.connect(func(): apply_tex.call())
+		var pick := _button("…", false)
+		pick.custom_minimum_size = Vector2(34, 26)
+		pick.pressed.connect(func():
+			_open_browser(MODE_TEXTURE, te.text, func(path: String):
+				te.text = path
+				apply_tex.call()))
+		hb.add_child(pick)
+		return hb
+
+	var summary := _label("%s（只读）" % str(value), 11, C_MUTED)
+	summary.clip_text = true
+	return summary
+
+
+## `hint_string` 形如 "min,max,step" / "0,100,1,or_greater"；缺省给宽松范围。
+func _parse_range(hint_string: String) -> Vector3:
+	var mi: float = 0.0
+	var ma: float = 1000.0
+	var st: float = 1.0
+	var parts: PackedStringArray = hint_string.split(",")
+	if parts.size() >= 2:
+		mi = float(parts[0])
+		ma = float(parts[1])
+	if parts.size() >= 3:
+		st = float(parts[2])
+	if absf(ma - mi) < 0.0001:
+		ma = mi + 1.0
+	return Vector3(mi, ma, maxf(st, 0.0001))
 
 
 func _build_dict_editor(prop: String, dict: Dictionary) -> Control:

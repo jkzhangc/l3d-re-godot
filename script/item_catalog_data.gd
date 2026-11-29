@@ -12,6 +12,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "air_cannon", "name": "空气炮", "group": "主武器（远程）", "path": "res://object/weapon_air_cannon.tres"},
 	{"id": "at_rifle_01", "name": "巴雷特 M82", "group": "主武器（远程）", "path": "res://object/weapon_at_rifle_01.tres"},
 	{"id": "bowgun_01", "name": "十字弩", "group": "主武器（远程）", "path": "res://object/weapon_bowgun.tres"},
+	{"id": "extinguisher_01", "name": "消火器", "group": "主武器（远程）", "path": "res://object/weapon_fire_extinguisher.tres"},
 	{"id": "launcher_01", "name": "榴弹发射器", "group": "主武器（远程）", "path": "res://object/weapon_grenade_launcher.tres"},
 	{"id": "launcher_02", "name": "Denel-MGL", "group": "主武器（远程）", "path": "res://object/weapon_launcher_02.tres"},
 	{"id": "launcher_acid_01", "name": "酸性榴弹发射器", "group": "主武器（远程）", "path": "res://object/weapon_launcher_acid.tres"},
@@ -72,7 +73,8 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "ammo_rocket", "name": "火箭弹", "group": "弹药", "path": "res://object/item_rocket_ammo.tres"},
 	{"id": "ammo_shotgun", "name": "霰弹枪子弹", "group": "弹药", "path": "res://object/item_shotgun_ammo.tres"},
 	{"id": "ammo_smg", "name": "冲锋枪子弹", "group": "弹药", "path": "res://object/item_smg_ammo.tres"},
-	{"id": "ammo_sniper", "name": "狙击枪子弹", "group": "弹药", "path": "res://object/item_sniper_ammo.tres"}
+	{"id": "ammo_sniper", "name": "狙击枪子弹", "group": "弹药", "path": "res://object/item_sniper_ammo.tres"},
+	{"id": "dorayaki", "name": "铜锣烧", "group": "其它", "path": "res://object/item_dorayaki.tres"}
 ]
 
 

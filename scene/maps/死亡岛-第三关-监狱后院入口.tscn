@@ -1,0 +1,317 @@
+[gd_scene format=4 uid="uid://c1dj3wbfk5g0i"]
+
+[ext_resource type="Script" uid="uid://cdjhgdhtv8y0o" path="res://script/map/map_context.gd" id="1_t5qwq"]
+[ext_resource type="TileSet" uid="uid://byccs3uigoylh" path="res://tres/Map0030_lower_tileset.tres" id="2_0ko1d"]
+[ext_resource type="TileSet" uid="uid://bbxu87vhibiq2" path="res://tres/Map0030_upper_tileset.tres" id="3_tnmlh"]
+[ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="4_gq320"]
+[ext_resource type="Texture2D" uid="uid://dn2ll5l72epf7" path="res://art/Characters/[2K-VX]-カラス.png" id="4_ubdkw"]
+[ext_resource type="PackedScene" uid="uid://c06omikap4ndl" path="res://object/random_pickup.tscn" id="5_8rn57"]
+[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="5_v421t"]
+[ext_resource type="Resource" uid="uid://xi0k4nuyj31j" path="res://object/weapon_combat_knife.tres" id="6_7b3cx"]
+[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="6_ubdkw"]
+[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="7_etwjm"]
+[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="8_t14jd"]
+[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="9_0u0e7"]
+[ext_resource type="Resource" uid="uid://bc7lqtpcp7jg3" path="res://object/weapon_shotgun_02.tres" id="10_57pcr"]
+[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="10_lrdtx"]
+[ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="11_8rn57"]
+[ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="12_7b3cx"]
+[ext_resource type="Resource" uid="uid://dtwr8d4xchwiw" path="res://tres/specials/ハンターβ.tres" id="13_57pcr"]
+[ext_resource type="Resource" uid="uid://c2qpmrtyim1ik" path="res://object/weapon_launcher_02.tres" id="13_tdmdd"]
+[ext_resource type="Resource" uid="uid://batrt4qlu61is" path="res://object/weapon_sniper_02.tres" id="14_0a7io"]
+[ext_resource type="Resource" uid="uid://b8fm67dg4gjwk" path="res://tres/specials/ブレアウィッチ.tres" id="14_tdmdd"]
+[ext_resource type="Resource" uid="uid://deb1w2kxs4bll" path="res://tres/specials/ハンターγ.tres" id="15_0a7io"]
+[ext_resource type="Script" uid="uid://wp7keldpd8cm" path="res://script/director/teleport_point.gd" id="15_57pcr"]
+[ext_resource type="Resource" uid="uid://nbk5ma46gfcc" path="res://tres/specials/ブレインディモス.tres" id="16_kx2f6"]
+[ext_resource type="Texture2D" uid="uid://brc5ldb1n0udt" path="res://art/misc/[2K-VX]-cps_obj01.png" id="16_tdmdd"]
+[ext_resource type="Resource" uid="uid://sedjpfqlx8eb" path="res://object/weapon_sniper.tres" id="17_w7m4v"]
+[ext_resource type="Resource" uid="uid://coh2o038kbxsu" path="res://object/weapon_magnum.tres" id="18_w5in6"]
+[ext_resource type="Resource" uid="uid://ctsvaf5ywfd0f" path="res://object/weapon_grenade_launcher.tres" id="19_ul3o0"]
+[ext_resource type="Resource" uid="uid://36ggmf5skvjg" path="res://object/item_first_aid_spray.tres" id="20_i0ifp"]
+[ext_resource type="Resource" uid="uid://cffmcbg60hetr" path="res://object/item_molotov.tres" id="21_53mhk"]
+[ext_resource type="Resource" uid="uid://bbqeo4cdcc6sr" path="res://object/item_grenade.tres" id="22_h0r4u"]
+[ext_resource type="Resource" uid="uid://mc8nxvk7coa8" path="res://object/weapon_smg.tres" id="23_q7mlf"]
+[ext_resource type="Resource" uid="uid://bpt55tvcf1xj" path="res://object/weapon_rifle.tres" id="24_f62uw"]
+[ext_resource type="Resource" uid="uid://coh5uvkh28t56" path="res://object/weapon_pistol.tres" id="25_d2png"]
+[ext_resource type="Resource" uid="uid://ccm6q8abo5hy3" path="res://object/weapon_shotgun.tres" id="26_jwujc"]
+[ext_resource type="Resource" uid="uid://cacwbg4n7p3q" path="res://object/weapon_bowgun.tres" id="27_caqq0"]
+[ext_resource type="Resource" uid="uid://bq7fryp4nw1k2" path="res://object/weapon_frypan.tres" id="28_in6lb"]
+[ext_resource type="Resource" uid="uid://bb8mtbat2xk5" path="res://object/weapon_metal_bat.tres" id="29_mcfur"]
+[ext_resource type="Resource" uid="uid://b7glacid5x2m" path="res://object/weapon_launcher_acid.tres" id="30_rskmv"]
+[ext_resource type="Resource" uid="uid://b4glice3nx8q" path="res://object/weapon_launcher_ice.tres" id="31_be5jn"]
+[ext_resource type="Resource" uid="uid://b2glthneak4r" path="res://object/weapon_launcher_thunder.tres" id="32_jbd73"]
+[ext_resource type="Script" uid="uid://bt25yy0w1k47q" path="res://script/director/drop_pool_data.gd" id="33_w6yhr"]
+[ext_resource type="Resource" path="res://object/drop_pool_enemy_default.tres" id="34_g8rum"]
+[ext_resource type="AudioStream" uid="uid://dag7vtla51iyw" path="res://music/ラッシュ２.mp3" id="35_aofy7"]
+[ext_resource type="PackedScene" path="res://object/story_sequence.tscn" id="36_v421t"]
+
+[sub_resource type="Resource" id="Resource_kx2f6"]
+script = ExtResource("33_w6yhr")
+items = Array[Resource]([ExtResource("6_7b3cx"), ExtResource("28_in6lb")])
+weights = Array[float]([1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_w7m4v"]
+script = ExtResource("33_w6yhr")
+items = Array[Resource]([ExtResource("26_jwujc"), ExtResource("10_57pcr")])
+weights = Array[float]([1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_w5in6"]
+script = ExtResource("33_w6yhr")
+items = Array[Resource]([ExtResource("23_q7mlf"), ExtResource("24_f62uw")])
+weights = Array[float]([1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_ul3o0"]
+script = ExtResource("33_w6yhr")
+items = Array[Resource]([ExtResource("13_tdmdd"), ExtResource("14_0a7io")])
+weights = Array[float]([1.0, 1.0])
+
+[sub_resource type="Resource" id="Resource_r3byc"]
+script = ExtResource("33_w6yhr")
+items = Array[Resource]([ExtResource("17_w7m4v"), ExtResource("18_w5in6"), ExtResource("19_ul3o0"), ExtResource("20_i0ifp"), ExtResource("21_53mhk"), ExtResource("22_h0r4u"), ExtResource("23_q7mlf"), ExtResource("24_f62uw"), ExtResource("25_d2png"), ExtResource("26_jwujc"), ExtResource("27_caqq0"), ExtResource("28_in6lb"), ExtResource("29_mcfur"), ExtResource("30_rskmv"), ExtResource("31_be5jn"), ExtResource("32_jbd73")])
+weights = Array[float]([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
+metadata/_custom_type_script = "uid://bt25yy0w1k47q"
+
+[node name="Map0030" type="Node2D" unique_id=2104639714]
+script = ExtResource("1_t5qwq")
+map_id = "rm2k3_0030"
+camera_boundary_paths = Array[NodePath]([NodePath("GroundLayer"), NodePath("UpperLayer")])
+
+[node name="GroundLayer" type="TileMapLayer" parent="." unique_id=1508088572]
+tile_map_data = PackedByteArray("AAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAACAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAFAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAKAAAAAAAAAAAAAAALAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAANAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAPAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAARAAAAAAAAAAAAAAASAAAAAAAAAAAAAAATAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAABAAEAAAAAAAAAAAACAAEAAAAAAAAAAAADAAEAAAAAAAAAAAAEAAEAAAAAAAAAAAAFAAEAAAAAAAAAAAAGAAEAAAAAAAAAAAAHAAEAAAAAAAAAAAAIAAEAAAAAAAAAAAAJAAEAAAAAAAAAAAAKAAEAAAAAAAAAAAALAAEAAAAAAAAAAAAMAAEAAAAAAAAAAAANAAEAAAAAAAAAAAAOAAEAAAAAAAAAAAAPAAEAAAAAAAAAAAAQAAEAAAAAAAAAAAARAAEAAAAAAAAAAAASAAEAAAAAAAAAAAATAAEAAAAAAAAAAAAAAAIAAAAAAAAAAAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAADAAIAAAAAAAAAAAAEAAIAAAAAAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAAAAAAAAAAHAAIAAAAAAAAAAAAIAAIAAAAAAAAAAAAJAAIAAAAAAAAAAAAKAAIAAAAAAAAAAAALAAIAAAAAAAAAAAAMAAIAAAAAAAAAAAANAAIAAAAAAAAAAAAOAAIAAAAAAAAAAAAPAAIAAAAAAAAAAAAQAAIAAAAAAAAAAAARAAIAAAAAAAAAAAASAAIAAAAAAAAAAAATAAIAAAAAAAAAAAAAAAMAAAAAAAAAAAABAAMAAAAAAAAAAAACAAMAAAAAAAAAAAADAAMAAAAAAAAAAAAEAAMAAAAAAAAAAAAFAAMAAAAAAAAAAAAGAAMAAAAAAAAAAAAHAAMAAAAAAAAAAAAIAAMAAAAAAAAAAAAJAAMAAAAAAAAAAAAKAAMAAAAAAAAAAAALAAMAAAAAAAAAAAAMAAMAAAAAAAAAAAANAAMAAAAAAAAAAAAOAAMAAAAAAAAAAAAPAAMAAAAAAAAAAAAQAAMAAAAAAAAAAAARAAMAAAAAAAAAAAASAAMAAAAAAAAAAAATAAMAAAAAAAAAAAAAAAQAAAAAAAAAAAABAAQAAAAAAAAAAAACAAQAAAAAAAAAAAADAAQAAAAAAAAAAAAEAAQAAAAAAAAAAAAFAAQAAAAAAAAAAAAGAAQAAAAAAAAAAAAHAAQAAAAAAAAAAAAIAAQAAAAAAAAAAAAJAAQAAAAAAAAAAAAKAAQAAAAAAAAAAAALAAQAAAAAAAAAAAAMAAQAAAAAAAAAAAANAAQAAAAAAAAAAAAOAAQAAAAAAAAAAAAPAAQAAAAAAAAAAAAQAAQAAAAAAAAAAAARAAQAAAAAAAAAAAASAAQAAAAAAAAAAAATAAQAAAAAAAAAAAAAAAUAAAAAAAAAAAABAAUAAAAAAAAAAAACAAUAAAAAAAAAAAADAAUAAAAAAAAAAAAEAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAAAAAAAAAAIAAUAAAAAAAAAAAAJAAUAAAAAAAAAAAAKAAUAAAAAAAAAAAALAAUAAAAAAAAAAAAMAAUAAAAAAAAAAAANAAUAAAAAAAAAAAAOAAUAAAAAAAAAAAAPAAUAAAAAAAAAAAAQAAUAAAAAAAAAAAARAAUAAAAAAAAAAAASAAUAAAAAAAAAAAATAAUAAAAAAAAAAAAAAAYAAAAAAAAAAAABAAYAAAAAAAAAAAACAAYAAAAAAAAAAAADAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAAIAAYAAAAAAAAAAAAJAAYAAAAAAAAAAAAKAAYAAAAAAAAAAAALAAYAAAAAAAAAAAAMAAYAAAAAAAAAAAANAAYAAAAAAAAAAAAOAAYAAAAAAAAAAAAPAAYAAAAAAAAAAAAQAAYAAAAAAAAAAAARAAYAAAAAAAAAAAASAAYAAAAAAAAAAAATAAYAAAAAAAAAAAAAAAcAAAAAAAAAAAABAAcAAAAAAAAAAAACAAcAAAABAAAAAAADAAcAAAACAAAAAAAEAAcAAAACAAAAAAAFAAcAAAACAAAAAAAGAAcAAAACAAAAAAAHAAcAAAACAAAAAAAIAAcAAAACAAAAAAAJAAcAAAACAAAAAAAKAAcAAAACAAAAAAALAAcAAAACAAAAAAAMAAcAAAACAAAAAAANAAcAAAACAAAAAAAOAAcAAAACAAAAAAAPAAcAAAACAAAAAAAQAAcAAAACAAAAAAARAAcAAAADAAAAAAASAAcAAAAAAAAAAAATAAcAAAAAAAAAAAAAAAgAAAAAAAAAAAABAAgAAAAAAAAAAAACAAgAAAAEAAAAAAADAAgAAAAFAAAAAAAEAAgAAAAFAAAAAAAFAAgAAAAFAAAAAAAGAAgAAAAFAAAAAAAHAAgAAAAFAAAAAAAIAAgAAAAFAAAAAAAJAAgAAAAFAAAAAAAKAAgAAAAFAAAAAAALAAgAAAAFAAAAAAAMAAgAAAAFAAAAAAANAAgAAAAFAAAAAAAOAAgAAAAFAAAAAAAPAAgAAAAFAAAAAAAQAAgAAAAFAAAAAAARAAgAAAAGAAAAAAASAAgAAAAAAAAAAAATAAgAAAAAAAAAAAAAAAkAAAAAAAAAAAABAAkAAAAAAAAAAAACAAkAAAAEAAAAAAADAAkAAAAHAAAAAAAEAAkAAAAHAAAAAAAFAAkAAAAHAAAAAAAGAAkAAAAHAAAAAAAHAAkAAAAHAAAAAAAIAAkAAAAHAAAAAAAJAAkAAAAHAAAAAAAKAAkAAAAHAAAAAAALAAkAAAAHAAAAAAAMAAkAAAAHAAAAAAANAAkAAAAHAAAAAAAOAAkAAAAHAAAAAAAPAAkAAAAHAAAAAAAQAAkAAAAHAAAAAAARAAkAAAAGAAAAAAASAAkAAAAAAAAAAAATAAkAAAAAAAAAAAAAAAoAAAAAAAAAAAABAAoAAAAAAAAAAAACAAoAAAAEAAAAAAADAAoAAAAIAAAAAAAEAAoAAAAJAAAAAAAFAAoAAAAJAAAAAAAGAAoAAAAJAAAAAAAHAAoAAAAJAAAAAAAIAAoAAAAJAAAAAAAJAAoAAAAJAAAAAAAKAAoAAAAJAAAAAAALAAoAAAAJAAAAAAAMAAoAAAAJAAAAAAANAAoAAAAJAAAAAAAOAAoAAAAJAAAAAAAPAAoAAAAJAAAAAAAQAAoAAAAKAAAAAAARAAoAAAAGAAAAAAASAAoAAAAAAAAAAAATAAoAAAAAAAAAAAAAAAsAAAAAAAAAAAABAAsAAAAAAAAAAAACAAsAAAAEAAAAAAADAAsAAAALAAAAAAAEAAsAAAAMAAAAAAAFAAsAAAAMAAAAAAAGAAsAAAAMAAAAAAAHAAsAAAAMAAAAAAAIAAsAAAAMAAAAAAAJAAsAAAAMAAAAAAAKAAsAAAAMAAAAAAALAAsAAAAMAAAAAAAMAAsAAAAMAAAAAAANAAsAAAAMAAAAAAAOAAsAAAAMAAAAAAAPAAsAAAAMAAAAAAAQAAsAAAANAAAAAAARAAsAAAAGAAAAAAASAAsAAAAAAAAAAAATAAsAAAAAAAAAAAAAAAwAAAAAAAAAAAABAAwAAAAAAAAAAAACAAwAAAAEAAAAAAADAAwAAAALAAAAAAAEAAwAAAAMAAAAAAAFAAwAAAAMAAAAAAAGAAwAAAAMAAAAAAAHAAwAAAAMAAAAAAAIAAwAAAAMAAAAAAAJAAwAAAAMAAAAAAAKAAwAAAAMAAAAAAALAAwAAAAMAAAAAAAMAAwAAAAMAAAAAAANAAwAAAAMAAAAAAAOAAwAAAAMAAAAAAAPAAwAAAAMAAAAAAAQAAwAAAANAAAAAAARAAwAAAAGAAAAAAASAAwAAAAAAAAAAAATAAwAAAAAAAAAAAAAAA0AAAAAAAAAAAABAA0AAAAAAAAAAAACAA0AAAAEAAAAAAADAA0AAAALAAAAAAAEAA0AAAAMAAAAAAAFAA0AAAAMAAAAAAAGAA0AAAAMAAAAAAAHAA0AAAAMAAAAAAAIAA0AAAAMAAAAAAAJAA0AAAAMAAAAAAAKAA0AAAAMAAAAAAALAA0AAAAMAAAAAAAMAA0AAAAMAAAAAAANAA0AAAAMAAAAAAAOAA0AAAAMAAAAAAAPAA0AAAAMAAAAAAAQAA0AAAANAAAAAAARAA0AAAAGAAAAAAASAA0AAAAAAAAAAAATAA0AAAAAAAAAAAAAAA4AAAAAAAAAAAABAA4AAAAAAAAAAAACAA4AAAAEAAAAAAADAA4AAAALAAAAAAAEAA4AAAAMAAAAAAAFAA4AAAAMAAAAAAAGAA4AAAAMAAAAAAAHAA4AAAAMAAAAAAAIAA4AAAAMAAAAAAAJAA4AAAAMAAAAAAAKAA4AAAAMAAAAAAALAA4AAAAMAAAAAAAMAA4AAAAMAAAAAAANAA4AAAAMAAAAAAAOAA4AAAAMAAAAAAAPAA4AAAAMAAAAAAAQAA4AAAANAAAAAAARAA4AAAAGAAAAAAASAA4AAAAAAAAAAAATAA4AAAAAAAAAAAAAAA8AAAAAAAAAAAABAA8AAAABAAAAAAACAA8AAAAOAAAAAAADAA8AAAALAAAAAAAEAA8AAAAMAAAAAAAFAA8AAAAMAAAAAAAGAA8AAAAMAAAAAAAHAA8AAAAMAAAAAAAIAA8AAAAMAAAAAAAJAA8AAAAMAAAAAAAKAA8AAAAMAAAAAAALAA8AAAAMAAAAAAAMAA8AAAAMAAAAAAANAA8AAAAMAAAAAAAOAA8AAAAMAAAAAAAPAA8AAAAMAAAAAAAQAA8AAAANAAAAAAARAA8AAAAGAAAAAAASAA8AAAAAAAAAAAATAA8AAAAAAAAAAAAAABAAAAAAAAAAAAABABAAAAAEAAAAAAACABAAAAAFAAAAAAADABAAAAALAAAAAAAEABAAAAAMAAAAAAAFABAAAAAMAAAAAAAGABAAAAAMAAAAAAAHABAAAAAMAAAAAAAIABAAAAAMAAAAAAAJABAAAAAMAAAAAAAKABAAAAAMAAAAAAALABAAAAAMAAAAAAAMABAAAAAMAAAAAAANABAAAAAMAAAAAAAOABAAAAAMAAAAAAAPABAAAAAMAAAAAAAQABAAAAANAAAAAAARABAAAAAGAAAAAAASABAAAAAAAAAAAAATABAAAAAAAAAAAAAAABEAAAAAAAAAAAABABEAAAAEAAAAAAACABEAAAAHAAAAAAADABEAAAALAAAAAAAEABEAAAAMAAAAAAAFABEAAAAMAAAAAAAGABEAAAAMAAAAAAAHABEAAAAMAAAAAAAIABEAAAAMAAAAAAAJABEAAAAMAAAAAAAKABEAAAAMAAAAAAALABEAAAAMAAAAAAAMABEAAAAMAAAAAAANABEAAAAMAAAAAAAOABEAAAAMAAAAAAAPABEAAAAMAAAAAAAQABEAAAANAAAAAAARABEAAAAGAAAAAAASABEAAAAAAAAAAAATABEAAAAAAAAAAAAAABIAAAAAAAAAAAABABIAAAAEAAAAAAACABIAAAAPAAAAAAADABIAAAAAAAEAAAAEABIAAAABAAEAAAAFABIAAAABAAEAAAAGABIAAAABAAEAAAAHABIAAAABAAEAAAAIABIAAAABAAEAAAAJABIAAAABAAEAAAAKABIAAAABAAEAAAALABIAAAABAAEAAAAMABIAAAABAAEAAAANABIAAAACAAEAAAAOABIAAAABAAEAAAAPABIAAAABAAEAAAAQABIAAAADAAEAAAARABIAAAAGAAAAAAASABIAAAAAAAAAAAATABIAAAAAAAAAAAAAABMAAAAAAAAAAAABABMAAAAEAAEAAAACABMAAAAFAAEAAAADABMAAAAFAAEAAAAEABMAAAAFAAEAAAAFABMAAAAFAAEAAAAGABMAAAAFAAEAAAAHABMAAAAFAAEAAAAIABMAAAAFAAEAAAAJABMAAAAFAAEAAAAKABMAAAAFAAEAAAALABMAAAAFAAEAAAAMABMAAAAGAAEAAAANABMAAAAHAAEAAAAOABMAAAAIAAEAAAAPABMAAAAFAAEAAAAQABMAAAAFAAEAAAARABMAAAAJAAEAAAASABMAAAAAAAAAAAATABMAAAAAAAAAAAAAABQAAAAAAAAAAAABABQAAAAAAAAAAAACABQAAAAAAAAAAAADABQAAAAAAAAAAAAEABQAAAAAAAAAAAAFABQAAAAAAAAAAAAGABQAAAAAAAAAAAAHABQAAAAAAAAAAAAIABQAAAAAAAAAAAAJABQAAAAAAAAAAAAKABQAAAAAAAAAAAALABQAAAAAAAAAAAAMABQAAAAEAAEAAAANABQAAAAFAAEAAAAOABQAAAAJAAEAAAAPABQAAAAAAAAAAAAQABQAAAAAAAAAAAARABQAAAAAAAAAAAASABQAAAAAAAAAAAATABQAAAAAAAAAAAAAABUAAAAAAAAAAAABABUAAAAAAAAAAAACABUAAAAAAAAAAAADABUAAAAAAAAAAAAEABUAAAAAAAAAAAAFABUAAAAAAAAAAAAGABUAAAAAAAAAAAAHABUAAAAAAAAAAAAIABUAAAAAAAAAAAAJABUAAAAAAAAAAAAKABUAAAAAAAAAAAALABUAAAAAAAAAAAAMABUAAAAAAAAAAAANABUAAAAAAAAAAAAOABUAAAAAAAAAAAAPABUAAAAAAAAAAAAQABUAAAAAAAAAAAARABUAAAAAAAAAAAASABUAAAAAAAAAAAATABUAAAAAAAAAAAAAABYAAAAAAAAAAAABABYAAAAAAAAAAAACABYAAAAAAAAAAAADABYAAAAAAAAAAAAEABYAAAAAAAAAAAAFABYAAAAAAAAAAAAGABYAAAAAAAAAAAAHABYAAAAAAAAAAAAIABYAAAAAAAAAAAAJABYAAAAAAAAAAAAKABYAAAAAAAAAAAALABYAAAAAAAAAAAAMABYAAAAAAAAAAAANABYAAAAAAAAAAAAOABYAAAAAAAAAAAAPABYAAAAAAAAAAAAQABYAAAAAAAAAAAARABYAAAAAAAAAAAASABYAAAAAAAAAAAATABYAAAAAAAAAAAAAABcAAAAAAAAAAAABABcAAAAAAAAAAAACABcAAAAAAAAAAAADABcAAAAAAAAAAAAEABcAAAAAAAAAAAAFABcAAAAAAAAAAAAGABcAAAAAAAAAAAAHABcAAAAAAAAAAAAIABcAAAAAAAAAAAAJABcAAAAAAAAAAAAKABcAAAAAAAAAAAALABcAAAAAAAAAAAAMABcAAAAAAAAAAAANABcAAAAAAAAAAAAOABcAAAAAAAAAAAAPABcAAAAAAAAAAAAQABcAAAAAAAAAAAARABcAAAAAAAAAAAASABcAAAAAAAAAAAATABcAAAAAAAAAAAAAABgAAAAAAAAAAAABABgAAAAAAAAAAAACABgAAAAAAAAAAAADABgAAAAAAAAAAAAEABgAAAAAAAAAAAAFABgAAAAAAAAAAAAGABgAAAAAAAAAAAAHABgAAAAAAAAAAAAIABgAAAAAAAAAAAAJABgAAAAAAAAAAAAKABgAAAAAAAAAAAALABgAAAAAAAAAAAAMABgAAAAAAAAAAAANABgAAAAAAAAAAAAOABgAAAAAAAAAAAAPABgAAAAAAAAAAAAQABgAAAAAAAAAAAARABgAAAAAAAAAAAASABgAAAAAAAAAAAATABgAAAAAAAAAAAA=")
+tile_set = ExtResource("2_0ko1d")
+
+[node name="DecorLayer" type="Node2D" parent="." unique_id=50828714]
+y_sort_enabled = true
+
+[node name="ItemPickupPoint_RM2K3_E0060" parent="DecorLayer" unique_id=1863981552 instance=ExtResource("5_8rn57")]
+position = Vector2(176, 400)
+pool = SubResource("Resource_kx2f6")
+infinite = true
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0030:event:0060"
+metadata/rm2k3_source = {
+"event_id": 60.0,
+"event_name": "無限固定武器１",
+"generator": "rm2k3_fixed_pickup_v1",
+"infinite": true,
+"item_id": "",
+"items": [{
+"item_id": "combat_knife",
+"mapping_reason": "显式精确别名: コンバットナイフ",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_combat_knife.tres",
+"source_item_id": 444.0,
+"source_item_name": "コンバットナイフ"
+}, {
+"item_id": "frypan_01",
+"mapping_reason": "显式精确别名: フライパン",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_frypan.tres",
+"source_item_id": 448.0,
+"source_item_name": "フライパン"
+}],
+"map_id": 30.0,
+"mapping_reason": "原作无限固定武器架（取用后不消失；变量 1401/固定無限武器１ 的 2 档随机武器）：同一物品事件的 2 个可达页合并为随机池（变量 1401/固定無限武器１ 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0],
+"pool_mode": "infinite_rack",
+"position": [176.0, 400.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0030:event:0060",
+"source_variable_id": 1401.0,
+"source_variable_name": "固定無限武器１",
+"unmapped_items": [],
+"x": 5.0,
+"y": 12.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0061" parent="DecorLayer" unique_id=908254865 instance=ExtResource("5_8rn57")]
+position = Vector2(176, 464)
+pool = SubResource("Resource_w7m4v")
+infinite = true
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0030:event:0061"
+metadata/rm2k3_source = {
+"event_id": 61.0,
+"event_name": "無限固定武器２",
+"generator": "rm2k3_fixed_pickup_v1",
+"infinite": true,
+"item_id": "",
+"items": [{
+"item_id": "shotgun_01",
+"mapping_reason": "显式精确别名: ショットガン/M870",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_shotgun.tres",
+"source_item_id": 367.0,
+"source_item_name": "ショットガン/M870"
+}, {
+"item_id": "shotgun_02",
+"mapping_reason": "显式精确别名: ショットガン/ﾍﾞﾈﾘM4",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_shotgun_02.tres",
+"source_item_id": 368.0,
+"source_item_name": "ショットガン/ﾍﾞﾈﾘM4"
+}],
+"map_id": 30.0,
+"mapping_reason": "原作无限固定武器架（取用后不消失；变量 1402/固定無限武器２ 的 2 档随机武器）：同一物品事件的 2 个可达页合并为随机池（变量 1402/固定無限武器２ 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0],
+"pool_mode": "infinite_rack",
+"position": [176.0, 464.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0030:event:0061",
+"source_variable_id": 1402.0,
+"source_variable_name": "固定無限武器２",
+"unmapped_items": [],
+"x": 5.0,
+"y": 14.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0062" parent="DecorLayer" unique_id=867956694 instance=ExtResource("5_8rn57")]
+position = Vector2(240, 400)
+pool = SubResource("Resource_w5in6")
+infinite = true
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0030:event:0062"
+metadata/rm2k3_source = {
+"event_id": 62.0,
+"event_name": "無限固定武器３",
+"generator": "rm2k3_fixed_pickup_v1",
+"infinite": true,
+"item_id": "",
+"items": [{
+"item_id": "smg_01",
+"mapping_reason": "显式精确别名: ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_smg.tres",
+"source_item_id": 379.0,
+"source_item_name": "ｻﾌﾞﾏｼﾝｶﾞﾝ/Vz61"
+}, {
+"item_id": "rifle_01",
+"mapping_reason": "显式精确别名: ｱｻﾙﾄﾗｲﾌﾙ/AK-47",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_rifle.tres",
+"source_item_id": 391.0,
+"source_item_name": "ｱｻﾙﾄﾗｲﾌﾙ/AK-47"
+}],
+"map_id": 30.0,
+"mapping_reason": "原作无限固定武器架（取用后不消失；变量 1403/固定無限武器３ 的 2 档随机武器）：同一物品事件的 2 个可达页合并为随机池（变量 1403/固定無限武器３ 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0],
+"pool_mode": "infinite_rack",
+"position": [240.0, 400.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0030:event:0062",
+"source_variable_id": 1403.0,
+"source_variable_name": "固定無限武器３",
+"unmapped_items": [],
+"x": 7.0,
+"y": 12.0
+}
+
+[node name="ItemPickupPoint_RM2K3_E0063" parent="DecorLayer" unique_id=1728010985 instance=ExtResource("5_8rn57")]
+position = Vector2(240, 464)
+pool = SubResource("Resource_ul3o0")
+infinite = true
+metadata/rm2k3_generator = "rm2k3_fixed_pickup_v1"
+metadata/rm2k3_source_key = "rm2k3:map:0030:event:0063"
+metadata/rm2k3_source = {
+"event_id": 63.0,
+"event_name": "無限固定武器４",
+"generator": "rm2k3_fixed_pickup_v1",
+"infinite": true,
+"item_id": "",
+"items": [{
+"item_id": "launcher_02",
+"mapping_reason": "显式精确别名: Ｇﾗﾝﾁｬｰ/Denel-MGL",
+"page_id": 2.0,
+"page_value": 1.0,
+"resource_path": "res://object/weapon_launcher_02.tres",
+"source_item_id": 414.0,
+"source_item_name": "Ｇﾗﾝﾁｬｰ/Denel-MGL"
+}, {
+"item_id": "sniper_02",
+"mapping_reason": "显式精确别名: ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ",
+"page_id": 3.0,
+"page_value": 2.0,
+"resource_path": "res://object/weapon_sniper_02.tres",
+"source_item_id": 403.0,
+"source_item_name": "ｽﾅｲﾊﾟｰﾗｲﾌﾙ/ﾄﾞﾗｸﾞﾉﾌ"
+}],
+"map_id": 30.0,
+"mapping_reason": "原作无限固定武器架（取用后不消失；变量 1404/固定無限武器４ 的 2 档随机武器）：同一物品事件的 2 个可达页合并为随机池（变量 1404/固定無限武器４ 分档；全部页已映射）",
+"page_id": 2.0,
+"page_ids": [2.0, 3.0],
+"pool_mode": "infinite_rack",
+"position": [240.0, 464.0],
+"resource_path": "",
+"source_key": "rm2k3:map:0030:event:0063",
+"source_variable_id": 1404.0,
+"source_variable_name": "固定無限武器４",
+"unmapped_items": [],
+"x": 7.0,
+"y": 14.0
+}
+
+[node name="TeleportPoint2" type="Node2D" parent="DecorLayer" unique_id=772793913]
+visible = false
+position = Vector2(336, 328)
+script = ExtResource("15_57pcr")
+target_scene = "res://scene/maps/死亡岛-第三关-监狱后院.tscn"
+walk_texture = ExtResource("16_tdmdd")
+walk_char_index = 6
+walk_direction = 3
+
+[node name="StorySequence_RM2K3_E0066" parent="DecorLayer" unique_id=1058471969 instance=ExtResource("36_v421t")]
+position = Vector2(368, 304)
+story_key = "map0030_doraemon_meet"
+follow_up_story_key = "map0030_doraemon_quest"
+once_only = true
+seen_flag = "ch3_doraemon_seen"
+walk_texture = ExtResource("4_ubdkw")
+char_index = 7
+direction = 2
+sprite_offset = Vector2(0, -16)
+step_frames = Array[int]([1, 1])
+facing_frames = Array[int]([0, 1, 2, 3])
+facing_duration = 0.1
+facing_animated = true
+after_facing_mode = 2
+after_fixed_facing = 2
+set_flags_on_finish = Array[String](["ch3_doraemon_met"])
+reveal_node_paths = Array[NodePath]([NodePath("../TeleportPoint2")])
+
+[node name="UpperLayer" type="TileMapLayer" parent="." unique_id=567447787]
+y_sort_enabled = true
+tile_map_data = PackedByteArray("AAAKAAgAAAAAAAAAAAAKAAkAAAABAAAAAAADAA4AAAACAAAAAAADAA8AAAADAAAAAAADABAAAAAEAAAAAAACABEAAAAFAAAAAAADABEAAAAGAAAAAAACABIAAAAHAAAAAAADABIAAAAIAAAAAAA=")
+tile_set = ExtResource("3_tnmlh")
+
+[node name="PlayerSpawn" type="Marker2D" parent="." unique_id=389368585]
+position = Vector2(432, 592)
+
+[node name="DirectorConfig" type="Node" parent="." unique_id=856494710]
+script = ExtResource("4_gq320")
+spawn_enabled = false
+chapter_title = "第一章 · R市"
+build_min = 40.0
+build_max = 80.0
+peak_timeout = 45.0
+cooldown_min = 20.0
+cooldown_max = 35.0
+cooldown_intensity_threshold = 0.75
+scatter_interval_min = 22.0
+scatter_interval_max = 36.0
+zombie_pool = Array[ExtResource("5_v421t")]([ExtResource("6_ubdkw"), ExtResource("7_etwjm"), ExtResource("8_t14jd"), ExtResource("9_0u0e7"), ExtResource("10_lrdtx")])
+special_pool = Array[ExtResource("11_8rn57")]([ExtResource("12_7b3cx"), ExtResource("13_57pcr"), ExtResource("14_tdmdd"), ExtResource("15_0a7io"), ExtResource("16_kx2f6")])
+special_first_delay_min = 5.0
+special_max_alive = 3
+drop_pool = SubResource("Resource_r3byc")
+enemy_drop_pool = ExtResource("34_g8rum")
+horde_music = ExtResource("35_aofy7")
+metadata/_custom_type_script = "uid://blx0cs5m3w80f"

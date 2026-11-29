@@ -709,6 +709,9 @@ func can_use_function_key() -> bool:
 
 
 func _update_label() -> void:
+	# Editor preview has no live key bindings / Global singleton.
+	if Engine.is_editor_hint():
+		return
 	var label: Label = _hint_label
 	if label == null or not is_instance_valid(label):
 		return

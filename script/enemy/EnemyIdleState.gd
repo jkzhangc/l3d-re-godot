@@ -31,6 +31,57 @@ var _phase_timer: float = 0.0
 var _walking: bool = false
 var _home: Vector2 = Vector2.ZERO
 var _home_set: bool = false
+var _sound_position: Vector2 = Vector2.ZERO
+var _sound_memory_left: float = 0.0
+var _sound_arrived: bool = false
+
+
+func remember_sound(position: Vector2, memory_seconds: float) -> void:
+	if _sound_memory_left <= 0.0 or not _sound_position.is_equal_approx(position):
+		_sound_arrived = false
+		var chase: Node = character.get_node_or_null("StateMachine/Chase")
+		if chase != null and chase.has_method("reset_point_path"):
+			chase.reset_point_path()
+	_sound_position = position
+	_sound_memory_left = memory_seconds
+
+
+func exit() -> void:
+	_clear_sound()
+
+
+func _clear_sound() -> void:
+	if _sound_memory_left > 0.0:
+		var chase: Node = character.get_node_or_null("StateMachine/Chase")
+		if chase != null and chase.has_method("reset_point_path"):
+			chase.reset_point_path()
+	_sound_memory_left = 0.0
+	_sound_position = Vector2.ZERO
+	_sound_arrived = false
+
+
+func _investigate_sound(delta: float) -> bool:
+	if _sound_memory_left <= 0.0:
+		return false
+	if not character.can_investigate_sound():
+		_clear_sound()
+		return false
+	if _sound_memory_left <= delta:
+		_clear_sound()
+		_start_pause()
+		return true
+	_sound_memory_left -= delta
+	if _sound_arrived:
+		character.velocity = Vector2.ZERO
+		character.update_moving(false)
+	else:
+		var chase: Node = character.get_node_or_null("StateMachine/Chase")
+		if chase != null and chase.has_method("move_toward_point"):
+			_sound_arrived = chase.move_toward_point(_sound_position, WALK_SPEED, delta)
+		else:
+			character.velocity = Vector2.ZERO
+			character.update_moving(false)
+	return true
 
 
 func enter() -> void:
@@ -70,8 +121,8 @@ func _start_walk() -> void:
 		_wander_dir = delta.normalized()
 
 
-func process_update(delta: float) -> void:
-	if character.guard_dead():
+func process_update(_delta: float) -> void:
+	if character.network_presentation_only or character.guard_dead():
 		return
 
 	var enemy: Node2D = character
@@ -95,11 +146,20 @@ func process_update(delta: float) -> void:
 
 
 func physics_update(delta: float) -> void:
-	if character.guard_dead():
+	if character.network_presentation_only or character.guard_dead():
 		return
 
 	var enemy: Node2D = character
-	if enemy._player_ref != null and enemy._is_player_body(enemy._player_ref):
+	if _sound_memory_left > 0.0:
+		# 物理帧也先执行原视野判定，避免听声移动抢在发现玩家之前。
+		process_update(0.0)
+		var sm: Node = enemy.get_node_or_null("StateMachine")
+		if sm == null or sm.current_state != self:
+			return
+	if is_instance_valid(enemy._player_ref) and enemy._is_player_body(enemy._player_ref):
+		_clear_sound()
+		return
+	if _investigate_sound(delta):
 		return
 
 	_phase_timer -= delta

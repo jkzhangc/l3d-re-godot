@@ -46,6 +46,9 @@ var _base_delay: float
 var _max_delay: float
 var _extra_delay: float = 0.0
 var _interval_ema: float = 0.0
+## 已知发送节拍（0=沿用通用估计）。只约束间隔估计，不丢位置样本、不改变渲染下限。
+## 主线程一次 poll 可能交付多个热包：包间的亚毫秒间隔不是 Host 的模拟间隔。
+var _expected_interval: float = 0.0
 var _last_decay_time: float = 0.0
 ## 渲染游标只允许前进。自适应延迟抬高时，目标渲染时刻不能倒退，否则正常
 ## 单向移动会出现短暂倒放（网络回弹的另一种表现）。
@@ -60,15 +63,17 @@ var _extrapolate: bool = false
 ## 外推的最大时长（秒）。≈ 1 个 60Hz 快照间隔，刚好覆盖缓冲干涸 + 轻微抖动。
 const MAX_EXTRAPOLATE_SECONDS := 0.017
 
-## `extrapolate` = 是否启用有限外推（默认关闭：远端玩家已调好，不引入外推副作用）。
-func _init(render_delay: float, max_delay: float = -1.0, extrapolate: bool = false) -> void:
+## `extrapolate` 默认关闭；`expected_interval` 为已知发送间隔（0保持旧通用策略）。
+func _init(render_delay: float, max_delay: float = -1.0, extrapolate: bool = false,
+		expected_interval: float = 0.0) -> void:
 	_extrapolate = extrapolate
+	_expected_interval = maxf(expected_interval, 0.0)
 	_base_delay = maxf(render_delay, 0.0)
 	_max_delay = max_delay if max_delay > 0.0 else _base_delay * MAX_DELAY_MULT
 	if _max_delay < _base_delay:
 		_max_delay = _base_delay
-	## 间隔估计初值：下限 ÷ FLOOR_INTERVALS（首个间隔到达后很快被真实值取代）
-	_interval_ema = _base_delay / FLOOR_INTERVALS if _base_delay > 0.0 else 0.0
+	## 有已知节拍时优先用它，避免22ms/2.2=10ms把正常首个16.7ms包误判迟到。
+	_interval_ema = maxf(_expected_interval, _base_delay / FLOOR_INTERVALS)
 	_last_decay_time = _now()
 
 
@@ -93,6 +98,8 @@ func reset(position: Vector2) -> void:
 	var now := _now()
 	_samples.append({"t": now, "pos": position})
 	_extra_delay = 0.0
+	if _expected_interval > 0.0:
+		_interval_ema = _expected_interval
 	_last_decay_time = now
 	_render_time_cursor = now - _base_delay
 
@@ -112,6 +119,11 @@ func push_sample(position: Vector2) -> void:
 
 ## 用到达间隔维持「估计间隔」与「额外延迟」两个量。
 func _note_gap(gap: float) -> void:
+	## 同批/紧邻交付不训练节拍。保留全部位置样本及原到达时间，避免改动起停/转向语义。
+	## 否则 0ms 连续 lerp 会把 EMA 压到近零，下一次正常 16.7ms 包也被判迟到，
+	## 把 22ms 缓冲误顶到 55ms。真正长间隔仍走下方抖动保护。
+	if _expected_interval > 0.0 and gap < _expected_interval * 0.5:
+		return
 	if _interval_ema <= 0.0:
 		_interval_ema = gap
 		return
@@ -119,10 +131,17 @@ func _note_gap(gap: float) -> void:
 		## 迟到：抬高额外延迟 —— 宁可多缓冲一点，也不要"停住再跳一下"
 		## 上限是**绝对值**（`_max_delay`），不随抖动累积 → 延迟始终可预期
 		var cap: float = maxf(_max_delay - _base_delay, 0.0)
-		_extra_delay = minf(_extra_delay + EXTRA_PER_LATE, cap)
+		var candidate: float = minf(_extra_delay + EXTRA_PER_LATE, cap)
+		if _expected_interval > 0.0:
+			## 已知节拍：同样大小的独立迟到不应每次再累加10ms，直到55ms。
+			## 只向本次实际超出的时长增加；保留已有保护，由正常衰减收回。
+			## 大停顿仍按每次10ms渐增，真实持续严重抖动仍可到原上限。
+			var lateness: float = maxf(gap - _expected_interval, 0.0)
+			candidate = maxf(_extra_delay, minf(candidate, lateness))
+		_extra_delay = candidate
 	## 估计间隔按钳制后的值更新（上限 GAP_CLAMP_MULT 倍），避免一次卡顿毁掉基准
 	var clamped: float = minf(gap, _interval_ema * GAP_CLAMP_MULT)
-	_interval_ema = lerpf(_interval_ema, clamped, 0.25)
+	_interval_ema = maxf(_expected_interval, lerpf(_interval_ema, clamped, 0.25))
 
 
 ## 当前应渲染的位置；缓冲为空时返回 null，调用方保持原位置不动。

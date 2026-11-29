@@ -8,7 +8,7 @@
 
 [resource]
 script = ExtResource("1")
-attack_power = 40
+attack_power = 15
 attack_speed = 1.3
 weapon_state_name = "Fists"
 weapon_walk_texture = ExtResource("2")

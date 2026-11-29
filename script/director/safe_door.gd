@@ -158,6 +158,10 @@ func _ensure_children() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(label)
 	_hint_label = label
+	# @tool previews cannot invoke the non-tool Global autoload placeholder.
+	if Engine.is_editor_hint():
+		label.visible = false
+		return
 	## 字体 / 颜色 / 阴影**无条件套**（2026-09-26 用户实测「安全门提示文字没同步全局
 	## 字体、也没有阴影」）：safe_door.tscn 里**预置了 HintLabel 节点**，而旧实现把这三行
 	## 写在 `if not label` 里 → 预置节点永远拿不到样式（与机器 HintLabel 是同一个坑，

@@ -511,6 +511,109 @@ func unlock_movement() -> void:
 	movement_locked = _movement_lock_count > 0
 
 
+# ═══════════════════════════════════════
+# 动作输入闸门（对话 / 选项期间禁止攻击、举枪、投掷、换弹）
+# ═══════════════════════════════════════
+## 是否临时封锁**本地玩家**的全部操作（不止移动）。
+## 只锁本机实体：联机时远端队友的镜像不能被一起冻结。
+var actions_locked: bool = false
+var _action_lock_count: int = 0
+var _action_locked_players: Array[Node] = []
+
+
+func lock_actions() -> void:
+	_action_lock_count += 1
+	actions_locked = true
+	if _action_lock_count > 1:
+		return
+	var player: Node = Players.get_local_entity() if Players != null else null
+	if not is_instance_valid(player):
+		return
+	player.set_meta("_prev_process_mode", player.process_mode)
+	# 禁操作不等于移除物理体：NetworkWorld仍会在外部调用移动入口。
+	# 默认DISABLE_MODE_REMOVE会让body脱离space，安全屋对话期间每帧报错。
+	if player is CollisionObject2D:
+		player.set_meta("_action_prev_disable_mode", (player as CollisionObject2D).disable_mode)
+		(player as CollisionObject2D).disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	_action_locked_players.append(player)
+
+
+func unlock_actions() -> void:
+	_action_lock_count = maxi(0, _action_lock_count - 1)
+	actions_locked = _action_lock_count > 0
+	if actions_locked:
+		return
+	for node: Node in _action_locked_players:
+		if is_instance_valid(node):
+			node.process_mode = int(node.get_meta("_prev_process_mode", Node.PROCESS_MODE_INHERIT))
+			if node is CollisionObject2D and node.has_meta("_action_prev_disable_mode"):
+				(node as CollisionObject2D).disable_mode = int(node.get_meta("_action_prev_disable_mode"))
+				node.remove_meta("_action_prev_disable_mode")
+	_action_locked_players.clear()
+
+
+# ═══════════════════════════════════════
+# 对话期间冻结敌人（不暂停整棵 SceneTree）
+# ═══════════════════════════════════════
+## 只停敌人：`"enemy"` 组节点 process_mode=DISABLED，特效 / UI / 玩家动画 / BGM
+## 都不受影响。`get_tree().paused` 会把整个画面冻住，已不再使用。
+var _enemy_freeze_count: int = 0
+var _frozen_enemies: Array[Node] = []
+
+
+func freeze_enemies() -> void:
+	_enemy_freeze_count += 1
+	if _enemy_freeze_count > 1:
+		return
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	for node: Node in tree.get_nodes_in_group("enemy"):
+		_freeze_enemy_node(node)
+	## 对话期间 Director 仍在刷怪：新生成的敌人也要一起冻结，否则选项框一开
+	## 玩家会看到新敌人在走（2026-11-28 用户实测）。
+	if not tree.node_added.is_connected(_on_enemy_added):
+		tree.node_added.connect(_on_enemy_added)
+
+
+func unfreeze_enemies() -> void:
+	_enemy_freeze_count = maxi(0, _enemy_freeze_count - 1)
+	if _enemy_freeze_count > 0:
+		return
+	var tree: SceneTree = get_tree()
+	if tree != null and tree.node_added.is_connected(_on_enemy_added):
+		tree.node_added.disconnect(_on_enemy_added)
+	for node: Node in _frozen_enemies:
+		if is_instance_valid(node):
+			node.process_mode = int(node.get_meta("_prev_process_mode", Node.PROCESS_MODE_INHERIT))
+	_frozen_enemies.clear()
+
+
+func _on_enemy_added(node: Node) -> void:
+	if _enemy_freeze_count <= 0:
+		return
+	## enemy.gd 在 _ready 里才 add_to_group("enemy")，node_added 早于 _ready →
+	## 延迟一帧再判断分组。
+	call_deferred("_freeze_enemy_if_needed", node)
+
+
+func _freeze_enemy_if_needed(node: Node) -> void:
+	if _enemy_freeze_count <= 0 or not is_instance_valid(node):
+		return
+	if not node.is_in_group("enemy") or _frozen_enemies.has(node):
+		return
+	_freeze_enemy_node(node)
+
+
+func _freeze_enemy_node(node: Node) -> void:
+	if not is_instance_valid(node) or _frozen_enemies.has(node):
+		return
+	node.set_meta("_prev_process_mode", node.process_mode)
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	_frozen_enemies.append(node)
+
+
 ## 角色显示名映射（CharacterData.character_name 日文键 → 中文显示）。
 ## 终章 ED 对话与 credits 战报共用（2026-09-14）。查不到的键原样返回。
 const CHARACTER_NAME_ZH: Dictionary = {
@@ -786,30 +889,47 @@ func _setup_ui_text_style() -> void:
 
 func _on_ui_node_added(node: Node) -> void:
 	if node is Label:
-		call_deferred("_style_ui_label", node)
+		## ★不能把节点引用直接交给 call_deferred：排队期间 Label 可能已被 queue_free，
+		## 引擎在调用前做参数转换时会报「Cannot convert argument 1 from Object to Object」
+		## （即使形参写成 Object 也一样）。改传 instance_id，回调里用
+		## instance_from_id() 判空 —— 已释放时返回 null，静默跳过。
+		call_deferred("_style_ui_label_by_id", node.get_instance_id())
 
 
-func _style_ui_label(lbl: Label) -> void:
-	if not is_instance_valid(lbl) or not lbl.is_inside_tree():
+func _style_ui_label_by_id(instance_id: int) -> void:
+	var obj: Object = instance_from_id(instance_id)
+	if obj == null:
 		return
-	var size: int = int(lbl.get_theme_font_size("font_size"))
+	_style_ui_label(obj)
+
+
+## 直接调用入口（调用方保证对象有效）。延迟调用请走 `_style_ui_label_by_id`。
+func _style_ui_label(lbl: Object) -> void:
+	if lbl == null or not is_instance_valid(lbl):
+		return
+	var label: Label = lbl as Label
+	if label == null or not label.is_inside_tree():
+		return
+	var size: int = int(label.get_theme_font_size("font_size"))
 	if size <= 0:
 		return
 	## 同字号只套一次：样式会改主题覆盖 → 可能再次触发 minimum_size_changed，
 	## 用「上次套用的字号」当幂等闸门，避免自激循环。
-	if int(lbl.get_meta("ui_text_style_size", -1)) == size:
+	if int(label.get_meta("ui_text_style_size", -1)) == size:
 		return
-	lbl.set_meta("ui_text_style_size", size)
-	style_ui_text(lbl, size)
+	label.set_meta("ui_text_style_size", size)
+	style_ui_text(label, size)
 	## 字号在创建后才被改的标签（HUD 的 TP/弹药等）→ 尺寸变化时按新字号重套。
 	## 用 meta 标记只连一次（带 bind 的 Callable 无法用无 bind 的 is_connected 判重）。
-	if not lbl.has_meta("ui_text_style_hooked"):
-		lbl.set_meta("ui_text_style_hooked", true)
-		lbl.minimum_size_changed.connect(_on_label_min_size_changed.bind(lbl))
+	if not label.has_meta("ui_text_style_hooked"):
+		label.set_meta("ui_text_style_hooked", true)
+		label.minimum_size_changed.connect(_on_label_min_size_changed.bind(label))
 
 
 func _on_label_min_size_changed(lbl: Label) -> void:
-	call_deferred("_style_ui_label", lbl)
+	if not is_instance_valid(lbl):
+		return
+	call_deferred("_style_ui_label_by_id", lbl.get_instance_id())
 
 
 func _style_ui_text_tree() -> void:
@@ -1499,6 +1619,8 @@ var checkpoint: Dictionary = {}  ## 安全屋捕获的快照（仅在内存中�
 ## request_quest_flag 提交意图。命名约定：加章节前缀（ch3_），换章不自动清。
 signal quest_flag_changed(flag_name: String, value: bool)
 var quest_flags: Dictionary = {}
+## 全量同步期间只恢复机关结果，不重放开锁/警报等一次性表现。
+var quest_flags_restoring: bool = false
 ## 已看过的安全屋台词 key（ch1_start / ch1_end / ch2_end / ch3_end）。
 ## 随槽位持久化（同 quest_flags）：读档后已看过的不再重放（2026-10-05 用户需求）。
 var seen_safehouse_dialogues: Dictionary = {}

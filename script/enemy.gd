@@ -2527,6 +2527,33 @@ func _pick_random_living_player() -> CharacterBody2D:
 	return candidates[randi() % candidates.size()]
 
 
+## 固定声源只吸引尚未发现玩家的普通丧尸，不建立玩家目标或切换发现状态。
+func investigate_sound(position: Vector2, memory_seconds: float = 3.0) -> bool:
+	if not position.is_finite() or not is_finite(memory_seconds) or memory_seconds <= 0.0:
+		return false
+	if not can_investigate_sound():
+		return false
+	var idle: Node = get_node_or_null("StateMachine/Idle")
+	if idle == null or not idle.has_method("remember_sound"):
+		return false
+	idle.remember_sound(position, memory_seconds)
+	return true
+
+
+func can_investigate_sound() -> bool:
+	if not is_inside_tree() or network_presentation_only or _is_dead or current_hp <= 0.0 or _exhausted:
+		return false
+	if is_special_enemy() or is_in_group("tank_enemies") or starts_in_chase or witch_enabled:
+		return false
+	if _forced_target_locked or is_instance_valid(_forced_target) or _player_in_sight:
+		return false
+	if is_instance_valid(_player_ref) and _is_player_body(_player_ref):
+		return false
+	var sm: Node = get_node_or_null("StateMachine")
+	return sm != null and sm.can_process() and sm.current_state != null \
+		and sm.current_state.name == "Idle"
+
+
 ## 被枪声惊动（由玩家开火时调用）。
 ## 仅影响尚未发现玩家的敌人（Idle 状态）。
 func alert_by_gunshot(shooter: Node2D) -> void:

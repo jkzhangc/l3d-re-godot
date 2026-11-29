@@ -38,6 +38,14 @@ PRESET_NAME = "Windows Desktop"
 ZIP_LEVEL = 6
 
 
+def validate_changelog_version(version: str, title_source: str) -> None:
+    """发布前拒绝版本号、已读版本键和最新日志标题不一致的包。"""
+    label = re.search(r'^const CHANGELOG_VERSION_TEXT := "v([^（"]+)（[^"\n]+）"', title_source, re.M)
+    body = re.search(r'const CHANGELOG_BODY := """【v([^ ·]+) · ', title_source)
+    if not label or not body or label.group(1) != version or body.group(1) != version:
+        raise SystemExit("！版本不一致：project.godot / CHANGELOG_VERSION_TEXT / 最新更新日志必须同步")
+
+
 def read_version() -> str:
     """从 project.godot 读 config/version（如 "0.32"）。"""
     path = os.path.join(ROOT, "project.godot")
@@ -45,7 +53,11 @@ def read_version() -> str:
         for line in f:
             m = re.match(r'^config/version="([^"]+)"', line.strip())
             if m:
-                return m.group(1)
+                version = m.group(1)
+                title_path = os.path.join(ROOT, "script", "title_screen.gd")
+                with open(title_path, "r", encoding="utf-8") as title:
+                    validate_changelog_version(version, title.read())
+                return version
     raise SystemExit("！读不到 project.godot 的 config/version")
 
 

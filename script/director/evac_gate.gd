@@ -17,6 +17,9 @@ static func counts(center: Vector2, radius: float) -> Dictionary:
 	for entity: Node2D in Players.all_entities(true):
 		if entity == null or not is_instance_valid(entity):
 			continue
+		## 联机倒地与死亡均不阻塞到齐；不要只读PlayerState残留血量。
+		if entity.has_method("is_network_dead") and bool(entity.call("is_network_dead")):
+			continue
 		var st: PlayerState = Players.get_state_for_entity(entity)
 		if st == null or not st.is_alive():
 			continue

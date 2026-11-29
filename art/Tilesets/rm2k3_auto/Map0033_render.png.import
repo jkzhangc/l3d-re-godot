@@ -3,15 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ges0ko01dl5s"
-path="res://.godot/imported/Map0033_render.png-74aa5191263913ef0a95e89e6692d42b.ctex"
-metadata={
-"vram_texture": false
-}
+valid=false
 
 [deps]
 
 source_file="res://art/Tilesets/rm2k3_auto/Map0033_render.png"
-dest_files=["res://.godot/imported/Map0033_render.png-74aa5191263913ef0a95e89e6692d42b.ctex"]
 
 [params]
 

@@ -79,14 +79,15 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	add_to_group(&"oil_barrel_container")
-	_net_world = _find_network_world()
-	if _net_world != null and _net_world.has_signal("oil_container_state_received"):
-		_net_world.connect("oil_container_state_received", _on_net_state)
+	_bind_network_world()
 
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	## 内容地图的_ready早于会话NetworkWorld创建；延迟补绑，避免Client永远收不到装满。
+	if _net_world == null or not is_instance_valid(_net_world):
+		_bind_network_world()
 	_tick_animation(delta)
 	_check_player()
 	_update_hint()
@@ -114,7 +115,7 @@ func _check_player() -> void:
 	var net: Node = get_node_or_null("/root/Net")
 	var online: bool = net != null and net.has_method("is_online_session") and bool(net.is_online_session())
 	_player = Players.get_local_entity() if online else Players.nearest_entity_to(global_position)
-	_can_deposit = not _is_full and _player != null and is_instance_valid(_player) \
+	_can_deposit = not _is_full and not Global.actions_locked and _player != null and is_instance_valid(_player) \
 		and _player.global_position.distance_to(global_position) <= deposit_range
 	if _can_deposit:
 		var st: PlayerState = Players.get_state_for_entity(_player)
@@ -142,7 +143,7 @@ func _try_deposit() -> void:
 	if online:
 		var world: Node = _find_network_world()
 		if world != null and world.has_method("request_oil_container_deposit"):
-			world.call("request_oil_container_deposit", get_path())
+			world.call("request_oil_container_deposit", _network_key())
 			return
 	var st: PlayerState = Players.get_state_for_entity(_player)
 	if st == null or not st.carried_oil_barrel:
@@ -163,6 +164,15 @@ func host_accept_barrel() -> void:
 	if _filled_count >= required_count:
 		_enter_full()
 	_broadcast_state()
+
+
+## 关卡条件查询唯一入口：FinaleTrigger 等无需读取私有字段。
+func is_full() -> bool:
+	return _is_full and _filled_count >= required_count
+
+
+func get_filled_count() -> int:
+	return _filled_count
 
 
 func _enter_full() -> void:
@@ -272,16 +282,38 @@ func _refresh_sprite() -> void:
 	_sprite.region_rect = WALK.region_rect(tex, index, facing, step_frames[_step_index])
 
 
+func _bind_network_world() -> void:
+	_net_world = _find_network_world()
+	if _net_world != null and _net_world.has_signal("oil_container_state_received") \
+			and not _net_world.is_connected("oil_container_state_received", _on_net_state):
+		_net_world.connect("oil_container_state_received", _on_net_state)
+		## 首包可能早于容器补绑；消费Client缓存，不能等下一次交付才更新提示。
+		var cache: Variant = _net_world.get("_oil_container_states")
+		if cache is Dictionary:
+			var state: Variant = cache.get(str(_network_key()))
+			if state is Array and state.size() >= 2:
+				_on_net_state(get_path(), int(state[0]), bool(state[1]))
+
+
 func _find_network_world() -> Node:
-	var scene: Node = get_tree().current_scene
+	var query: Script = load("res://script/map/map_locator.gd") as Script
+	var scene: Node = query.call("get_map_root", get_tree()) as Node
 	if scene == null:
 		return null
 	return scene.find_child("NetworkWorld", true, false)
 
 
+func _network_key() -> NodePath:
+	var query: Script = load("res://script/map/map_locator.gd") as Script
+	var root: Node = query.call("get_map_root", get_tree()) as Node
+	return root.get_path_to(self) if root != null else NodePath()
+
+
 func _broadcast_state() -> void:
+	if _net_world == null or not is_instance_valid(_net_world):
+		_bind_network_world()
 	if _net_world != null and _net_world.has_method("broadcast_oil_container_state"):
-		_net_world.call("broadcast_oil_container_state", get_path(), _filled_count, _is_full)
+		_net_world.call("broadcast_oil_container_state", _network_key(), _filled_count, _is_full)
 
 
 func _on_net_state(node_path: NodePath, count: int, is_full: bool) -> void:
@@ -293,5 +325,6 @@ func _on_net_state(node_path: NodePath, count: int, is_full: bool) -> void:
 	if became_full:
 		_refresh_sprite()
 		_play_horde_music()
+		filled.emit()
 	else:
 		_refresh_sprite()
