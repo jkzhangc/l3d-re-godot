@@ -2,7 +2,7 @@ extends Camera2D
 
 ## ── 架构定位 ──
 ## 系统：相机 ｜ 层：表现（Camera2D）
-## 联机：不涉及
+## 联机：各端按本机玩家消费开火/爆炸表现，不改变权威移动
 ## 职责：相机跟随与地图边界限制；运行时动态创建 PhantomCamera 子节点，对外保留原有 @export 接口。
 ## 依赖：Phantom Camera 插件、地图边界节点
 
@@ -48,6 +48,12 @@ const PhantomCamera2DScript := preload("res://addons/phantom_camera/scripts/phan
 var _target: Node2D = null
 var _pcam_host: Node = null
 var _pcam: Node2D = null
+## 使用独立噪声种子，不消耗游戏/联机战斗的全局随机序列。
+var _shake_noise: FastNoiseLite = FastNoiseLite.new()
+var _shake_impulses: Array[Vector3] = []  ## x=幅度，y=剩余秒数，z=总秒数
+var _shake_clock: float = 0.0
+var _shake_was_active: bool = false
+const MAX_SHAKE_OFFSET: float = 18.0
 
 
 # ═══════════════════════════════════════
@@ -56,6 +62,7 @@ var _pcam: Node2D = null
 
 ## 会话跨图复用镜头，显式重算边界并刷新跟随参数。
 func refresh_map_binding(target: Node2D) -> void:
+	clear_screen_shake()
 	zoom = default_zoom
 	if is_instance_valid(_pcam):
 		_pcam.zoom = default_zoom
@@ -68,6 +75,13 @@ func refresh_map_binding(target: Node2D) -> void:
 
 
 func _ready() -> void:
+	var shake_rng := RandomNumberGenerator.new()
+	shake_rng.randomize()
+	_shake_noise.seed = shake_rng.randi()
+	_shake_noise.frequency = 1.0
+	# 在 PhantomCameraHost（priority=300）之前发送本帧噪声，复用插件的叠加/归零。
+	process_priority = 299
+	process_physics_priority = 299
 	# 应用默认缩放
 	zoom = default_zoom
 	# 从注册表获取本地玩家
@@ -204,8 +218,60 @@ func _calc_map_rect() -> Rect2:
 	return Rect2(min_x, min_y, max_x - min_x, max_y - min_y)
 
 
+## 幅度为世界像素；0 为完全关闭。叠加保留各自衰减，避免连射不断重置倒计时。
+func add_screen_shake(amplitude: float, duration: float = 0.14) -> void:
+	if not is_finite(amplitude) or not is_finite(duration) or amplitude <= 0.0 or duration <= 0.0:
+		return
+	_shake_impulses.append(Vector3(minf(amplitude, MAX_SHAKE_OFFSET), duration, duration))
+	if _shake_impulses.size() > 32:
+		_shake_impulses.pop_front()
+
+
+func clear_screen_shake() -> void:
+	_shake_impulses.clear()
+	_shake_was_active = false
+	if is_instance_valid(_pcam):
+		_pcam.emit_noise(Transform2D.IDENTITY)
+
+
+func _process(delta: float) -> void:
+	if not uses_physics_follow():
+		_update_screen_shake(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if uses_physics_follow():
+		_update_screen_shake(delta)
+
+
+func _update_screen_shake(delta: float) -> void:
+	if _shake_impulses.is_empty() and not _shake_was_active:
+		return
+	_shake_clock += delta
+	var amplitude: float = 0.0
+	for index: int in range(_shake_impulses.size() - 1, -1, -1):
+		var impulse: Vector3 = _shake_impulses[index]
+		impulse.y = maxf(0.0, impulse.y - delta)
+		if impulse.y <= 0.0:
+			_shake_impulses.remove_at(index)
+			continue
+		_shake_impulses[index] = impulse
+		var decay: float = impulse.y / impulse.z
+		amplitude += impulse.x * decay * decay
+	amplitude = minf(amplitude, MAX_SHAKE_OFFSET)
+	# 两个独立、连续的噪声通道：全角度随机（包含斜向），不是四方向轮换。
+	var sample_time: float = _shake_clock * 38.0
+	var noise := Vector2(_shake_noise.get_noise_2d(sample_time, 0.0),
+		_shake_noise.get_noise_2d(sample_time, 713.0))
+	var shake_offset: Vector2 = (noise * 2.0).limit_length(1.0) * amplitude
+	if is_instance_valid(_pcam):
+		_pcam.emit_noise(Transform2D(0.0, shake_offset))
+	_shake_was_active = not _shake_impulses.is_empty()
+
+
 ## 切换角色/死亡切换后，把镜头瞬切到玩家当前位置（绕过阻尼）。
 func teleport_to_player() -> void:
+	clear_screen_shake()
 	if not is_instance_valid(_target):
 		return
 	if is_instance_valid(_pcam):

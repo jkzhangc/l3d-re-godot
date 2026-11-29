@@ -1,5 +1,7 @@
 extends Node
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 # @trace SCENE-002
@@ -2767,6 +2769,7 @@ func bullet_explode_effect(position: Vector2, weapon_id: String, bullet_index: i
 	if not scene:
 		return
 	## ★调试可视化（2026-10-01）：Client 也从同一份 BulletData 取证半径 → 与 Host 画的一样大。
+	SCREEN_SHAKE.explosion(self, position, float(bd.explosion_radius))
 	DEBUG_BLAST_RING.show_ring(position, float(bd.explosion_radius), scene,
 		float(bd.explosion_player_radius) if bd.explosion_hurts_players else 0.0)
 	if bd.explode_effect_anim:

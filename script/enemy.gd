@@ -228,7 +228,14 @@ var _network_death_sfx_done: bool = false
 var _frame_size_by_texture: Dictionary = {}
 var _base_move_speed: float = 0.0
 var _base_attack_damage: float = 0.0
-@export var headshot_pause_frames: int = 20    ## 爆头动画暂停帧数
+@export var headshot_pause_frames: int = 90    ## 以 60fps 表示首帧时长，最低保持 1.5 秒
+## 爆头音独立增益，不影响普通死亡/受击音效。
+@export_range(-24.0, 12.0, 0.5) var headshot_sound_volume_db: float = 6.0
+@export var headshot_effect: PackedScene = preload("res://anim/_rvdata_生化计划无名/anim_首とび.tscn")
+## 叠加到动画自身 position_offset/cell 偏移上；不改作者原始动画资源。
+@export var headshot_effect_offset: Vector2 = Vector2(0, -18)
+var _headshot_effect_played: bool = false
+var _network_headshot_fall_started: bool = false
 
 @export_group("音效")
 @export var hurt_sound: AudioStream = null
@@ -1381,7 +1388,8 @@ func apply_network_death(is_headshot: bool) -> void:
 	_lay_corpse_on_ground()
 	# 尸体 3 秒渐隐同理：Client 也走 _register_corpse()，这里必须单独启动一次，
 	# 否则联机下只有 Host 侧的尸体会消失，Client 留下一具永久站立不动的"活尸"。
-	_start_corpse_lifecycle()
+	if not is_headshot or death_texture != null:
+		_start_corpse_lifecycle()
 	_play_network_death_sfx_once(is_headshot)
 	if is_headshot:
 		if death_texture != null:
@@ -1401,7 +1409,15 @@ func _play_network_death_sfx_once(is_headshot: bool) -> void:
 		return
 	_network_death_sfx_done = true
 	_play_sound(_death_stream(is_headshot),
-		headshot_sound_pitch if is_headshot else death_sound_pitch)
+		headshot_sound_pitch if is_headshot else death_sound_pitch,
+		headshot_sound_volume_db if is_headshot else 0.0)
+	if is_headshot:
+		_play_headshot_effect_once()
+		if death_texture == null:
+			# 死亡 RPC 与快照任一先到，都保持首帧到同一个本地截止时间。
+			_death_appearance_applied = true
+			_refresh_sprite_with_index(headshot_char_index_1)
+			_schedule_network_headshot_fall()
 
 
 ## ── 死亡音效取流（2026-10-02 修「有时候死亡没声音」）──
@@ -1423,17 +1439,32 @@ func _death_stream(is_headshot: bool) -> AudioStream:
 	return ds if ds != null else death_sound
 
 
-func _schedule_network_headshot_fall() -> void:
-	if not is_inside_tree():
+func get_headshot_pause_duration() -> float:
+	return maxf(1.5, float(headshot_pause_frames) / 60.0)
+
+
+func _play_headshot_effect_once() -> void:
+	if _headshot_effect_played or headshot_effect == null or not is_inside_tree():
 		return
+	_headshot_effect_played = true
+	var scene: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	if is_instance_valid(scene):
+		VXAnimSprite.play_scene(headshot_effect, global_position, scene, 10.0, null, headshot_effect_offset)
+
+
+func _schedule_network_headshot_fall() -> void:
+	if _network_headshot_fall_started or not is_inside_tree():
+		return
+	_network_headshot_fall_started = true
 	var tree := get_tree()
 	if not tree:
 		return
-	# Host 的爆头暂停按 headshot_pause_frames 帧计；Client 以 60fps 折算等待后切最终帧。
-	await tree.create_timer(headshot_pause_frames / 60.0).timeout
+	# 单/多人统一按真实秒计，避免高刷新率下首帧提前结束。
+	await tree.create_timer(get_headshot_pause_duration(), false).timeout
 	if is_inside_tree() and _is_dead:
 		_refresh_sprite_with_index(headshot_char_index_2)
 		_play_pool(headshot_fall_sound_pool, headshot_fall_sound, headshot_fall_sound_pitch)
+		_start_corpse_lifecycle()
 
 
 func get_network_facing() -> int:
@@ -2142,7 +2173,10 @@ func _die(is_headshot: bool) -> void:
 	print("[敵人] 死亡！类型=%s" % ("爆头" if is_headshot else "普通"))
 
 	_play_sound(_death_stream(is_headshot),
-		headshot_sound_pitch if is_headshot else death_sound_pitch)
+		headshot_sound_pitch if is_headshot else death_sound_pitch,
+		headshot_sound_volume_db if is_headshot else 0.0)
+	if is_headshot:
+		_play_headshot_effect_once()
 
 	var sm: Node = get_node_or_null("StateMachine")
 	if sm:
@@ -2207,6 +2241,8 @@ func _maybe_drop_loot() -> void:
 
 func _become_corpse(is_headshot: bool) -> void:
 	_network_headshot_death = is_headshot
+	if is_headshot:
+		_play_headshot_effect_once()
 	_disable_for_corpse()
 
 	if is_headshot:
@@ -2216,9 +2252,8 @@ func _become_corpse(is_headshot: bool) -> void:
 			_register_corpse()
 			return
 		_refresh_sprite_with_index(headshot_char_index_1)
-		_play_pool(headshot_fall_sound_pool, headshot_fall_sound, headshot_fall_sound_pitch)
 		var delay_timer: Timer = Timer.new()
-		delay_timer.wait_time = headshot_pause_frames / 60.0
+		delay_timer.wait_time = get_headshot_pause_duration()
 		delay_timer.one_shot = true
 		delay_timer.timeout.connect(_on_headshot_delay_done.bind(delay_timer))
 		add_child(delay_timer)
@@ -2231,6 +2266,7 @@ func _become_corpse(is_headshot: bool) -> void:
 
 func _on_headshot_delay_done(timer: Timer) -> void:
 	_refresh_sprite_with_index(headshot_char_index_2)
+	_play_pool(headshot_fall_sound_pool, headshot_fall_sound, headshot_fall_sound_pitch)
 	timer.queue_free()
 
 
@@ -2762,13 +2798,13 @@ func _play_pool(pool: Array[AudioStream], fallback: AudioStream, pitch: float = 
 	_play_sound(stream if stream != null else fallback, pitch)
 
 
-func _play_sound(stream: AudioStream, pitch: float = 1.0) -> void:
+func _play_sound(stream: AudioStream, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	if not stream:
 		return
 	# 敌人是世界内声源：走 2D 定位（随距离衰减+声像）。旧的非定位播放让屏外
 	# 丧尸叫和贴脸一样响，叠加并发上限内多实例 → 用户反馈「叫声音量大得离谱」。
 	# pitch：每音效独立音调（2026-09-15）。
-	Global.play_sfx_managed(stream, self, true, pitch)
+	Global.play_sfx_managed(stream, self, true, pitch, Vector2.INF, volume_db)
 	_announce_network_sfx(stream, pitch)
 
 

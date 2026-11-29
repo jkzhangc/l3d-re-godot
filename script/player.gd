@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
 
 ## ── 架构定位 ──
 ## 系统：玩家实体 ｜ 层：玩法（CharacterBody2D）
@@ -1518,6 +1519,8 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int = 1
 		## `get_melee_weapon_sprite_col()` 返回 -1 → 武器叠层永远隐藏（两端一致）。
 		set_attack_char_index(sequence[index], index)
 		if index == impact_index:
+			if wd.is_ranged:
+				SCREEN_SHAKE.weapon_fired(self, wd)
 			var scene_tree := get_tree()
 			if not scene_tree:
 				return

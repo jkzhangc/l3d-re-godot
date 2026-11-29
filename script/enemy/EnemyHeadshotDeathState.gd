@@ -7,7 +7,7 @@ extends State
 ## 依赖：State、enemy 实体
 
 ## 爆头死亡包含独立动画与暂停阶段，不能被普通受击状态抢占。
-## 爆头死亡状态 — 播放爆头动画 (char_idx 5 → 暂停20帧 → char_idx 6)，尸体保留
+## 爆头死亡状态 — 播放爆头动画 (char_idx 5 → 至少暂停1.5秒 → char_idx 6)，尸体保留
 ##
 ## 动画结束后保持 char_idx 6，尸体永久保留在地图上
 ##
@@ -17,7 +17,7 @@ extends State
 enum Phase { ANIM, PAUSE, DONE }
 
 var _phase: int = Phase.ANIM
-var _pause_frames_left: int = 0
+var _pause_time_left: float = 0.0
 var _fallen_sound_played: bool = false
 
 
@@ -46,14 +46,14 @@ func enter() -> void:
 		enemy.apply_death_appearance(true)
 	else:
 		enemy._refresh_sprite_with_index(enemy.headshot_char_index_1)
-	_pause_frames_left = enemy.headshot_pause_frames
+	_pause_time_left = enemy.get_headshot_pause_duration()
 	_phase = Phase.ANIM
 	_fallen_sound_played = false
 
 	print("[敵人] 进入爆头死亡状态（动画播放中）")
 
 
-func process_update(_delta: float) -> void:
+func process_update(delta: float) -> void:
 	var enemy: Node2D = character
 
 	match _phase:
@@ -62,8 +62,8 @@ func process_update(_delta: float) -> void:
 			_phase = Phase.PAUSE
 
 		Phase.PAUSE:
-			if _pause_frames_left > 0:
-				_pause_frames_left -= 1
+			_pause_time_left = maxf(0.0, _pause_time_left - delta)
+			if _pause_time_left > 0.0:
 				return
 
 			# 暂停结束 → 切到最终死亡帧

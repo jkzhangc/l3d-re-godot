@@ -40,6 +40,7 @@ up = Vector2(8, 0)
 
 [resource]
 script = ExtResource("1")
+screen_shake_amplitude = 3.2
 attack_power = 100
 attack_range = 300.0
 weapon_state_name = "AirCannon"

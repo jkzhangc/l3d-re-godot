@@ -166,15 +166,15 @@ extends Resource
 @export var tongue_sound_pool: Array[AudioStream] = []
 
 @export_group("正面抗性")
-## 正面扇区内受到的伤害倍率：1.0 = 无减免（默认）。
-## Hunter β 的「正面枪击完全回避」= 0.0；Tyrant 的硬抗 = 用 frontal_normalize 代替。
-@export var frontal_damage_mult: float = 0.45
+## 正面扇区内的承伤倍率：1.0 = 无减免，0.0 = 完全回避；默认 0.75。
+## 包括 Hunter β 的非 Normalize 特感均用此倍率；Tyrant 等硬抗使用 frontal_normalize。
+@export var frontal_damage_mult: float = 0.75
 ## 正面扇区半角（度）：60 = 以朝向为中心 ±60°（合计 120°）算"正面"。
 @export var frontal_arc_degrees: float = 60.0
 ## Normalize（Tyrant）：正面伤害改为按比例减免，单发越高削越多。
 @export var frontal_normalize: bool = false
-## Normalize 减免系数（frontal_normalize 开启时生效）：0.6 → 实际只吃 40%。
-@export var frontal_normalize_ratio: float = 0.6
+## Normalize 减免系数：1/3 → 实际承伤 2/3；与普通特感一并按 0.75/0.45 提高承伤。
+@export var frontal_normalize_ratio: float = 0.33333333
 ## ★正面走位（2026-10-31 用户纠正「猎杀者前方无敌是错的」）：
 ## >0 = 正面被命中时不减免伤害，但会以该力度（px/s）**快速侧向换位**，仍然朝玩家推进。
 ## ハンターβ 用 300（≈65px 的侧移），配合 `frontal_damage_mult = 1.0`。

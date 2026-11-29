@@ -1,5 +1,7 @@
 class_name EnemyRocket extends Area2D
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
@@ -108,6 +110,7 @@ func _explode() -> void:
 		_sprite.visible = false
 	if _authoritative:
 		_damage_players_in_radius()
+	SCREEN_SHAKE.explosion(self, global_position, explosion_radius)
 	_play_explosion_effect()
 	if explode_sound != null and _explode_player != null:
 		_explode_player.stream = explode_sound

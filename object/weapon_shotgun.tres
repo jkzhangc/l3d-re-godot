@@ -80,6 +80,7 @@ right = Vector2(0, -16)
 
 [resource]
 script = ExtResource("6_0fguu")
+screen_shake_amplitude = 3.8
 attack_power = 41
 attack_range = 200.0
 weapon_state_name = "Shotgun"

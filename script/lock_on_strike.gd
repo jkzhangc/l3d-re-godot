@@ -1,5 +1,7 @@
 class_name LockOnStrike extends Node2D
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
@@ -252,6 +254,7 @@ func _play_explosion_fx(point: Vector2) -> void:
 	var scene: Node = MAP_SCENE_QUERY.get_map_root(tree) if tree else null
 	if scene == null:
 		return
+	SCREEN_SHAKE.explosion(self, point, float(_bd.explosion_radius))
 	if _bd.explode_effect_anim:
 		VXAnimSprite.play_scene(_bd.explode_effect_anim, point, scene)
 	if _bd.explode_sound:

@@ -55,6 +55,7 @@ right = Vector2(0, -8)
 
 [resource]
 script = ExtResource("1")
+screen_shake_amplitude = 4.0
 attack_power = 100
 attack_range = 240.0
 weapon_state_name = "Launcher"

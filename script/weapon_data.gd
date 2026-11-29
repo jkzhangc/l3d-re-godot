@@ -21,6 +21,8 @@ enum Element { NONE = 0, FIRE = 1, LIGHTNING = 2, ICE = 3, ACID = 4 }
 @export_group("战斗属性")
 @export var attack_power: int = 10            ## 基础攻击力
 @export var attack_speed: float = 1.0         ## 攻击速度倍率
+## 开火时的镜头震动幅度（世界像素）。默认 0 = 不震动；只影响开火者本机画面。
+@export_range(0.0, 18.0, 0.1) var screen_shake_amplitude: float = 0.0
 @export var attack_range: float = 48.0        ## 攻击范围（像素）
 ## 无视背刺判定（2026-11-26）：命中敌人时不检查背面、不触发背刺翻倍与背刺成就。
 ## 用于喷雾 / 火焰 / 范围性这类「方向没有意义」的武器 —— 灭火器边走边喷时，

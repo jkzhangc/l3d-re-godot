@@ -1,5 +1,7 @@
 class_name ThrowableProjectile extends Node2D
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
@@ -241,6 +243,8 @@ func _land() -> void:
 	if _landed:
 		return
 	_landed = true
+	if _td.explosion_radius > 0:
+		SCREEN_SHAKE.explosion(self, global_position, float(_td.explosion_radius) * TILE_SIZE + 16.0)
 	## 爆炸音：数据优先，没配则按属性取默认（炎/雷/氷/酸 各不相同）
 	var boom_sfx: AudioStream = ELEMENT_FX.resolve_explosion(_td.explode_sound, _td.element)
 	if boom_sfx:

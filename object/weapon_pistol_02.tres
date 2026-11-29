@@ -64,6 +64,7 @@ right = Vector2(0, -14)
 
 [resource]
 script = ExtResource("1")
+screen_shake_amplitude = 1.16
 attack_power = 37
 attack_speed = 0.85
 attack_range = 184.0

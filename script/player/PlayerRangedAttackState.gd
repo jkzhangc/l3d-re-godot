@@ -1,6 +1,7 @@
 extends State
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
 
 ## ── 架构定位 ──
 ## 系统：玩家状态机 ｜ 层：玩法（State）
@@ -246,6 +247,7 @@ func _fire_bullet() -> void:
 	## 一颗都没发出去（锁定打击没锁到目标）→ 不扣弹、不播开枪音效/特效。
 	if not fired_any:
 		return
+	SCREEN_SHAKE.weapon_fired(character, _wd)
 
 	## ★扣弹放在**子弹全部生成之后**（2026-10-25 修复「被打断时子弹没出但弹药减少」）：
 	## 原来是先扣弹再生成子弹；一旦生成过程中途异常中止（受击硬直/参数为空等），

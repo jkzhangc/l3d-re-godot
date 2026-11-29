@@ -63,6 +63,7 @@ up = Vector2(6, 0)
 
 [resource]
 script = ExtResource("6_oiymr")
+screen_shake_amplitude = 1.09
 attack_power = 39
 attack_speed = 1.2
 attack_range = 220.0

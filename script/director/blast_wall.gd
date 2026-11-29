@@ -1,5 +1,7 @@
 extends TileMapLayer
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
@@ -340,6 +342,14 @@ func _is_client_session() -> bool:
 ## 那是"已经炸过的墙"，重进游戏时不该补响一声。
 func _apply_destroyed_visual(blast_pos: Vector2 = Vector2.INF, play_sound: bool = false) -> void:
 	var had_cells: bool = not get_used_cells().is_empty()
+	# 放置炸药没有 Projectile 节点，实时拆墙也必须在两端产生距离震动。
+	# 首次读档还原（play_sound=false）和重复 flag 事件不震动。
+	if play_sound and had_cells:
+		var shake_center: Vector2 = blast_pos
+		if shake_center == Vector2.INF:
+			var used: Rect2i = get_used_rect()
+			shake_center = to_global(map_to_local(used.position + used.size / 2))
+		SCREEN_SHAKE.explosion(self, shake_center, 80.0)
 	for gp in get_used_cells():
 		erase_cell(gp)
 	enabled = false

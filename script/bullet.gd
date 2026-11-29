@@ -1,5 +1,7 @@
 extends Node2D
 
+const SCREEN_SHAKE := preload("res://script/screen_shake.gd")
+
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
 ## ── 架构定位 ──
@@ -741,6 +743,7 @@ func _explode() -> void:
 		return
 	_exploded = true
 	var center: Vector2 = global_position
+	SCREEN_SHAKE.explosion(self, center, _explosion_radius)
 	## ★调试可视化（2026-10-01 用户需求）：把这一炸的**实际范围**画出来并停留 2 秒。
 	## 对敌半径 = `_explosion_radius`；对玩家自爆半径只在「会波及玩家」且与主环不同时才画。
 	DEBUG_BLAST_RING.show_ring(center, _explosion_radius, MAP_SCENE_QUERY.get_map_root(get_tree()),

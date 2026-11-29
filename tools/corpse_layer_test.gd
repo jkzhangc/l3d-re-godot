@@ -65,8 +65,12 @@ func _check_path(label: String, is_headshot: bool, settle_frames: int) -> void:
 	e._die(is_headshot)
 	# 记录死亡瞬间坐标：reparent 前后必须保持不变
 	var at_death: Vector2 = e.global_position
-	for i in range(settle_frames):
-		await get_tree().physics_frame
+	# 爆头首帧现在至少 1.5 秒，按运行时数据等待，不能再写死旧 45 帧。
+	if is_headshot:
+		await get_tree().create_timer(e.get_headshot_pause_duration() + 0.1).timeout
+	else:
+		for i in range(settle_frames):
+			await get_tree().physics_frame
 
 	_check(e.get_parent() == _ground,
 		"%s：尸体落在 GroundLayer（实际父节点 = %s）" % [label, _parent_name(e)])
