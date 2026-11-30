@@ -64,9 +64,9 @@ up = Vector2(6, 0)
 
 [resource]
 script = ExtResource("6_oiymr")
-screen_shake_amplitude = 1.29
 attack_power = 46
 attack_speed = 1.15
+screen_shake_amplitude = 1.29
 attack_range = 200.0
 weapon_state_name = "Rifle"
 weapon_walk_texture = ExtResource("7_2b1o8")

@@ -52,8 +52,8 @@ right = Vector2(0, -4)
 
 [resource]
 script = ExtResource("1")
-screen_shake_amplitude = 6.4
 attack_power = 200
+screen_shake_amplitude = 6.4
 attack_range = 280.0
 weapon_state_name = "RLauncher2"
 weapon_walk_texture = ExtResource("10")

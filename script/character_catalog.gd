@@ -26,7 +26,7 @@ const _CORE_CHARACTER_RESOURCES := [
 	preload("res://object/character_suneo.tres"),
 	preload("res://object/character_shizuka.tres"),
 	preload("res://object/character_anyu.tres"),
-	preload("res://object/character_doraemon.tres"),
+	#preload("res://object/character_doraemon.tres"),
 ]
 
 
@@ -45,7 +45,8 @@ static func get_available_character_paths() -> Array[String]:
 		dir.list_dir_begin()
 		var file_name := dir.get_next()
 		while not file_name.is_empty():
-			if file_name.begins_with("character_") and file_name.ends_with(".tres"):
+			## 暂时屏蔽哆啦A梦
+			if file_name.begins_with("character_") and file_name.ends_with(".tres") and file_name != "character_doraemon.tres":
 				discovered_paths.append("res://object/" + file_name)
 			file_name = dir.get_next()
 		dir.list_dir_end()

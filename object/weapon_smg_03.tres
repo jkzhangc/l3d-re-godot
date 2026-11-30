@@ -48,9 +48,9 @@ right = Vector2(0, -12)
 
 [resource]
 script = ExtResource("7_nmfdk")
-screen_shake_amplitude = 0.65
 attack_power = 33
 attack_speed = 1.05
+screen_shake_amplitude = 0.65
 attack_range = 200.0
 weapon_state_name = "Smg"
 weapon_walk_texture = ExtResource("8_0clvs")

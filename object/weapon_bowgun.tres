@@ -53,8 +53,8 @@ right = Vector2(0, -8)
 
 [resource]
 script = ExtResource("1")
-screen_shake_amplitude = 0.9
 attack_power = 70
+screen_shake_amplitude = 0.9
 attack_range = 240.0
 weapon_state_name = "Bowgun"
 weapon_walk_texture = ExtResource("3")

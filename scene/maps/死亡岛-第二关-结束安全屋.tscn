@@ -704,7 +704,7 @@ sprite_offset = Vector2(0, -10)
 position = Vector2(240, 160)
 
 [node name="AmmoSupply" parent="UpperLayer" unique_id=295936014 instance=ExtResource("37_huper")]
-position = Vector2(208, 240)
+position = Vector2(208, 248)
 
 [node name="PlayerSpawn" type="Marker2D" parent="." unique_id=2052613799]
 position = Vector2(304, 400)

@@ -10,8 +10,6 @@
 [ext_resource type="Resource" uid="uid://cacwbg4n7p3q" path="res://object/weapon_bowgun.tres" id="7_uwaer"]
 [ext_resource type="Resource" uid="uid://biv53diq10ci6" path="res://object/weapon_fire_extinguisher.tres" id="8_bnvla"]
 [ext_resource type="PackedScene" path="res://object/interactive_prop.tscn" id="9_83adm"]
-[ext_resource type="PackedScene" path="res://object/distance_ambient_sound.tscn" id="fire_ambient_node"]
-[ext_resource type="AudioStream" path="res://sound/炎上.WAV" id="fire_ambient_stream"]
 [ext_resource type="PackedScene" uid="uid://om55cuudhhrx" path="res://object/safe_door.tscn" id="9_jcppj"]
 [ext_resource type="Texture2D" uid="uid://vtrsirbdwkwr" path="res://art/Characters/[2K-VX]-炎（煙付き）.png" id="10_83adm"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="13_scmg4"]
@@ -44,6 +42,8 @@
 [ext_resource type="Resource" path="res://object/drop_pool_enemy_default.tres" id="40_s7jsa"]
 [ext_resource type="AudioStream" uid="uid://dag7vtla51iyw" path="res://music/ラッシュ２.mp3" id="41_pt5d7"]
 [ext_resource type="PackedScene" path="res://object/no_spawn_layer.tscn" id="42_gli4p"]
+[ext_resource type="PackedScene" path="res://object/distance_ambient_sound.tscn" id="fire_ambient_node"]
+[ext_resource type="AudioStream" uid="uid://cecmrpdxsnek5" path="res://sound/炎上.WAV" id="fire_ambient_stream"]
 
 [sub_resource type="Resource" id="Resource_t2pmg"]
 script = ExtResource("5_83adm")
@@ -336,15 +336,33 @@ position = Vector2(5552, 1504)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
 
+[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp2" unique_id=492264864 instance=ExtResource("fire_ambient_node")]
+stream = ExtResource("fire_ambient_stream")
+volume_db = -10.0
+max_distance = 700.0
+follow_parent_consumed = true
+
 [node name="InteractiveProp3" parent="UpperLayer" unique_id=903024092 instance=ExtResource("9_83adm")]
 position = Vector2(5552, 1536)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
 
+[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp3" unique_id=135530048 instance=ExtResource("fire_ambient_node")]
+stream = ExtResource("fire_ambient_stream")
+volume_db = -10.0
+max_distance = 700.0
+follow_parent_consumed = true
+
 [node name="InteractiveProp4" parent="UpperLayer" unique_id=1146169465 instance=ExtResource("9_83adm")]
 position = Vector2(5552, 1568)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+
+[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp4" unique_id=959619273 instance=ExtResource("fire_ambient_node")]
+stream = ExtResource("fire_ambient_stream")
+volume_db = -10.0
+max_distance = 700.0
+follow_parent_consumed = true
 
 [node name="InteractiveProp" parent="." unique_id=1334941297 instance=ExtResource("9_83adm")]
 position = Vector2(5552, 1472)
@@ -352,25 +370,7 @@ walk_texture = ExtResource("10_83adm")
 char_index = 1
 direction = 3
 
-[node name="FireAmbientSound" parent="InteractiveProp" instance=ExtResource("fire_ambient_node")]
-stream = ExtResource("fire_ambient_stream")
-volume_db = -10.0
-max_distance = 700.0
-follow_parent_consumed = true
-
-[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp2" instance=ExtResource("fire_ambient_node")]
-stream = ExtResource("fire_ambient_stream")
-volume_db = -10.0
-max_distance = 700.0
-follow_parent_consumed = true
-
-[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp3" instance=ExtResource("fire_ambient_node")]
-stream = ExtResource("fire_ambient_stream")
-volume_db = -10.0
-max_distance = 700.0
-follow_parent_consumed = true
-
-[node name="FireAmbientSound" parent="UpperLayer/InteractiveProp4" instance=ExtResource("fire_ambient_node")]
+[node name="FireAmbientSound" parent="InteractiveProp" unique_id=976781068 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
 volume_db = -10.0
 max_distance = 700.0

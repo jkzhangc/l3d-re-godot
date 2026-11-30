@@ -242,7 +242,7 @@ tile_map_data = PackedByteArray("AAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAACAAAAAAAAAAA
 tile_set = ExtResource("3_txtvl")
 
 [node name="PlayerSpawn" type="Marker2D" parent="." unique_id=1902298694]
-position = Vector2(2192, 4240)
+position = Vector2(2296, 1320)
 
 [node name="DirectorConfig" type="Node" parent="." unique_id=2050756617]
 script = ExtResource("4_ghkwb")
@@ -265,5 +265,5 @@ horde_music = ExtResource("35_11icg")
 metadata/_custom_type_script = "uid://blx0cs5m3w80f"
 
 [node name="TileRegionHider_仓库遮罩" parent="." unique_id=2131922878 instance=ExtResource("48_t3cua")]
-trigger_rect = Rect2(1920, 1024, 800, 192)
+trigger_rect = Rect2(1820, 400, 1200, 780)
 restore_on_exit = true
