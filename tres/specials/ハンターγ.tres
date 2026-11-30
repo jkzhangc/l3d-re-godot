@@ -1,15 +1,19 @@
 [gd_resource type="Resource" script_class="SpecialEnemyData" format=3 uid="uid://deb1w2kxs4bll"]
 
-[ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="1"]
-[ext_resource type="AudioStream" uid="uid://joleh4qofehc" path="res://sound/回避2.ogg" id="1_ucbbf"]
-[ext_resource type="Texture2D" uid="uid://cmbfs3ldb2ekb" path="res://art/Characters/ハンターγ1.png" id="2"]
-[ext_resource type="AudioStream" uid="uid://bnoqxbrs3ucka" path="res://sound/ハンター発見.ogg" id="3"]
-[ext_resource type="AudioStream" uid="uid://d3ocx5d63sf26" path="res://sound/ハンター声.ogg" id="3_ve03k"]
-[ext_resource type="Texture2D" uid="uid://upitvel8y2f2" path="res://art/Characters/ハンターγ2.png" id="4"]
-[ext_resource type="AudioStream" uid="uid://ddw2c70ludiec" path="res://sound/ハンター声2.ogg" id="5_f22bx"]
-[ext_resource type="AudioStream" uid="uid://b7m7w0o2h1hqf" path="res://sound/ハンター声3.ogg" id="6"]
-[ext_resource type="AudioStream" uid="uid://udocs53ts6g3" path="res://sound/水1.ogg" id="7_water_in"]
-[ext_resource type="AudioStream" uid="uid://5egmmyqq1283" path="res://sound/水2.ogg" id="8_water_out"]
+[ext_resource type="Script" path="res://script/director/special_enemy_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="1_ucbbf"]
+[ext_resource type="Texture2D" path="res://art/Characters/ハンターγ1.png" id="2"]
+[ext_resource type="AudioStream" path="res://sound/ハンター発見.ogg" id="3"]
+[ext_resource type="AudioStream" path="res://sound/ハンター声.ogg" id="3_ve03k"]
+[ext_resource type="Texture2D" path="res://art/Characters/ハンターγ2.png" id="4"]
+[ext_resource type="AudioStream" path="res://sound/ハンター声2.ogg" id="5_f22bx"]
+[ext_resource type="AudioStream" path="res://sound/ハンター声3.ogg" id="6"]
+[ext_resource type="AudioStream" path="res://sound/水1.ogg" id="7_water_in"]
+[ext_resource type="AudioStream" path="res://sound/水2.ogg" id="8_water_out"]
+[ext_resource type="AudioStream" path="res://sound/ロケットランチャー爆発.ogg" id="8_x7gus"]
+[ext_resource type="PackedScene" path="res://anim/anim_effect_RPG爆炸动画.tscn" id="9_p7vx5"]
+[ext_resource type="AudioStream" path="res://sound/ロケットランチャー.ogg" id="10_6tb2w"]
+[ext_resource type="AudioStream" path="res://sound/カチャ.ogg" id="11_3xlv6"]
 
 [resource]
 script = ExtResource("1")
@@ -38,13 +42,13 @@ death_sound = ExtResource("3_ve03k")
 pounce_enabled = true
 pounce_trigger_min_dist = 64.0
 pounce_trigger_max_dist = 150.0
-pounce_windup_seconds = 0.1
+pounce_windup_seconds = 0.19999999995343387
 pounce_dash_seconds = 0.5
 pounce_dash_distance = 200.0
 pounce_speed_mult = 3.0
 pounce_homing_turn_rate = 0.05
 pounce_damage_mult = 1.1
-pounce_cooldown_seconds = 3.0
+pounce_cooldown_seconds = 3.5
 pounce_hold_frame_during_dash = true
 pounce_sound = ExtResource("6")
 swallow_enabled = true
