@@ -926,7 +926,7 @@ func _collect_action_hints() -> Array:
 			_push_hint(out, &"装填键", "装填")
 		_push_hint(out, &"取消键", "解除固定朝向" if locked else "固定朝向")
 		_push_skill_hints(out, state, true)
-		_push_hint(out, &"推击键", "推击")
+		_push_hint(out, &"推击键", "推击 / 见切")
 		return out
 	## ── 未举枪（地面态）：能做的都在这里 ──
 	## 持桶（2026-11-21）：双手占用，只提示放下；武器/技能提示全部让位。
@@ -942,7 +942,7 @@ func _collect_action_hints() -> Array:
 		_push_hint(out, &"主武器键", "空手 · 举拳" if unarmed else "举起第 1 格武器")
 	## 觉醒只能在举枪（構え）中发动 → 地面态不传它。
 	_push_skill_hints(out, state, false)
-	_push_hint(out, &"推击键", "推击")
+	_push_hint(out, &"推击键", "推击 / 见切")
 	_push_consumable_hints(out, state)
 	if _can_switch_character():
 		## 过热中按切人会被 CharacterSwitchManager 拦掉（原作「キャラチェンジ不可」），

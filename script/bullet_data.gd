@@ -208,6 +208,9 @@ class_name BulletData extends Resource
 ## 调用方只需再补身份字段：direction / shooter /（联机）network_entity_id /
 ## network_visual_only。damage 与 instant_kill 由调用方按「覚醒倍率 / 数据即死」算好传入。
 func build_setup_params(wd: WeaponData, damage: float, instant_kill: bool) -> Dictionary:
+	# damage已含覚醒等开火加成，距离端点使用同一倍率，不能吞掉增伤。
+	var source_damage: float = get_effective_damage(wd.attack_power) if wd else damage
+	var damage_scale: float = damage / source_damage if source_damage > 0.0 else 1.0
 	return {
 		"speed": speed,
 		"max_range": max_range,
@@ -216,6 +219,13 @@ func build_setup_params(wd: WeaponData, damage: float, instant_kill: bool) -> Di
 		"penetration": penetration,
 		"critical_rate": wd.critical_rate if wd else 0.0,
 		"critical_damage": wd.critical_damage if wd else 2.0,
+		"distance_falloff_enabled": wd.distance_falloff_enabled if wd else false,
+		"falloff_near_distance": wd.falloff_near_distance if wd else 0.0,
+		"falloff_far_distance": wd.falloff_far_distance if wd else 160.0,
+		"falloff_near_damage": wd.falloff_near_damage * damage_scale if wd else 40.0,
+		"falloff_far_damage": wd.falloff_far_damage * damage_scale if wd else 30.0,
+		"falloff_near_critical_rate": wd.falloff_near_critical_rate if wd else 100.0,
+		"falloff_far_critical_rate": wd.falloff_far_critical_rate if wd else 20.0,
 		"element": wd.element if wd else 0,
 		"instant_kill": instant_kill,
 		# 爆炸家族（弓弩/榴弹发射器/火箭筒/属性榴弹共用）

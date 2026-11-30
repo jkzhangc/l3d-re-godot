@@ -368,7 +368,7 @@ func _get_counter_text(cd: CharacterData) -> String:
 			effect = "一闪（6倍攻击+超推，50%秒杀）"
 		_:
 			effect = "无"
-	return "见切: 0.3秒内被击中=无伤并反击｜%s: %s" % [short_name, effect]
+	return "见切(%s): 0.3秒内被击中=无伤，未举武器时反击｜%s: %s" % [Global.key_hint(&"推击键"), short_name, effect]
 
 
 ## 武器 ID → 中文名映射（与 object/weapon_*.tres 的 item_name 一致）

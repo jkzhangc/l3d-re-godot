@@ -523,8 +523,8 @@ func _update_sa_state(delta: float) -> void:
 	# SA 发动键（原作 X 键；本工程菜单在 P/Esc，X 无冲突，绑在 project.godot 的「SA键」）
 	if Input.is_action_just_pressed("SA键"):
 		use_skill("SA键")
-	# 见切输入（原作 Z=攻击兼见切；「确定键」按下即登记 0.3s 判定窗口）
-	if Input.is_action_just_pressed("确定键"):
+	# 见切改用推击键：先开窗口，再由普通推击路径执行动作；成功时见切抢占。
+	if Input.is_action_just_pressed("推击键"):
 		_try_mukiri_input()
 	# しゃがみ持续：超时结束；按住 SA 键且 TP 未耗尽 → 延长并扣 TP
 	var now: int = Time.get_ticks_msec()
@@ -551,10 +551,12 @@ func _should_negate_hit(damage: float) -> bool:
 	if now < _p._sa_auto_mukiri_until_msec and not is_heat_active():
 		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
 		print("[SA] 感覚向上：见切成功（无伤）")
+		_play_mukiri_anim()
+		_announce_network_sa_event("mukiri")
 		if damage > 0.0:
 			_try_counter()
 		return true
-	# 见切输入窗口（0.3s；原作 Z 键攻击兼见切）；Heat 中禁止见切
+	# 见切输入窗口（推击键，0.3s）；Heat 中禁止见切
 	if now < _p._mukiri_window_until_msec and not is_heat_active():
 		_p._mukiri_window_until_msec = 0
 		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
@@ -571,6 +573,8 @@ func _should_negate_hit(damage: float) -> bool:
 ## 见切成功动画：切换到见切行走图并按角色索引序列播放（配置方式同举枪动画）。
 ## 素材 = CharacterData.mukiri_walk_texture（空则回退推击图/反撃套）。
 func _play_mukiri_anim() -> void:
+	# 即使角色未配置见切动画，也必须中断推击并阻止同帧重开。
+	_p._interrupt_shove_for_mukiri()
 	if _p._mukiri_anim_busy or _p._is_dying or _p.sprite == null:
 		return
 	var tex: Texture2D = null
@@ -597,19 +601,23 @@ func _play_mukiri_anim() -> void:
 		if not tree:
 			return
 		await tree.create_timer(fd).timeout
-		if not _p.is_inside_tree():
+		if not is_instance_valid(_p):
+			return
+		if not _p.is_inside_tree() or _p._is_dying:
+			_p._mukiri_anim_busy = false
 			return
 	_p._mukiri_anim_busy = false
 	_p._refresh_sprite()
 
 
-## 见切输入：按「确定键」即登记 0.3s 判定窗口（与攻击共用一键，同原作）。
+## 见切输入：按「推击键」登记 0.3s 判定窗口，举着武器也能使用。
 ## Heat 中见切使用不可（原作 system.html ◆ヒート：「見切り使用不可(カウンター不可)」）——
 ## 输入直接吞掉并给反馈，不再登记无效窗口（无效化判定侧本就有 is_heat_active 门）。
 func _try_mukiri_input() -> void:
-	# 操作说明口径：只有放下武器才能见切。单机与联机 Host 共用此入口，
-	# 防止任何绕过 NetworkWorld 输入层的调用重新打开举枪见切。
-	if _p.is_weapon_mode_active() or _p.player_in_weapon_state:
+	# 仅解除旧的举枪限制；死亡、投掷、吞入、演出和成功动作期间仍不接收新窗口。
+	if _p._is_dying or _p.current_hp <= 0.0 or _p._throwable_mode \
+			or _p.network_swallow_locked or _p.get_meta("finale_cinematic", false) \
+			or _p.is_mukiri_priority_active():
 		return
 	var now: int = Time.get_ticks_msec()
 	if is_heat_active():

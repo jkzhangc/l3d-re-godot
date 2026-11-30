@@ -40,6 +40,13 @@ var destroy_on_hit: bool = true
 var penetration: int = 0
 var critical_rate: float = 0.0             ## 暴击率 (0-100)
 var _critical_damage: float = 2.0          ## 暴击伤害倍率（来自 WeaponData.critical_damage）
+var _distance_falloff_enabled: bool = false
+var _falloff_near_distance: float = 0.0
+var _falloff_far_distance: float = 160.0
+var _falloff_near_damage: float = 40.0
+var _falloff_far_damage: float = 30.0
+var _falloff_near_critical_rate: float = 100.0
+var _falloff_far_critical_rate: float = 20.0
 var element: int = 0                       ## 属性（WeaponData.Element），命中时传给敌人抗性结算
 
 # 外观 — 动画帧条
@@ -163,6 +170,13 @@ func setup(params: Dictionary) -> void:
 	penetration = params.get("penetration", 0)
 	critical_rate = params.get("critical_rate", 0.0)
 	_critical_damage = params.get("critical_damage", 2.0)
+	_distance_falloff_enabled = bool(params.get("distance_falloff_enabled", false))
+	_falloff_near_distance = float(params.get("falloff_near_distance", 0.0))
+	_falloff_far_distance = float(params.get("falloff_far_distance", 160.0))
+	_falloff_near_damage = float(params.get("falloff_near_damage", 40.0))
+	_falloff_far_damage = float(params.get("falloff_far_damage", 30.0))
+	_falloff_near_critical_rate = float(params.get("falloff_near_critical_rate", 100.0))
+	_falloff_far_critical_rate = float(params.get("falloff_far_critical_rate", 20.0))
 	element = int(params.get("element", 0))
 	network_entity_id = int(params.get("network_entity_id", 0))
 	network_visual_only = bool(params.get("network_visual_only", false))
@@ -302,7 +316,7 @@ func _sweep(from: Vector2, to: Vector2, muzzle_escape: bool = false) -> void:
 			## 否则贴墙开枪时子弹一出膛就被脚下的墙吃掉（用户 2026-09-16 复现）。
 			if muzzle_escape and not _is_damageable(hit_col):
 				continue
-			if not _handle_swept_collider(hit_col):
+			if not _handle_swept_collider(hit_col, maxf(0.0, _distance_traveled - (_spawn_offset if muzzle_escape else 0.0))):
 				return
 	if _finished:
 		return
@@ -319,7 +333,9 @@ func _sweep(from: Vector2, to: Vector2, muzzle_escape: bool = false) -> void:
 			return
 		exclude.append(hit_info.get("rid") as RID)
 		var collider: Object = hit_info.get("collider")
-		if not _handle_swept_collider(collider):
+		# 用本次碰撞点，而非整帧终点，避免高速弹/穿透弹按错误路程衰减。
+		var contact_distance: float = maxf(0.0, _distance_traveled + from.distance_to(hit_info["position"]) - (_spawn_offset if muzzle_escape else 0.0))
+		if not _handle_swept_collider(collider, contact_distance):
 			return
 		if _finished:
 			return
@@ -338,7 +354,7 @@ func _is_damageable(collider: Object) -> bool:
 
 
 ## 扫掠命中分派：返回 true 表示继续扫掠（穿透/无关触发区），false 表示停止。
-func _handle_swept_collider(collider: Object) -> bool:
+func _handle_swept_collider(collider: Object, contact_distance: float = -1.0) -> bool:
 	if collider is Area2D:
 		## 与 _on_area_entered 同规则：只认 HurtArea，其余触发区（视野/事件/拾取）忽略
 		if (collider as Area2D).name != "HurtArea":
@@ -346,7 +362,7 @@ func _handle_swept_collider(collider: Object) -> bool:
 	elif not _is_damageable(collider):
 		_finish()   ## 图块墙/静态障碍：挡下子弹（爆炸物在此引爆）
 		return false
-	_hit(collider as Node2D)
+	_hit(collider as Node2D, contact_distance)
 	return not _finished
 
 
@@ -548,7 +564,7 @@ func _in_spray_cone(point: Vector2) -> bool:
 	return absf(_spray_dir.angle_to(to)) <= deg_to_rad(_spray_cone_deg * 0.5)
 
 
-func _hit(target: Node2D) -> void:
+func _hit(target: Node2D, contact_distance: float = -1.0) -> void:
 	## 击中目标的默认处理 — 子类或外部可覆写
 	if not is_instance_valid(target) or network_visual_only or _finished \
 			or not HitResolver.is_damage_authority():
@@ -609,8 +625,10 @@ func _hit(target: Node2D) -> void:
 	_hits += 1
 
 	# 掷骰判定暴击（爆头）；暴击时伤害按倍率放大（数值与黄色数字一致）
-	var is_headshot: bool = _roll_critical()
-	var final_damage: float = damage * _critical_damage if is_headshot else damage
+	var travel: float = _distance_traveled if contact_distance < 0.0 else contact_distance
+	var is_headshot: bool = _roll_critical(travel)
+	var base_damage: float = get_damage_at_distance(travel)
+	var final_damage: float = base_damage * _critical_damage if is_headshot else base_damage
 
 	# 覚醒「集中射撃」的即死・怯み：
 	# 普通敌人 → 伤害拉满即死（走正常死亡路径，尸体/死亡表照常）；
@@ -944,13 +962,31 @@ func _draw_spray_debug() -> void:
 		draw_line(-n, far - n, band_col, 1.0)
 
 
-func _roll_critical() -> bool:
-	## 掷骰判定是否暴击（爆头）
-	if critical_rate <= 0.0:
+func _distance_falloff_weight(distance: float) -> float:
+	var start: float = maxf(0.0, _falloff_near_distance)
+	var finish: float = maxf(start + 0.001, _falloff_far_distance)
+	return clampf((maxf(0.0, distance) - start) / (finish - start), 0.0, 1.0)
+
+
+func get_damage_at_distance(distance: float) -> float:
+	if not _distance_falloff_enabled:
+		return damage
+	return maxf(0.0, lerpf(_falloff_near_damage, _falloff_far_damage, _distance_falloff_weight(distance)))
+
+
+func get_critical_rate_at_distance(distance: float) -> float:
+	if not _distance_falloff_enabled:
+		return clampf(critical_rate, 0.0, 100.0)
+	return clampf(lerpf(_falloff_near_critical_rate, _falloff_far_critical_rate, _distance_falloff_weight(distance)), 0.0, 100.0)
+
+
+func _roll_critical(contact_distance: float = -1.0) -> bool:
+	var rate: float = get_critical_rate_at_distance(_distance_traveled if contact_distance < 0.0 else contact_distance)
+	if rate <= 0.0:
 		return false
-	if critical_rate >= 100.0:
+	if rate >= 100.0:
 		return true
-	return randf() * 100.0 < critical_rate
+	return randf() * 100.0 < rate
 
 ## 成就系统入口（**preload 常量而不是 class_name**：本项目 class_name 不进全局类缓存，
 ## 跨文件按名字引用会在 headless / 导出时报 Parse Error —— 见 MEMORY「class_name 不跨文件」）。

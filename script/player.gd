@@ -295,6 +295,7 @@ const COUNTER_COOLDOWN_MS: int = SpecialAction.COUNTER_COOLDOWN_MS  ## 反击触
 var _mukiri_window_until_msec: int = 0      ## 见切窗口截止时间
 var _mukiri_last_attempt_msec: int = -10000 ## 上次见切输入时间
 var _counter_cooldown_until_msec: int = 0   ## 反击冷却截止时间
+var _mukiri_success_frame: int = -1        ## 成功当帧禁止推击重入（含无动画角色）
 var _mukiri_anim_busy: bool = false         ## 见切动画播放中（防重入）
 
 # ── Heat / 削り（原作说明书 §4.6）──
@@ -653,6 +654,36 @@ func _try_shove_interrupt() -> void:
 	## 记下进入前的姿态（举枪 / 空手），推击结束时照此返回。
 	remember_return_pose_state()
 	sm.call("request_state", "Shove")
+
+
+## 见切成功优先于推击：单机走状态 exit 清判定，联机使旧表现/延迟命中 token 失效。
+func is_mukiri_priority_active() -> bool:
+	return _mukiri_anim_busy or _mukiri_success_frame == Engine.get_process_frames()
+
+
+func _interrupt_shove_for_mukiri() -> void:
+	_mukiri_success_frame = Engine.get_process_frames()
+	if network_controlled:
+		if not _shove_mode:
+			return
+		_network_attack_token += 1
+		var map_root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+		var world: Node = map_root.find_child("NetworkWorld", true, false) if map_root else null
+		if world != null and world.has_method("cancel_shove_for_mukiri"):
+			world.call("cancel_shove_for_mukiri", self)
+		exit_shove_mode()
+		if _network_shove_was_weapon_mode and not is_carrying_oil_barrel():
+			set_weapon_ready_frame()
+			player_in_weapon_state = true
+		else:
+			exit_weapon_mode()
+			player_in_weapon_state = false
+		unlock_facing()
+		return
+	var sm: Node = get_node_or_null("StateMachine")
+	if sm != null and String(sm.call("current_state_name")) == "Shove":
+		# _finish 会恢复进入推击前的姿态；exit 同步释放命中区，不等待后摇。
+		sm.current_state._finish()
 
 
 func _on_animation_timer_timeout() -> void:
@@ -1160,23 +1191,22 @@ func drop_oil_barrel() -> void:
 ## Host / 单机：清状态 + 在附近生成一个新油桶。
 func _apply_drop_local(drop_position: Vector2) -> void:
 	var st: PlayerState = Players.get_state_for_entity(self)
-	if st == null:
+	if st == null or not st.carried_oil_barrel:
 		return
-	st.carried_oil_barrel = false
-	## 地上的桶已经生成，身上的「持桶显示」必须一起收掉。
-	apply_oil_barrel_carry(false)
 	var packed: PackedScene = load("res://object/oil_barrel.tscn") as PackedScene
-	if packed == null:
-		push_warning("[Player] 油桶场景缺失，放下失败")
+	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var parent: Node = root.find_child("GroundLayer", true, false) if root != null else null
+	if parent == null:
+		parent = root if root != null else get_parent()
+	# 先确认落点父节点/资源可用，再清库存；切图中不能静默吞掉任务桶。
+	if packed == null or parent == null:
+		push_warning("[Player] 油桶场景或地图缺失，放下失败，保留持桶状态")
 		return
 	var barrel: Node2D = packed.instantiate() as Node2D
-	## 复制地图油桶的外观；否则 tscn 默认无贴图 → 丢下的油桶透明看不见。
 	if barrel.has_method("apply_shared_appearance"):
 		barrel.call("apply_shared_appearance")
-	var scene: Node = get_tree().current_scene
-	var parent: Node = scene.find_child("GroundLayer", true, false) if scene != null else null
-	if parent == null:
-		parent = scene if scene != null else get_parent()
+	st.carried_oil_barrel = false
+	apply_oil_barrel_carry(false)
 	parent.add_child(barrel)
 	barrel.global_position = drop_position
 	var world: Node = _find_network_world_for_barrel()
@@ -1810,6 +1840,8 @@ func _update_shove_fatigue(delta: float) -> void:
 ## 检查是否可以推击（疲劳冷却检查）
 ## 返回 true 表示可以推击
 func can_shove() -> bool:
+	if is_mukiri_priority_active():
+		return false
 	var cd: CharacterData = current_character
 	if not cd:
 		return true
@@ -2675,6 +2707,11 @@ func _should_negate_hit(damage: float) -> bool:
 
 func _try_mukiri_input() -> void:
 	_special_action._try_mukiri_input()
+
+
+## NetworkWorld 的见切表现 RPC 门面（服务抽离后也必须保留）。
+func _play_mukiri_anim() -> void:
+	_special_action._play_mukiri_anim()
 
 
 func _try_counter() -> void:

@@ -21,6 +21,7 @@ attack_speed = 1.25
 weapon_state_name = "CombatKnife"
 weapon_walk_texture = ExtResource("13_8eg6x")
 is_ranged = false
+critical_rate = 35.0
 weapon_slot = 1
 attack_sound = ExtResource("5")
 empty_fire_sound = ExtResource("7")

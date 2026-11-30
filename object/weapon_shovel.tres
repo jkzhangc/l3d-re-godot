@@ -66,6 +66,7 @@ weapon_walk_texture = ExtResource("12_6it81")
 weapon_raise_char_sequence = Array[int]([1])
 weapon_raise_frame_durations = Array[float]([0.12])
 is_ranged = false
+critical_rate = 50.0
 weapon_slot = 1
 attack_sound = ExtResource("5")
 empty_fire_sound = ExtResource("7")

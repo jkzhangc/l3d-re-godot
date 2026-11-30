@@ -19,6 +19,7 @@ attack_speed = 1.2
 weapon_state_name = "Knife"
 weapon_walk_texture = ExtResource("2")
 is_ranged = false
+critical_rate = 20.0
 weapon_slot = 1
 attack_sound = ExtResource("2_12jfk")
 raise_sound = ExtResource("3_12jfk")

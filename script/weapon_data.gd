@@ -31,6 +31,18 @@ enum Element { NONE = 0, FIRE = 1, LIGHTNING = 2, ICE = 3, ACID = 4 }
 @export var weapon_sprite: Texture2D          ## 武器在地图上的精灵（攻击判定用）
 
 
+## 每颗弹丸的非暴击基础伤害，按实际飞行路程线性衰减；关闭时完全沿用原伤害/暴击率。
+## 覚醒等开火增伤仍在端点值之上相乘，暴击倍率/目标抗性/背刺继续走统一命中入口。
+@export_group("距离衰减（伤害 / 暴击率）")
+@export var distance_falloff_enabled: bool = false
+@export_range(0.0, 2000.0, 1.0) var falloff_near_distance: float = 0.0
+@export_range(0.0, 2000.0, 1.0) var falloff_far_distance: float = 160.0
+@export_range(0.0, 10000.0, 1.0) var falloff_near_damage: float = 40.0
+@export_range(0.0, 10000.0, 1.0) var falloff_far_damage: float = 30.0
+@export_range(0.0, 100.0, 1.0) var falloff_near_critical_rate: float = 100.0
+@export_range(0.0, 100.0, 1.0) var falloff_far_critical_rate: float = 20.0
+
+
 @export_group("武器动画")
 ## 外观/被动查询键 —— 不是状态机节点名。
 ## 角色行走图字典 CharacterData.weapon_walk_textures / shove_walk_textures 按这个值匹配。

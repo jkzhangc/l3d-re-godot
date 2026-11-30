@@ -221,7 +221,7 @@ func can_use_function_key() -> bool:
 	## 而本作玩家**绝大多数时间都举着枪** → 站到投掷物上按 D 毫无反应。D 只在
 	## `local_player_is_throwing()`（投掷物已举起/瞄准）时被减格键占用，上面已经拦过了，
 	## 武器状态不该再挡 —— 移除该条件。
-	if state != null and item.item_type == ItemData.ItemType.THROWABLE and state.throwable != null:
+	if _is_slot_replacement(state):
 		return true
 	## 拾取即用的物品（草药/矿泉水）：拾取者数值已满 → `_do_pickup` 会把它留在地上，
 	## 按 D 等于白按 → 不挡存档（与下面喷雾满仓同一条口径）。
@@ -238,8 +238,13 @@ func can_use_function_key() -> bool:
 func _needs_key_press(state: PlayerState) -> bool:
 	if _need_function_key():
 		return true
-	return item != null and item.item_type == ItemData.ItemType.THROWABLE \
-		and state != null and state.throwable != null
+	return _is_slot_replacement(state)
+
+
+func _is_slot_replacement(state: PlayerState) -> bool:
+	return item != null and state != null and (
+		(item.item_type == ItemData.ItemType.THROWABLE and state.throwable != null)
+		or (item.item_type == ItemData.ItemType.SUPPORT and state.support_item != null))
 
 
 ## 喷雾存量是否已满（与 `_do_pickup` 的收纳判据同源：单机共用池 / 联机按座位）。
@@ -340,7 +345,7 @@ func _process_network_pickup(delta: float) -> bool:
 	var state: PlayerState = Players.get_state_for_entity(local_player)
 	if not state:
 		return false
-	var throwable_replacement: bool = item.item_type == ItemData.ItemType.THROWABLE and state.throwable != null
+	var throwable_replacement: bool = _is_slot_replacement(state)
 	if not throwable_replacement and not _need_function_key():
 		_request_network_pickup()
 		return false
@@ -442,7 +447,7 @@ func _process_pickup(delta: float) -> bool:
 	# `player_in_weapon_state` 早退 —— 而本作玩家绝大多数时间举着武器，
 	# 等于「站在投掷物上按 D 永远没反应」。D 只在投掷物已举起/瞄准时被减格键占用，
 	# 那道闸在下面 `_process_hold` 里已经用 `local_player_is_throwing()` 表达过，这里删掉。
-	var throwable_replacement: bool = item.item_type == ItemData.ItemType.THROWABLE and state.throwable != null
+	var throwable_replacement: bool = _is_slot_replacement(state)
 	if not throwable_replacement:
 		if not _need_function_key():
 			_do_pickup()
@@ -494,6 +499,10 @@ func _do_pickup() -> bool:
 	# 投掷物单槽位：已持有则先掉落旧的（同副武器替换逻辑）
 	if item.item_type == ItemData.ItemType.THROWABLE and state.throwable:
 		_drop_old_throwable(_player_ref, state)
+	# 辅助品也是单槽替换：旧物必须成功落地，才允许新物覆盖库存。
+	if item.item_type == ItemData.ItemType.SUPPORT and state.support_item != null:
+		if not _drop_replaced_item(_player_ref, state.support_item):
+			return false
 	# 治疗品（急救喷雾）：
 	#   单机 → 队伍共用池（上限 10，2026-09-13 用户定稿），满了留在地上；
 	#   联机 → **只看自己的槽位**（每人上限 3）。2026-09-24 用户定稿：自己满了就
@@ -593,24 +602,27 @@ func _can_use_immediately(state: PlayerState) -> bool:
 
 
 func _drop_old_throwable(body: Node2D, state: PlayerState) -> void:
-	## 将旧的投掷物生成为地面拾取物，掉落在玩家脚下。
-	var old: ThrowableData = state.throwable
-	if not old:
-		return
+	if state.throwable:
+		_drop_replaced_item(body, state.throwable)
+
+
+## 替换的辅助品/投掷物共用安全落点；同一节点不能自动循环交换物品。
+func _drop_replaced_item(body: Node2D, old: ItemData) -> bool:
+	if old == null or not is_instance_valid(body):
+		return false
+	var parent: Node = get_parent()
+	if parent == null:
+		parent = MAP_SCENE_QUERY.get_map_root(get_tree())
+	if parent == null:
+		return false
 	var drop: Node2D = PICKUP_SCENE.instantiate()
 	drop.item = old
-	var parent: Node = get_parent()
-	if not parent:
-		parent = MAP_SCENE_QUERY.get_map_root(get_tree())
 	parent.add_child(drop)
-	## 落点与武器掉落统一（2026-09-23）：沿朝向推远 + 与已有掉落物避让 —— 否则旧投掷物
-	## 掉在脚下会被自己的自动拾取立刻捡回（同「丢下的武器又被捡回」问题）。
-	## ★同理（2026-10-27 用户定稿）：这类「替换掉落」不避玩家；避玩家只约束敌人掉落/导演投放。
-	## ★2026-11-02：anchor = 玩家坐标 —— 围绕玩家搜 + 视线判定，贴墙替换不会跨墙落到另一侧。
 	drop.global_position = WEAPON_PICKUP_SCRIPT.find_free_drop_position(
 		get_tree(), WEAPON_PICKUP_SCRIPT.drop_landing_position(body),
 		WEAPON_PICKUP_SCRIPT.DROP_MIN_GAP, Callable(), body.global_position)
-	print("[拾取] 投掷物替换: %s → %s" % [old.item_name, item.item_name])
+	print("[拾取] 替换掉落: %s → %s" % [old.item_name, item.item_name])
+	return true
 
 
 func _refresh_sprite() -> void:

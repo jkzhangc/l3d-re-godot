@@ -164,6 +164,9 @@ func _die() -> void:
 			if world and world.has_method("notify_player_revived"):
 				world.call("notify_player_revived", _p)
 			return
+		# Host在实际倒地时落地任务桶，Client只接收掉落物快照；自动喷雾已在上面返回。
+		if Net.is_host and _p.is_carrying_oil_barrel():
+			_p._apply_drop_local(_p.global_position + Vector2(0, 18))
 		_apply_network_death_state()
 		return
 	# ── オートスプレー（原作 system.html）：HP=0 时自动使用急救喷雾 → 满血复活 ──
@@ -171,6 +174,10 @@ func _die() -> void:
 	#   旧顺序先切人，导致只有最后一个角色才轮得到喷雾）
 	if _try_auto_spray_revive():
 		return
+	# 真正死亡前先落地任务油桶；必须早于切换座位，否则会把桶留在死者背包。
+	# 不走交付交互，尸体靠近容器也只能掉落；自动喷雾复活则保持持桶。
+	if _p.is_carrying_oil_barrel():
+		_p._apply_drop_local(_p.global_position + Vector2(0, 18))
 	# 没有喷雾 → 有其他存活队员才切换，否则真死
 	if _try_switch_on_death():
 		return

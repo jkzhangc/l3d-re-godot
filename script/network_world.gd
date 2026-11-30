@@ -1388,6 +1388,7 @@ func _capture_shove_input() -> void:
 	if not Input.is_action_just_pressed("推击键"):
 		return
 	if net.is_host:
+		_try_host_mukiri(int(net.my_peer_id))
 		_try_host_shove(int(net.my_peer_id))
 	elif _client_ready_to_send():
 		# 带本机位置上报（滞后补偿）：Host 按权威坐标做命中查询，需要客户端位置提示。
@@ -1444,8 +1445,8 @@ func _capture_item_input() -> void:
 		node.use_support_item()
 
 
-## SA / 见切 输入收集（C2）：SA 键=技能释放请求；确定键=攻击兼见切（同原作）
-## 的窗口登记请求。Host 本机也走这里：联机实体的 `player._update_sa_state` 不运行，
+## SA 输入收集（C2）；见切窗口已统一并入推击请求（含持桶路径）。
+## Host 本机也走这里：联机实体的 `player._update_sa_state` 不运行，
 ## 由本函数直接结算 Host 自己的技能（不发 RPC，避免双扣）；Client 只提交意图。
 ## 投掷瞄准（占用确定键）时与开火一样被外层跳过。搓招缓冲由
 ## poll_network_motion_input 按帧代为驱动，SA 请求信任 Client 的
@@ -1471,13 +1472,6 @@ func _capture_sa_input() -> void:
 				node._use_skill_core("SA键", true)
 		elif node.validate_skill_motion("SA键") and _client_has_tp_for(node, "SA键"):
 			sa_skill_request.rpc_id(1, "SA键")
-	# 只有放下武器才能见切；Host 本地直接登记，Client 请求 Host。
-	if Input.is_action_just_pressed("确定键") and not node.is_weapon_mode_active() \
-			and not bool(node.get("player_in_weapon_state")):
-		if host_local:
-			node._try_mukiri_input()
-		else:
-			mukiri_request.rpc_id(1)
 	var crouch_active: bool = node.get("_sa_crouch_active") == true
 	var hold := Input.is_action_pressed("SA键")
 	if host_local:
@@ -2267,14 +2261,26 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	print("[NetworkWorld] HOST_SHOVE peer=%d weapon=%s" % [peer_id, wd.item_id])
 
 
+## 只由玩家成功中断当前推击时调用；不是远端 RPC，不解除其他动作的忙窗口。
+func cancel_shove_for_mukiri(node: Node2D) -> void:
+	if not is_instance_valid(net) or not net.is_host:
+		return
+	var peer_id: int = _peer_id_for_node(node)
+	if peer_id > 0:
+		_combat_busy_until_msec.erase(peer_id)
+
+
 func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vector2) -> void:
+	var token: int = node._network_attack_token
 	if not is_inside_tree():
 		return
 	## 命中帧之前的逐帧时长之和（旧写法「统一时长 × 索引」在逐帧配置下会提前/延后判定）。
 	var delay := wd.get_shove_hit_delay()
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout
-	if is_inside_tree() and is_instance_valid(node) and node.is_inside_tree():
+	if is_inside_tree() and is_instance_valid(node) and node.is_inside_tree() \
+			and token == node._network_attack_token and not node._is_dying \
+			and not node.is_mukiri_priority_active():
 		_perform_host_shove(node, wd, facing)
 
 
@@ -3244,6 +3250,7 @@ func shove_request(claimed_position: Variant = null) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1 or not _players.has(sender):
 		return
+	_try_host_mukiri(sender)
 	_try_host_shove(sender, claimed_position)
 
 
@@ -3490,11 +3497,8 @@ func _try_host_mukiri(peer_id: int) -> void:
 	if _host_finale_actions_blocked() or not net.is_host or not _players.has(peer_id):
 		return
 	var node := _player_node(_players.get(peer_id, {}))
-	# 规则：只有放下武器才能见切。这里是 Host 最终权威闸门，不能信任 Client
-	# 自报状态；举枪或正在举放过渡时直接拒绝，不登记见切窗口。
+	# Host 只放宽武器架势，仍拒绝死亡/演出等状态；公共入口保留 Heat/间隔校验。
 	if not is_instance_valid(node) or node.current_hp <= 0.0:
-		return
-	if node.is_weapon_mode_active() or bool(node.get("player_in_weapon_state")):
 		return
 	node._try_mukiri_input()
 
@@ -5200,7 +5204,7 @@ func _register_untracked_host_pickups(delta: float) -> void:
 		if not is_instance_valid(node_value):
 			continue
 		var pickup := node_value as Node2D
-		if not is_instance_valid(pickup) or tracked_nodes.has(pickup.get_instance_id()):
+		if not is_instance_valid(pickup) or pickup.is_queued_for_deletion() or tracked_nodes.has(pickup.get_instance_id()):
 			continue
 		if not pickup.has_method("configure_network_pickup"):
 			continue
@@ -5340,25 +5344,11 @@ func _host_drop_oil_barrel(peer_id: int, position: Vector2) -> void:
 	var state := entry.get("state") as PlayerState
 	if state == null or not state.carried_oil_barrel:
 		return
-	state.carried_oil_barrel = false
-	## 地上的桶已经生成，玩家身上的「持桶显示」必须一起收掉。
 	var owner_player := _player_node(entry)
-	if is_instance_valid(owner_player) and owner_player.has_method("apply_oil_barrel_carry"):
-		owner_player.call("apply_oil_barrel_carry", false)
-	var barrel := OIL_BARREL_SCENE.instantiate() as Node2D
-	## 复制地图油桶的外观；否则 tscn 默认无贴图 → 丢下的油桶透明看不见。
-	if barrel.has_method("apply_shared_appearance"):
-		barrel.call("apply_shared_appearance")
-	var root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
-	var parent: Node = root.find_child("GroundLayer", true, false) if root != null else null
-	if parent == null:
-		parent = root
-	if parent == null:
+	if not is_instance_valid(owner_player):
 		return
-	parent.add_child(barrel)
-	barrel.global_position = position
-	_register_host_pickup(barrel)
-	_send_pickup_snapshot_to_ready_clients()
+	# 正常放下与死亡掉落复用同一保库存/外观/地图父节点入口。
+	owner_player.call("_apply_drop_local", position)
 	_broadcast_reliable_world_snapshot()
 
 
@@ -5746,6 +5736,8 @@ func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = 
 		if not pickup.call("_do_pickup"):
 			return
 		_pickups.erase(pickup_id)
+		# 先收编替换时落地的辅助品，再发可靠快照；Client无需等0.5秒扫描。
+		_register_untracked_host_pickups(UNTRACKED_PICKUP_SCAN_INTERVAL)
 		## 拾取音：Host 侧已由 `_do_pickup` 播过（healing_pickup 内部同一个入口），
 		## 这里只补广播给 Client（2026-11-04）。
 		_announce_pickup_sfx(pickup_id, pickup_position)
