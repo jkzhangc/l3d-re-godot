@@ -177,7 +177,7 @@ func _apply_edit_outline(on: bool) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	## ★布局编辑模式：不响应任何输入（拖动统一由 TouchControls 处理）。
-	if _layout_edit:
+	if _layout_edit or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var t: InputEventScreenTouch = event
@@ -270,3 +270,12 @@ func _release_all() -> void:
 ## 换场景 / 节点被移除时兜底松开，避免"角色一直往一个方向走"。
 func _exit_tree() -> void:
 	_release_all()
+
+
+## 手机切后台/系统弹窗可能吞掉touch-up，清除持续输入与触点归属。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_all()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and not is_visible_in_tree():
+		_release_all()

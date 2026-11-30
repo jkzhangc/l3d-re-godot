@@ -19,6 +19,7 @@ class_name CombatHud extends CanvasLayer
 ## 供 HoldoutMachine / NetworkWorld 查找本场景的 CombatHUD。
 ## 地图里每张图都实例化了 scene/ui/combat_hud.tscn，因此正常只有一个。
 const GROUP_NAME: StringName = &"combat_hud"
+const OFFSCREEN_TEAMMATES := preload("res://script/ui/offscreen_teammates.gd")
 
 ## 弹药/投掷物数字字体：跟随「设置 → 界面字体」（2026-09-24，12px 基底，字号 36=12×3）。
 ## 若缺 ∞ 字形（无限备弹符号），回退到 DotGothic16 补齐 —— 这是**只为特殊字形**保留的
@@ -121,6 +122,9 @@ var _force_refresh: bool = true
 func _ready() -> void:
 	layer = 10
 	add_to_group(GROUP_NAME)
+	var teammate_directions: Control = OFFSCREEN_TEAMMATES.new()
+	teammate_directions.name = "OffscreenTeammates"
+	add_child(teammate_directions)
 	# 倒计时默认隐藏：编辑器里它可见便于预览，运行时先收起，待 show_holdout() 再显示
 	if is_instance_valid(_holdout_root):
 		_holdout_root.visible = false
@@ -587,20 +591,14 @@ func _remote_seat_indices() -> Array[int]:
 	var out: Array[int] = []
 	if not Players.is_online_session():
 		return out
-	var my_peer: int = 0
-	if Net != null and Net.has_method("get_my_peer_id"):
-		my_peer = int(Net.get_my_peer_id())
+	var my_peer: int = Net.get_my_peer_id()
+	# 角色表重建时 active_seat_index 可能仍指向旧座位；owner才是联机身份真源。
+	var local_seat: int = Players.find_seat_by_owner_peer_id(my_peer)
+	if local_seat < 0:
+		local_seat = Players.active_seat_index
 	for i: int in range(Players.seat_count()):
-		## 双保险：active_seat_index 在座位表重建时可能滞后于 owner_peer_id，
-		## 两个条件任一命中即视为「自己」。
-		if i == Players.active_seat_index:
-			continue
-		var state: PlayerState = Players.get_seat(i)
-		if state == null:
-			continue
-		if my_peer > 0 and state.owner_peer_id == my_peer:
-			continue
-		out.append(i)
+		if i != local_seat and Players.get_seat(i) != null:
+			out.append(i)
 	return out
 
 

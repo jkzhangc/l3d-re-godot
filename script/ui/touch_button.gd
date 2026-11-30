@@ -87,7 +87,7 @@ func _diag(msg: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	## ★布局编辑模式（2026-09-30）：不派发任何动作 —— 否则拖动按钮时会顺带开枪/扔雷。
-	if _layout_edit or not visible or action == &"":
+	if _layout_edit or not is_visible_in_tree() or action == &"":
 		return
 	if event is InputEventScreenTouch:
 		var t: InputEventScreenTouch = event
@@ -237,3 +237,12 @@ func _exit_tree() -> void:
 		_held = false
 		if action != &"":
 			_forward(action, false)
+
+
+## 手机切后台/系统弹窗可能吞掉touch-up，清除持续输入与触点归属。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_on_up()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and not is_visible_in_tree():
+		_on_up()

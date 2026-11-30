@@ -3853,7 +3853,7 @@ func enemy_acid_spit_presentation(entity_id: int, spawn_pos: Vector2, dir: Vecto
 	if parent == null:
 		parent = enemy.get_parent()
 	EnemyAcidSpit.spawn_mirror(parent, spawn_pos, dir,
-		enemy.spit_projectile_speed, enemy.spit_impact_effect, enemy.spit_impact_tone, enemy.spit_projectile_range)
+		enemy.spit_projectile_speed, enemy.spit_impact_effect, enemy.spit_impact_tone, enemy.spit_projectile_range, enemy.spit_projectile_scene)
 	# 吐酸音（Client 本地 enemy 字段解析，与 Host _fire_acid 的出酸瞬间播音同语义）。
 	enemy._play_sound(enemy.spit_sound, enemy.spit_sound_pitch)
 	if _is_auto_network_feature_test():

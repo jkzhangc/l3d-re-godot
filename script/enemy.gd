@@ -378,6 +378,11 @@ var _electro_time: float = 0.0
 @export_group("首狩り突进（ハンター 系）")
 ## 首狩り（クビカリ）突进总开关。仅ハンター 系特感开启；普通僵尸保持 false。
 @export var pounce_enabled: bool = false
+## 突击专用角色格序列；留空沿用普通攻击，兼容旧特感数据。
+@export var pounce_char_sequence: Array[int] = []
+## 每格秒数，缺省项沿用 pounce_dash_frame_seconds（0 时按冲刺时长均分）。
+@export var pounce_frame_durations: Array[float] = []
+
 ## 触发首狩り的最小距离（px）：比这更近就直接走普通 Attack（近距离不必起跳）。
 @export var pounce_trigger_min_dist: float = 110.0
 ## 触发首狩り的最大距离（px）：比这更远够不着，继续正常追击。

@@ -156,13 +156,14 @@ func _play_impact_effect() -> void:
 ## （A1 的 apply_to_enemy 注入保证特感节点有值），资源不经网络传输。
 ## 镜像弹不结算伤害、不参与相消；撞墙/寿命到点/穿身播特效音效即焚。
 static func spawn_mirror(parent: Node, spawn_pos: Vector2, dir: Vector2, speed: float,
-		impact_effect_: PackedScene, impact_tone_: Color, max_distance_: float = 256.0) -> void:
+		impact_effect_: PackedScene, impact_tone_: Color, max_distance_: float = 256.0,
+		projectile_scene_: PackedScene = null) -> void:
 	if parent == null:
 		return
 	## ⚠ 本脚本类自带 class_name → 这里必须用运行时 load() 而非 preload：
 	## preload 自场景会形成 enemy_acid_spit.gd ↔ enemy_acid_spit.tscn 循环依赖，
 	## 任何引用 EnemyAcidSpit 类名的脚本都会在编译期一起崩（SIGTERM 无输出）。
-	var scene: PackedScene = load("res://object/enemy_acid_spit.tscn")
+	var scene: PackedScene = projectile_scene_ if projectile_scene_ != null else load("res://object/enemy_acid_spit.tscn")
 	var proj: EnemyAcidSpit = scene.instantiate()
 	proj.global_position = spawn_pos
 	proj.direction = dir

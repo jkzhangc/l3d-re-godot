@@ -48,7 +48,11 @@ const MAP_LOCATOR = preload("res://script/map/map_locator.gd")
 @export_group("碰撞")
 ## 挡路：生成一个同时挡玩家（layer 1）与子弹（layer 32）的静态体。
 ## 熄灭后立刻撤掉，玩家就能走过去。
-@export var blocking: bool = true
+@export var blocking: bool = true:
+	set(value):
+		blocking = value
+		if is_inside_tree():
+			_create_collision.call_deferred()
 @export var collision_size: Vector2 = Vector2(32, 32)
 @export_group("接触火焰伤害")
 ## 通用机关默认关闭；火堆实例单独勾选。熄灭后立即停止接触伤害，但已附加的燃烧自然结束。
@@ -314,9 +318,11 @@ func _refresh_sprite() -> void:
 
 
 func _create_collision() -> void:
-	if not blocking:
-		return
+	# 场景预置的 Collision 也必须受开关控制，不能只跳过动态创建。
 	_body = get_node_or_null("Collision") as StaticBody2D
+	if not blocking or consumed:
+		_disable_collision()
+		return
 	if _body == null:
 		_body = StaticBody2D.new()
 		_body.name = "Collision"
@@ -334,12 +340,19 @@ func _create_collision() -> void:
 		rect = RectangleShape2D.new()
 		shape.shape = rect
 	rect.size = collision_size
+	shape.set_deferred("disabled", false)
 
 
 func _disable_collision() -> void:
-	if _body != null and is_instance_valid(_body):
-		_body.queue_free()
-		_body = null
+	if not is_instance_valid(_body):
+		_body = get_node_or_null("Collision") as StaticBody2D
+	if is_instance_valid(_body):
+		# 保留预置节点，允许运行时重新打开；物理回调中只延迟修改形状。
+		_body.set_deferred("collision_layer", 0)
+		_body.set_deferred("collision_mask", 0)
+		for child: Node in _body.get_children():
+			if child is CollisionShape2D or child is CollisionPolygon2D:
+				child.set_deferred("disabled", true)
 
 
 func _play_consume_fx() -> void:

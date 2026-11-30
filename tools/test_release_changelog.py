@@ -49,6 +49,11 @@ class ReleaseChangelogCheck(unittest.TestCase):
         for feature in ["地图火堆", "每半秒 15 点", "96～200", "256", "持续受火"]:
             self.assertIn(feature, latest)
 
+    def test_prison_special_and_touch_notes(self):
+        latest = BODY[:BODY.index("【v0.46 · 新增】")]
+        for feature in ["灭火瓶耗尽", "猎杀者突击", "蜘蛛首领", "关闭机关碰撞", "手机切后台"]:
+            self.assertIn(feature, latest)
+
     def test_release_notes_are_player_facing(self):
         latest = BODY[:BODY.index("【v0.46 · 新增】")]
         for word in ["tres", "RPC", "Host", "NetworkWorld", "checks=", "测试通过", "导出字段"]:

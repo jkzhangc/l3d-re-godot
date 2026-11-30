@@ -5,7 +5,7 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ## ── 架构定位 ──
 ## 系统：敌人状态机 ｜ 层：玩法（State）
 ## 联机：Host 权威结算命中；Client 靠 transform 快照跟随移动、靠 visual_char_index
-##       拿到扑咬帧（本期复用攻击帧序列，无需专用网络字段）。
+##       拿到突击专用序列帧，后摇结束才恢复行走表/索引。
 ## 职责：首狩り（クビカリ）突进 —— ハンター 系专属：
 ##       远距锁定时高速冲刺扑向玩家；命中则造成伤害并附带 Heat（封锁玩家见切/切人），
 ##       随后进入长后摇（「大きな隙」）给玩家反击窗口；扑空则直接进后摇。
@@ -33,12 +33,22 @@ var _dash_traveled: float = 0.0
 var _dash_target_dist: float = 0.0
 var _dash_max_seconds: float = 0.0
 var _dash_elapsed: float = 0.0
+var _sequence: Array[int] = []
+var _sequence_index: int = 0
+var _sequence_elapsed: float = 0.0
+var _sequence_finished: bool = false
 
 
 func enter() -> void:
 	var enemy: Node2D = character
 	_phase = Phase.WINDUP
 	_hit_done = false
+	_sequence = enemy.pounce_char_sequence.duplicate() if not enemy.pounce_char_sequence.is_empty() else enemy.attack_char_sequence.duplicate()
+	if _sequence.is_empty():
+		_sequence = [enemy.walk_char_index]
+	_sequence_index = 0
+	_sequence_elapsed = 0.0
+	_sequence_finished = false
 
 	# 停掉行走动画 timer，防止回调覆盖扑咬帧（与 AttackState 同约定）
 	if enemy.animation_timer:
@@ -62,11 +72,11 @@ func enter() -> void:
 	character.velocity = Vector2.ZERO
 	_timer = maxf(0.0, enemy.pounce_windup_seconds)
 	# 预备帧：用攻击序列第 0 帧（蹲伏蓄力）
-	enemy.set_attack_char_index(enemy.attack_char_sequence[0])
+	enemy.set_attack_char_index(_sequence[0])
 	# 切换附加动作表（ハンターγ 的突刺/攻击分属独立贴图）
 	# 注：必须在 set_attack_char_index 之后再 push，否则 push 会把帧重置到 char_idx=0。
 	if enemy.attack_texture != null:
-		enemy.push_action_texture(enemy.attack_texture, enemy.attack_char_sequence[0])
+		enemy.push_action_texture(enemy.attack_texture, _sequence[0])
 	# 起跳音效（扑咬的"吼"）
 	if enemy.pounce_sound:
 		enemy._play_pool(enemy.pounce_sound_pool, enemy.pounce_sound, enemy.pounce_sound_pitch)
@@ -85,6 +95,8 @@ func exit() -> void:
 	if enemy.has_method("restore_walk_texture") and enemy.has_action_texture():
 		enemy.restore_walk_texture()
 	character.velocity = Vector2.ZERO
+	if not enemy._is_dead:
+		enemy.update_moving(false)
 
 
 func process_update(delta: float) -> void:
@@ -132,22 +144,13 @@ func process_update(delta: float) -> void:
 						_hit_done = true
 				_enter_recover(enemy)
 				return
-			# 扑咬帧动画：锁定型已在 _start_dash 设好并全程保持（无需每帧刷新）；
-			# 非锁定型按 `pounce_dash_frame_seconds` 逐帧推进（2026-10-29：可配置每帧时长）。
 			if not enemy.pounce_hold_frame_during_dash:
-				var seq: Array = enemy.attack_char_sequence
-				if seq.size() > 0:
-					var frame_sec: float = enemy.pounce_dash_frame_seconds
-					var fi: int
-					if frame_sec > 0.0:
-						fi = int(_dash_elapsed / frame_sec)
-					else:
-						fi = int(_dash_elapsed / maxf(0.001, _dash_max_seconds) * float(seq.size()))
-					var idx: int = clampi(fi, 0, seq.size() - 1)
-					enemy.set_attack_char_index(seq[idx])
+				_advance_sequence(enemy, delta)
 
 		Phase.RECOVER:
-			_timer -= delta
+			# 完整动作播完后才计后摇；后摇全程保持最后动作格。
+			var rest: float = _advance_sequence(enemy, delta)
+			_timer -= rest
 			if _timer <= 0.0:
 				transition_requested.emit("Chase")
 
@@ -194,9 +197,8 @@ func _start_dash(enemy: Node2D) -> void:
 	# 原作「直到突刺移动结束之前，一直保持1」—— 必须在这里设，不能放在 DASH 分支尾部，
 	# 因为 DASH 分支有多处提前 return（命中判定），尾部的帧更新会被跳过。
 	if enemy.pounce_hold_frame_during_dash:
-		var s: Array = enemy.attack_char_sequence
-		if s.size() > 0:
-			enemy.set_attack_char_index(s[mini(1, s.size() - 1)])
+		_sequence_index = mini(1, _sequence.size() - 1)
+		enemy.set_attack_char_index(_sequence[_sequence_index])
 
 
 func _enter_recover(enemy: Node2D) -> void:
@@ -204,14 +206,43 @@ func _enter_recover(enemy: Node2D) -> void:
 	# 「首狩り後は大きな隙」：后摇统一走 attack_cooldown_frames（ハンター = 90 帧 ≈1.5s）
 	_timer = float(enemy.attack_cooldown_frames) / 60.0
 	# 冷却从后摇结束之后才开始算 —— 否则短后摇 + 短冷却会退化成连续扑咬
-	enemy._pounce_cooldown_left = _timer + maxf(0.0, enemy.pounce_cooldown_seconds)
+	enemy._pounce_cooldown_left = _remaining_sequence_seconds(enemy) + _timer + maxf(0.0, enemy.pounce_cooldown_seconds)
 	character.update_moving(false)
 	character.velocity = Vector2.ZERO
 	# 扑地收尾帧（用攻击序列末帧 = 趴地姿态）
-	var seq: Array = enemy.attack_char_sequence
-	if seq.size() > 0:
-		enemy.set_attack_char_index(seq[seq.size() - 1])
+	enemy.set_attack_char_index(_sequence[_sequence_index])
 	print("[敵人] 首狩り结束 → 后摇 %.2fs（破绽窗口）" % _timer)
+
+
+func _frame_seconds(enemy: Node2D, index: int) -> float:
+	if index < enemy.pounce_frame_durations.size():
+		return maxf(0.01, enemy.pounce_frame_durations[index])
+	if enemy.pounce_dash_frame_seconds > 0.0:
+		return maxf(0.01, enemy.pounce_dash_frame_seconds)
+	return maxf(0.01, _dash_max_seconds / float(_sequence.size()))
+
+
+func _advance_sequence(enemy: Node2D, delta: float) -> float:
+	if _sequence_finished:
+		return delta
+	_sequence_elapsed += delta
+	while _sequence_elapsed >= _frame_seconds(enemy, _sequence_index):
+		_sequence_elapsed -= _frame_seconds(enemy, _sequence_index)
+		if _sequence_index + 1 >= _sequence.size():
+			_sequence_finished = true
+			return _sequence_elapsed
+		_sequence_index += 1
+		enemy.set_attack_char_index(_sequence[_sequence_index])
+	return 0.0
+
+
+func _remaining_sequence_seconds(enemy: Node2D) -> float:
+	if _sequence_finished:
+		return 0.0
+	var remaining: float = -_sequence_elapsed
+	for i: int in range(_sequence_index, _sequence.size()):
+		remaining += _frame_seconds(enemy, i)
+	return maxf(0.0, remaining)
 
 
 func _do_pounce_hit(enemy: Node2D, player: Node2D) -> void:

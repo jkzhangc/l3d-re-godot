@@ -187,6 +187,11 @@ extends Resource
 @export_group("首狩り突进（ハンター 系）")
 ## 是否启用首狩り突进（中距离高速扑咬）。普通僵尸与 Tyrant 保持 false。
 @export var pounce_enabled: bool = false
+## 突击专用角色格序列；留空沿用普通攻击，兼容旧特感数据。
+@export var pounce_char_sequence: Array[int] = []
+## 每格秒数，缺省项沿用 pounce_dash_frame_seconds（0 时按冲刺时长均分）。
+@export var pounce_frame_durations: Array[float] = []
+
 ## 触发首狩り的最小距离（px）：更近则直接走普通 Attack。
 @export var pounce_trigger_min_dist: float = 110.0
 ## 触发首狩り的最大距离（px）：更远则继续正常追击。
@@ -408,6 +413,8 @@ extends Resource
 @export var spit_recover_seconds: float = 0.6
 ## 酸弹飞行速度（px/s）。2026-09-17 用户：加快 → 450。
 @export var spit_projectile_speed: float = 450.0
+## 自定义毒弹场景（空为默认绿色酸弹），主机和客户端共用。
+@export var spit_projectile_scene: PackedScene = null
 ## 酸弹从发射点起的最大飞行距离（像素），速度改变不影响射程。
 @export_range(1.0, 4096.0, 1.0) var spit_projectile_range: float = 256.0
 ## 酸弹伤害（命中玩家）。削り不走数值——element=4（酸）命中自动触发 player._apply_attrition()。
@@ -509,6 +516,7 @@ func apply_to_enemy(enemy: Node) -> void:
 	enemy.spit_windup_seconds = spit_windup_seconds
 	enemy.spit_recover_seconds = spit_recover_seconds
 	enemy.spit_projectile_speed = spit_projectile_speed
+	enemy.spit_projectile_scene = spit_projectile_scene
 	enemy.spit_projectile_range = spit_projectile_range
 	enemy.spit_damage = spit_damage
 	enemy.spit_char_sequence = spit_char_sequence
@@ -525,6 +533,8 @@ func apply_to_enemy(enemy: Node) -> void:
 	enemy.frontal_dodge_dash_force = frontal_dodge_dash_force
 	enemy.frontal_dodge_dash_time = frontal_dodge_dash_time
 	# 首狩り突进（ハンター 系）
+	enemy.pounce_char_sequence = pounce_char_sequence.duplicate()
+	enemy.pounce_frame_durations = pounce_frame_durations.duplicate()
 	enemy.pounce_enabled = pounce_enabled
 	enemy.pounce_trigger_min_dist = pounce_trigger_min_dist
 	enemy.pounce_trigger_max_dist = pounce_trigger_max_dist

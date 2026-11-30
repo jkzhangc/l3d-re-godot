@@ -34,7 +34,7 @@ def main():
     markers = re.findall(r"^TOUCH_UI_COMPLETE checks=(\d+) failures=(\d+)$", result.stdout, re.M)
     passed = re.findall(r"^TOUCH_UI PASS .+$", result.stdout, re.M)
     if (result.returncode != 0 or re.search(r"SCRIPT ERROR|^ERROR:|TOUCH_UI FAIL", result.stdout, re.M)
-            or len(markers) != 1 or markers[0] != (str(len(passed)), "0") or len(passed) < 100):
+            or len(markers) != 1 or markers[0] != (str(len(passed)), "0") or len(passed) < 128):
         raise SystemExit("Touch UI regression FAILED; see .workbuddy/tmp/touch_ui_navigation.log")
     if before != after:
         raise SystemExit("Persistence changed; preserved files as-is, see report (never blindly restore user edits)")

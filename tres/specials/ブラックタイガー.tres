@@ -4,6 +4,9 @@
 [ext_resource type="Texture2D" uid="uid://dssexcro1hto5" path="res://art/Characters/ブラックタイガー.png" id="2"]
 [ext_resource type="AudioStream" uid="uid://b2tex3v4qbavc" path="res://sound/SDK2死ボス2.ogg" id="3"]
 
+[ext_resource type="PackedScene" path="res://object/spider_acid_spit.tscn" id="spider_purple_projectile"]
+[ext_resource type="PackedScene" path="res://anim/anim_effect_蜘蛛紫毒.tscn" id="spider_purple_impact"]
+
 [resource]
 script = ExtResource("1")
 id = &"black_tiger"
@@ -27,3 +30,8 @@ vision_range = 380.0
 death_sound = ExtResource("3")
 instant_kill_immune = true
 boss_tier = true
+spit_enabled = true
+spit_damage = 56.0
+spit_char_sequence = Array[int]([1, 2])
+spit_projectile_scene = ExtResource("spider_purple_projectile")
+spit_impact_effect = ExtResource("spider_purple_impact")
