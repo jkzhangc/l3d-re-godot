@@ -66,6 +66,7 @@ var _music_player: AudioStreamPlayer
 
 
 func _exit_tree() -> void:
+	_set_touch_menu(false)
 	if is_instance_valid(_music_player):
 		_music_player.stop()
 		_music_player.stream = null
@@ -121,6 +122,7 @@ func _is_suppressed_by_load() -> bool:
 
 func show_summary() -> void:
 	visible = true
+	_set_touch_menu(true)
 	_confirmed.clear()
 	_pending_peer_confirmations.clear()
 	_pending_remote_confirmations.clear()
@@ -620,6 +622,7 @@ func _finish_summary() -> void:
 		else:
 			push_warning("[ChapterSummary] ED 收口找不到 NetworkWorld，跳过补广播")
 	visible = false
+	_set_touch_menu(false)
 	if _music_player:
 		_music_player.stop()
 	if pause_game:
@@ -884,3 +887,14 @@ func _make_label(text_value: String, font_size: int, color: Color, minimum: Vect
 func _format_time(seconds: float) -> String:
 	var total: int = maxi(0, roundi(seconds))
 	return "%02d:%02d" % [total / 60, total % 60]
+
+
+## 地图内的对话/结算也必须切菜单模式；只抬层不切模式会残留战斗键。
+func _set_touch_menu(active: bool) -> void:
+	var tc: Node = Global.touch_controls()
+	if tc == null:
+		return
+	if active:
+		tc.push_menu_overlay(self)
+	else:
+		tc.pop_menu_overlay(self)

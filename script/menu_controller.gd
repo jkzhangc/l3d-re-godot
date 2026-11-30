@@ -106,6 +106,7 @@ func _ready() -> void:
 
 
 func reset_for_map_change() -> void:
+	_set_touch_menu(false)
 	_menu_open = false
 	_in_settings = false
 	_cursor_idx = 0
@@ -178,6 +179,7 @@ func _process(delta: float) -> void:
 
 func _open_menu() -> void:
 	_menu_open = true
+	_set_touch_menu(true)
 	if not _is_online_session():
 		get_tree().paused = true
 	_cursor_idx = 0
@@ -188,6 +190,7 @@ func _open_menu() -> void:
 
 func _close_menu() -> void:
 	_menu_open = false
+	_set_touch_menu(false)
 	if not _is_online_session():
 		get_tree().paused = false
 	hide()
@@ -656,3 +659,18 @@ func _is_player_in_weapon_state() -> bool:
 	if player and player.has_method("is_weapon_mode_active"):
 		return player.is_weapon_mode_active()
 	return false
+
+
+func _exit_tree() -> void:
+	_set_touch_menu(false)
+
+
+## 关卡没有换场景，暂停菜单必须显式登记，不能只依赖触摸层自动抬高。
+func _set_touch_menu(active: bool) -> void:
+	var tc: Node = Global.touch_controls()
+	if tc == null:
+		return
+	if active:
+		tc.push_menu_overlay(self)
+	else:
+		tc.pop_menu_overlay(self)

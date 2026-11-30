@@ -1,5 +1,7 @@
 extends Control
 
+const NATIVE_MENU_INPUT = preload("res://script/ui/native_menu_input.gd")
+
 ## ── 架构定位 ──
 ## 系统：联机大厅 ｜ 层：表现（Control）
 ## 联机：纯表现层，不写权威状态
@@ -639,13 +641,18 @@ func _close_room_settings() -> void:
 	Global.play_ui_sfx("cancel")
 
 
-## 弹窗打开时吞掉取消键：房间界面本身没有 Esc 处理，但别让事件漏给后面的层。
+## 仅在大厅桥接虚拟项目动作到原生 Control 导航；原始触摸不能被吞掉。
 func _input(event: InputEvent) -> void:
-	if _settings_overlay == null or not _settings_overlay.visible:
-		return
+	var settings_open: bool = _settings_overlay != null and _settings_overlay.visible
 	if event.is_action_pressed("取消键"):
 		get_viewport().set_input_as_handled()
-		_close_room_settings()
+		if settings_open:
+			_close_room_settings()
+		else:
+			_on_back_to_title_pressed()
+		return
+	var scope: Control = _settings_overlay if settings_open else (room_panel if _connected else connect_panel)
+	NATIVE_MENU_INPUT.forward(event, scope)
 
 
 ## 弹窗标题 / 提示的字号：在 `_apply_panel_font_sizes()` 统一覆盖之后再钉一次。

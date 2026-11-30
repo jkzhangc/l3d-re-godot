@@ -137,6 +137,7 @@ func _present(flat: Array[String]) -> void:
 	_page_index = 0
 	_presentation_token += 1
 	_opened = true
+	_set_touch_menu(true)
 	_window.visible = false
 	_lock_movement()
 	_lock_actions()
@@ -205,6 +206,7 @@ func close() -> void:
 	if not _opened:
 		return
 	_opened = false
+	_set_touch_menu(false)
 	_presentation_token += 1
 	_page_transitioning = false
 	_window.visible = false
@@ -224,6 +226,7 @@ func _exit_tree() -> void:
 		_unlock_movement()
 		_unlock_actions()
 	_opened = false
+	_set_touch_menu(false)
 	_presentation_token += 1
 	_page_transitioning = false
 	_unfreeze_enemies_after_dialogue()
@@ -316,3 +319,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("取消键"):
 		get_viewport().set_input_as_handled()
 		close()
+
+
+## 地图内的对话/结算也必须切菜单模式；只抬层不切模式会残留战斗键。
+func _set_touch_menu(active: bool) -> void:
+	var tc: Node = Global.touch_controls()
+	if tc == null:
+		return
+	if active:
+		tc.push_menu_overlay(self)
+	else:
+		tc.pop_menu_overlay(self)

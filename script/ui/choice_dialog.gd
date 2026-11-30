@@ -45,6 +45,7 @@ func open(question: String, yes_text: String = "是", no_text: String = "否") -
 	_index = 0
 	_root.visible = true
 	_open = true
+	_set_touch_menu(true)
 	_lock()
 	_freeze_enemies()
 	_rebuild()
@@ -54,6 +55,7 @@ func close() -> void:
 	if not _open:
 		return
 	_open = false
+	_set_touch_menu(false)
 	_root.visible = false
 	_unlock()
 	_unfreeze_enemies()
@@ -124,10 +126,10 @@ func _confirm() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:
 		return
-	if event.is_action_pressed("ui_up"):
+	if event.is_action_pressed("上") or event.is_action_pressed("ui_up"):
 		get_viewport().set_input_as_handled()
 		_move(-1)
-	elif event.is_action_pressed("ui_down"):
+	elif event.is_action_pressed("下") or event.is_action_pressed("ui_down"):
 		get_viewport().set_input_as_handled()
 		_move(1)
 	elif event.is_action_pressed("确定键"):
@@ -188,3 +190,14 @@ func _is_online_session() -> bool:
 
 func _exit_tree() -> void:
 	close()
+
+
+## 地图内的对话/结算也必须切菜单模式；只抬层不切模式会残留战斗键。
+func _set_touch_menu(active: bool) -> void:
+	var tc: Node = Global.touch_controls()
+	if tc == null:
+		return
+	if active:
+		tc.push_menu_overlay(self)
+	else:
+		tc.pop_menu_overlay(self)
