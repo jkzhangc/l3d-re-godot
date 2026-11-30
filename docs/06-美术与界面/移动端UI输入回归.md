@@ -56,7 +56,7 @@ runner 要求唯一完成标记、至少 128 条真实通过断言、无脚本/�
 
 
 ## 画外队友提示（2026-11-30）
-- CombatHud 自动建立 `OffscreenTeammates`：仅联机显示，使用玩家实体已有的同步位置，无额外RPC；12px编号通过 Global 字体绘制。
+- CombatHud 自动建立 `OffscreenTeammates`：仅联机显示，使用玩家实体已有的同步位置，无额外RPC；24px编号通过 Global 字体绘制，编号底板同步加大以避免文字溢出。
 - 世界坐标通过真实 canvas transform 换算，支持相机平移/缩放/震动；八方向指示，同边多人编号避让，队友进入画面或退房后自动收起。
 - 提示层 `MOUSE_FILTER_IGNORE` + `FOCUS_NONE`，无输入处理，不干扰手机摇杆、虚拟按键和界面焦点。
 - 同步验收：`python -X utf8 tools/run_prison_special_check.py` 覆盖几何边界、相机变换、同边三人避让、座位短暂失配、释放实体/退房清理、真实ENet两端箭头与编号。

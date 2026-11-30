@@ -107,7 +107,7 @@ func inspect_phase(phase: int) -> void:
 	match phase:
 		0:
 			setup_hud()
-			check(markers != null and markers.FONT_SIZE == 12, "Client real CombatHud installs 12px marker control")
+			check(markers != null and markers.FONT_SIZE == 24, "Client real CombatHud installs 24px marker control")
 			check(world._pickups.size() == 3, "Client receives exactly three authoritative supply pickups")
 			for entry: Variant in world._pickups.keys():
 				var pickup: Node = world._pickup_node(int(entry))

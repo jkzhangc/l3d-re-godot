@@ -29,7 +29,7 @@ def main():
         (LOGS / "prison_special_check.log").write_text(local.stdout, encoding="utf-8")
         marks = re.findall(r"^PRISON_SPECIAL_COMPLETE checks=(\d+) failures=0$", local.stdout, re.M)
         passes = len(re.findall(r"^PRISON_SPECIAL PASS ", local.stdout, re.M))
-        if local.returncode or BAD.search(local.stdout) or len(marks) != 1 or int(marks[0]) != passes or passes < 91:
+        if local.returncode or BAD.search(local.stdout) or len(marks) != 1 or int(marks[0]) != passes or passes < 95:
             raise RuntimeError("local regression failed; see prison_special_check.log")
         report["local"] = {"checks": passes, "failures": 0}
         print(f"PRISON_SPECIAL_LOCAL_RESULT PASS checks={passes}", flush=True)

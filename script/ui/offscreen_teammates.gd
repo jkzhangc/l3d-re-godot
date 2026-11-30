@@ -2,11 +2,11 @@ extends Control
 
 ## 联机画外队友方位：只读取已同步的实体，不发送额外网络消息或接管输入。
 ## 与 CombatHud 同生命周期；世界位置按真实 canvas 变换到本控件，兼容相机/缩放/震动。
-const FONT_SIZE: int = 12
+const FONT_SIZE: int = 24
 const EDGE_INSET: float = 24.0
 ## 底部保留延迟/状态文字区，避免下方箭头压住已有HUD。
 const BOTTOM_INSET: float = 56.0
-const TAG_SIZE := Vector2(32, 20)
+const TAG_SIZE := Vector2(48, 36)
 const COLORS: Array[Color] = [Color("65baff"), Color("8fdf96"), Color("ffd963"), Color("f58bda")]
 var _markers: Array[Dictionary] = []
 
@@ -75,7 +75,7 @@ static func _update_tag(marker: Dictionary, bounds: Rect2) -> void:
 	var tip: Vector2 = marker["tip"]
 	var direction: Vector2 = (marker["target"] as Vector2) - tip
 	marker["direction"] = direction.normalized()
-	var origin: Vector2 = tip - direction.normalized() * 39.0 - TAG_SIZE * 0.5
+	var origin: Vector2 = tip - direction.normalized() * 56.0 - TAG_SIZE * 0.5
 	origin.x = clampf(origin.x, bounds.position.x + 4, bounds.end.x - TAG_SIZE.x - 4)
 	origin.y = clampf(origin.y, bounds.position.y + 4, bounds.end.y - TAG_SIZE.y - 4)
 	marker["tag"] = Rect2(origin.round(), TAG_SIZE)

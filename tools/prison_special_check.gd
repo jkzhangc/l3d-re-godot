@@ -252,7 +252,11 @@ func test_teammate_markers() -> void:
 	var ui: Control = ui_script.new()
 	layer.add_child(ui)
 	ui.set_process(false)
-	check(ui.mouse_filter == Control.MOUSE_FILTER_IGNORE and ui.focus_mode == Control.FOCUS_NONE and ui_script.FONT_SIZE == 12, "12px marker cannot capture mouse, focus or virtual controls")
+	check(ui.mouse_filter == Control.MOUSE_FILTER_IGNORE and ui.focus_mode == Control.FOCUS_NONE and ui_script.FONT_SIZE == 24, "24px marker cannot capture mouse, focus or virtual controls")
+	var marker_font: Font = Global.get_ui_font()
+	for seat: int in range(4):
+		var text_size: Vector2 = marker_font.get_string_size("%dP" % (seat + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, ui_script.FONT_SIZE)
+		check(text_size.x <= ui_script.TAG_SIZE.x - 8 and marker_font.get_height(ui_script.FONT_SIZE) <= ui_script.TAG_SIZE.y - 4, "24px seat %d label fits enlarged background" % (seat + 1))
 	var actors: Array[Node2D] = []
 	for peer: int in [1, 2, 3, 4]:
 		var state := PlayerState.new()
