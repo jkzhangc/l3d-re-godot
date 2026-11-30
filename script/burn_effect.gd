@@ -2,7 +2,7 @@ class_name BurnEffect extends Sprite2D
 
 ## ── 架构定位 ──
 ## 系统：灼烧状态视觉 ｜ 层：表现（Sprite2D）
-## 联机：各端独立表现（点燃/熄灭由本端 take_damage / DoT 逻辑驱动，无 RPC）
+## 联机：Host/单机由伤害驱动；Client 玩家由 buff 快照、敌人由 element_state 驱动。
 ## 职责：燃烧中单位身上的跟随火焰行走图（与 FirePatch 同素材同帧切法，覆盖身体中上部）
 ## 依赖：无（纯表现；attach/detach 由 player.gd / enemy.gd 调用）
 

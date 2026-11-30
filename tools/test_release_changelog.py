@@ -44,6 +44,11 @@ class ReleaseChangelogCheck(unittest.TestCase):
         for feature in ["霰弹枪", "多方向画面震动", "1.5 秒", "颈部喷血特效", "单人和联机均生效", "正面承伤"]:
             self.assertIn(feature, latest)
 
+    def test_fire_and_poison_notes_in_current_version(self):
+        latest = BODY[:BODY.index("【v0.46 · 新增】")]
+        for feature in ["地图火堆", "每半秒 15 点", "96～200", "256", "持续受火"]:
+            self.assertIn(feature, latest)
+
     def test_release_notes_are_player_facing(self):
         latest = BODY[:BODY.index("【v0.46 · 新增】")]
         for word in ["tres", "RPC", "Host", "NetworkWorld", "checks=", "测试通过", "导出字段"]:

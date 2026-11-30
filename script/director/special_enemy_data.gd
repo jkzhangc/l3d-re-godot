@@ -397,9 +397,9 @@ extends Resource
 ## 削り効果があり、連続で食らうと武器があっという間にダメにされてしまう」。
 @export var spit_enabled: bool = false
 ## 吐酸触发距离带（px）：更近走普通近战 Attack（melee_enabled 时），更远继续追击。
-@export var spit_trigger_min_dist: float = 0.0
+@export var spit_trigger_min_dist: float = 96.0
 ## 进入吐酸判定的最大距离（px）
-@export var spit_trigger_max_dist: float = 400.0
+@export var spit_trigger_max_dist: float = 200.0
 ## 吐酸冷却（秒）：两次吐酸的最短间隔（从后摇结束后起算，与首狩り同规则）。
 @export var spit_cooldown_seconds: float = 1.8
 ## 蓄力（后仰）时长（秒）：吐酸前的反应窗口。
@@ -408,6 +408,8 @@ extends Resource
 @export var spit_recover_seconds: float = 0.6
 ## 酸弹飞行速度（px/s）。2026-09-17 用户：加快 → 450。
 @export var spit_projectile_speed: float = 450.0
+## 酸弹从发射点起的最大飞行距离（像素），速度改变不影响射程。
+@export_range(1.0, 4096.0, 1.0) var spit_projectile_range: float = 256.0
 ## 酸弹伤害（命中玩家）。削り不走数值——element=4（酸）命中自动触发 player._apply_attrition()。
 @export var spit_damage: float = 8.0
 ## 吐酸动画的角色格序列（套图 1.png：3=后仰蓄势 4=前倾吐酸）。空 = 沿用攻击序列。
@@ -507,6 +509,7 @@ func apply_to_enemy(enemy: Node) -> void:
 	enemy.spit_windup_seconds = spit_windup_seconds
 	enemy.spit_recover_seconds = spit_recover_seconds
 	enemy.spit_projectile_speed = spit_projectile_speed
+	enemy.spit_projectile_range = spit_projectile_range
 	enemy.spit_damage = spit_damage
 	enemy.spit_char_sequence = spit_char_sequence
 	enemy.spit_fire_at_sequence_idx = spit_fire_at_sequence_idx

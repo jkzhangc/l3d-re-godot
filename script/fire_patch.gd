@@ -75,6 +75,7 @@ var _shadow_scale: float = FIRE_SHADOW_SCALE
 var _shadow_range: float = FIRE_SHADOW_RANGE
 var _shadow_opacity: float = FIRE_SHADOW_OPACITY
 const HitResolver := preload("res://script/hit_resolver.gd")
+const HAZARD_DAMAGE := preload("res://script/hazard_damage.gd")
 
 
 ## shadow: 角色投影参数（可省略）。键：scale / range / opacity ——
@@ -270,25 +271,7 @@ func _process(delta: float) -> void:
 
 
 func _burn() -> void:
-	if not _authoritative or not HitResolver.is_damage_authority():
+	if not _authoritative:
 		return
-	var radius_px: float = _radius * 32.0 + 16.0
-	# 目标组 = 真敌人 + 训练木偶（木偶**不在** "enemy" 组，见 HitResolver.DAMAGE_TARGET_GROUPS）；
-	# `_damage_players` 时再带上玩家。
-	# 2026-11-01：玩家组还要过房间设置 `HitResolver.hazard_hurts_players()`
-	# —— 联机房主可以把"火焰/酸液伤不伤玩家"关掉（单机恒 true）。
-	var groups: Array[StringName] = []
-	for target_group: StringName in HitResolver.DAMAGE_TARGET_GROUPS:
-		groups.append(target_group)
-	if _damage_players and HitResolver.hazard_hurts_players():
-		groups.append(&"player")
-	for group: StringName in groups:
-		for n: Node in get_tree().get_nodes_in_group(group):
-			if n is Node2D and (n as Node2D).global_position.distance_to(global_position) <= radius_px:
-				if (n as Node2D).has_method("take_damage"):
-					# source_id=0 跳过源头去重，保证持续灼烧按 tick 间隔生效。
-					# 玩家来源火海统一经过 Player.take_damage，关闭时不扣 HP/不点燃。
-					if (n as Node2D).is_in_group("player"):
-						(n as Node2D).take_damage(_damage, 0.0, Vector2.ZERO, false, 0.0, 0.0, 0, _element, false, _source_owner, _source_is_player_origin)
-					else:
-						(n as Node2D).take_damage(_damage, 0.0, Vector2.ZERO, false, 0.0, 0.0, 0, _element)
+	HAZARD_DAMAGE.apply_radius(get_tree(), global_position, _radius * 32.0 + 16.0,
+		_damage, _element, _damage_players, true, _source_owner, _source_is_player_origin)

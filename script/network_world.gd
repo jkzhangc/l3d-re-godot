@@ -3363,9 +3363,11 @@ func _try_host_awaken(peer_id: int) -> void:
 
 
 ## Host：玩家 buff 集合变化时广播（2026-11-09）。
-## 只发「id + 层数」的变化签名 —— 倒计时不逐帧同步，Client 收到后用本地时钟往下扣
+## id/层数变化立即发；有倒计时的状态每 0.5 秒校准，保证连续点燃/续药不被误判到期。
+## 倒计时不逐帧同步，Client 收到后用本地时钟往下扣
 ## （见 `Player._buffs_from_network`），否则每帧几十字节的 remain 抖动纯属浪费。
 var _host_buff_signature: Dictionary = {}   ## peer_id → String
+var _host_buff_sent_msec: Dictionary = {}   ## 持续点燃/续时即使 id 未变也要校准客户端倒计时
 
 
 func _sync_host_buffs() -> void:
@@ -3385,9 +3387,16 @@ func _sync_host_buffs() -> void:
 			if e is Array and (e as Array).size() >= 3:
 				parts.append("%s:%d" % [String((e as Array)[0]), int((e as Array)[2])])
 		var sig: String = ",".join(parts)
-		if String(_host_buff_signature.get(peer_id, "")) == sig:
+		var now: int = Time.get_ticks_msec()
+		var refresh_timed: bool = false
+		for e: Variant in snap:
+			if e is Array and (e as Array).size() >= 2 and float(e[1]) > 0.0:
+				refresh_timed = now - int(_host_buff_sent_msec.get(peer_id, 0)) >= 500
+				break
+		if String(_host_buff_signature.get(peer_id, "")) == sig and not refresh_timed:
 			continue
 		_host_buff_signature[peer_id] = sig
+		_host_buff_sent_msec[peer_id] = now
 		for target_id: int in targets:
 			buff_presentation.rpc_id(target_id, peer_id, snap)
 
@@ -3844,7 +3853,7 @@ func enemy_acid_spit_presentation(entity_id: int, spawn_pos: Vector2, dir: Vecto
 	if parent == null:
 		parent = enemy.get_parent()
 	EnemyAcidSpit.spawn_mirror(parent, spawn_pos, dir,
-		enemy.spit_projectile_speed, enemy.spit_impact_effect, enemy.spit_impact_tone)
+		enemy.spit_projectile_speed, enemy.spit_impact_effect, enemy.spit_impact_tone, enemy.spit_projectile_range)
 	# 吐酸音（Client 本地 enemy 字段解析，与 Host _fire_acid 的出酸瞬间播音同语义）。
 	enemy._play_sound(enemy.spit_sound, enemy.spit_sound_pitch)
 	if _is_auto_network_feature_test():

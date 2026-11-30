@@ -335,6 +335,7 @@ tile_set = ExtResource("3_nddgj")
 position = Vector2(5552, 1504)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp2" unique_id=492264864 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -346,6 +347,7 @@ follow_parent_consumed = true
 position = Vector2(5552, 1536)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp3" unique_id=135530048 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -357,6 +359,7 @@ follow_parent_consumed = true
 position = Vector2(5552, 1568)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp4" unique_id=959619273 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -368,6 +371,7 @@ follow_parent_consumed = true
 position = Vector2(5520, 1536)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp5" unique_id=1246942725 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -379,6 +383,7 @@ follow_parent_consumed = true
 position = Vector2(5520, 1568)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp6" unique_id=187100097 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -390,6 +395,7 @@ follow_parent_consumed = true
 position = Vector2(5520, 1504)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp7" unique_id=1798669739 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -401,6 +407,7 @@ follow_parent_consumed = true
 position = Vector2(5584, 1536)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp8" unique_id=1554890241 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -412,6 +419,7 @@ follow_parent_consumed = true
 position = Vector2(5584, 1504)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp9" unique_id=1220581431 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -423,6 +431,7 @@ follow_parent_consumed = true
 position = Vector2(5584, 1568)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="UpperLayer/InteractiveProp10" unique_id=1675527374 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")
@@ -435,6 +444,7 @@ position = Vector2(5552, 1472)
 walk_texture = ExtResource("10_83adm")
 char_index = 1
 direction = 3
+contact_fire_enabled = true
 
 [node name="FireAmbientSound" parent="InteractiveProp" unique_id=976781068 instance=ExtResource("fire_ambient_node")]
 stream = ExtResource("fire_ambient_stream")

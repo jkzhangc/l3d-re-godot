@@ -28,6 +28,10 @@ const PLAYER_BULLET_GROUP := &"player_bullets"
 
 var direction: Vector2 = Vector2.RIGHT
 var speed: float = 450.0
+## 权威弹/镜像弹共用，按实际步长累计并夹紧最后一步，不能靠固定寿命估射程。
+var max_distance: float = 256.0
+var _distance_travelled: float = 0.0
+var _flight_origin: Vector2 = Vector2.ZERO
 var damage: float = 8.0
 var source_id: int = 0
 ## 权威闸（同 ThrowableProjectile/FirePatch 模式）：true 才结算伤害与相消。
@@ -51,6 +55,8 @@ var _anim_row: int = 0
 
 
 func _ready() -> void:
+	_flight_origin = global_position
+	_life = maxf(_life, max_distance / maxf(speed, 1.0) + 0.25)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 	_pick_anim_row()
@@ -79,7 +85,12 @@ func _physics_process(delta: float) -> void:
 	if _life <= 0.0:
 		_impact()
 		return
-	global_position += direction * speed * delta
+	var remaining: float = maxf(0.0, max_distance - _distance_travelled)
+	var step: float = minf(maxf(0.0, speed) * delta, remaining)
+	_distance_travelled += step
+	global_position = _flight_origin + direction.normalized() * _distance_travelled
+	if _distance_travelled >= max_distance:
+		_impact()
 
 
 ## 命中任何 body：玩家 → 结算伤害（仅权威）；墙/机器 → 直接碎裂。
@@ -145,7 +156,7 @@ func _play_impact_effect() -> void:
 ## （A1 的 apply_to_enemy 注入保证特感节点有值），资源不经网络传输。
 ## 镜像弹不结算伤害、不参与相消；撞墙/寿命到点/穿身播特效音效即焚。
 static func spawn_mirror(parent: Node, spawn_pos: Vector2, dir: Vector2, speed: float,
-		impact_effect_: PackedScene, impact_tone_: Color) -> void:
+		impact_effect_: PackedScene, impact_tone_: Color, max_distance_: float = 256.0) -> void:
 	if parent == null:
 		return
 	## ⚠ 本脚本类自带 class_name → 这里必须用运行时 load() 而非 preload：
@@ -156,6 +167,7 @@ static func spawn_mirror(parent: Node, spawn_pos: Vector2, dir: Vector2, speed: 
 	proj.global_position = spawn_pos
 	proj.direction = dir
 	proj.speed = speed
+	proj.max_distance = max_distance_
 	proj.impact_effect = impact_effect_
 	proj.impact_tone = impact_tone_
 	proj._authoritative = false

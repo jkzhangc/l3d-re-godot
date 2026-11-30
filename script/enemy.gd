@@ -261,8 +261,9 @@ var _network_headshot_fall_started: bool = false
 @export var resist_acid: bool = false       ## 酸抗性：抗性持有者最少（预留）
 
 # ── 属性状态参数（原作数值无公开精确值，按体感设定，Inspector 不可调）──
-const BURN_TIME: float = 4.0            ## 燃烧持续时间（秒）
-const BURN_DPS: float = 8.0             ## 燃烧每秒掉血（燃烧中仍会攻击，非即效性）
+const BURN_STATUS := preload("res://script/burning_status.gd")
+const BURN_TIME: float = BURN_STATUS.DURATION            ## 燃烧持续时间（秒）
+const BURN_DPS: float = BURN_STATUS.BASE_DPS             ## 燃烧每秒掉血（燃烧中仍会攻击，非即效性）
 const ELECTRO_TIME: float = 3.0         ## 感电持续时间（攻击不能，直到解除）
 const FREEZE_TIME: float = 2.5          ## 冻结持续时间
 const FROZEN_DMG_MULT: float = 1.5      ## 原作：冻结中受 1.5 倍伤害（"一击粉碎"的数值化）
@@ -432,8 +433,8 @@ var _pounce_cooldown_left: float = 0.0
 ## 是否启用近战攻击（玩家进攻击矩形时切 Attack）。false = 纯远程（贴脸也只吐酸）。
 @export var melee_enabled: bool = true
 ## 吐酸触发距离带（px）：更近走普通近战 Attack（melee_enabled 时），更远继续追击。
-@export var spit_trigger_min_dist: float = 0.0
-@export var spit_trigger_max_dist: float = 400.0
+@export var spit_trigger_min_dist: float = 96.0
+@export var spit_trigger_max_dist: float = 200.0
 ## 吐酸冷却（秒）：从后摇结束后起算（与首狩り同规则）。
 @export var spit_cooldown_seconds: float = 1.8
 ## 蓄力（后仰）时长（秒）。
@@ -442,6 +443,8 @@ var _pounce_cooldown_left: float = 0.0
 @export var spit_recover_seconds: float = 0.6
 ## 酸弹飞行速度（px/s）。2026-09-17 用户：加快 → 450。
 @export var spit_projectile_speed: float = 450.0
+## 酸弹从发射点起的最大飞行距离（像素），速度改变不影响射程。
+@export_range(1.0, 4096.0, 1.0) var spit_projectile_range: float = 256.0
 ## 酸弹伤害（削り由 element=4 命中自动触发，不走此数值）。
 @export var spit_damage: float = 8.0
 ## 吐酸动画角色格序列（空 = 沿用 attack_char_sequence）。
@@ -1312,6 +1315,10 @@ func get_network_element_state() -> int:
 ## bit3=狂暴：set_rage 自带幂等闸（_rage == on 直接 no-op），不会每包重切贴图；
 ## 无狂暴图（variant_rage_texture == null）的实体自动 no-op。
 func apply_network_element_tint(state: int) -> void:
+	if state & 1 and not _is_dead:
+		BurnEffect.attach(self)
+	else:
+		BurnEffect.detach(self)
 	if not sprite:
 		return
 	# 新协议的狂暴状态由独立版本可靠事件驱动；旧热包不得回滚它。
@@ -2362,11 +2369,11 @@ func _update_element_status(delta: float) -> void:
 		_burning_time -= delta
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
-			_burn_tick = 0.5
+			_burn_tick = BURN_STATUS.TICK_INTERVAL
 			## ⚠ HP 只在**权威侧**扣（2026-09-25）：客户端镜像的 HP 一律来自快照，
 			## 此前镜像也在本地扣血，会先于 Host 自行死亡/露血条空，属越权预测。
 			if not network_presentation_only:
-				var tick_damage: float = BURN_DPS * 0.5
+				var tick_damage: float = BURN_STATUS.tick_damage()
 				current_hp = maxf(0.0, current_hp - tick_damage)
 				## 表现与普通受击一致（2026-09-25 用户实测：敌人被灼烧扣血时
 				## 「主机端没有伤害数字与受击闪烁、客户端反而有、单机也显示不出来」）。
@@ -2381,13 +2388,14 @@ func _update_element_status(delta: float) -> void:
 				if current_hp <= 0.0:
 					_die(false)
 					return
+	if _burning_time <= 0.0:
+		BurnEffect.detach(self)
 	if _frozen_time > 0.0:
 		_frozen_time -= delta
 	if _electro_time > 0.0:
 		_electro_time -= delta
 	if _burning_time <= 0.0 and _frozen_time <= 0.0 and _electro_time <= 0.0:
 		_clear_element_tint()
-		BurnEffect.detach(self)  # 燃烧自然结束（死亡路径随宿主 queue_free 一并回收）
 
 
 ## ── 元素状态染色（2026-11-01：要「看得见」的表现，不再是几乎察觉不到的一点点偏色）──

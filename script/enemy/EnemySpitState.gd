@@ -137,6 +137,7 @@ func _fire_acid(enemy: Node2D) -> void:
 	proj.global_position = spawn_pos
 	proj.direction = dir
 	proj.speed = enemy.spit_projectile_speed
+	proj.max_distance = enemy.spit_projectile_range
 	proj.damage = enemy.get_spit_damage()
 	proj.source_id = enemy.next_attack_source_id()
 	proj.impact_effect = enemy.spit_impact_effect

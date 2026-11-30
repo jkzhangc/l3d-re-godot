@@ -1932,19 +1932,17 @@ func refresh_after_switch() -> void:
 # ── 灼烧状态（火属性 DoT）──
 # 状态挂在玩家实体上：切人后延续剩余时间继续烧新角色（2026-09-15 用户定稿选项三）。
 # 每秒伤害按难度缩放（复用 Global.difficulty_multipliers.enemy_damage）：
-# 简单 4 / 普通 8 / 困难 12 / 专家 16。
-const BURN_TIME: float = 4.0              ## 燃烧持续时间（秒），重复点燃重置
-const BURN_BASE_DPS: float = 8.0          ## 普通难度下每秒掉血
-const BURN_TICK_INTERVAL: float = 0.5     ## 掉血结算间隔（与 enemy.gd 同款 0.5s）
+# 每 0.5 秒：简单 7.5 / 普通 15 / 困难 22.5 / 专家 30。
+const BURN_STATUS := preload("res://script/burning_status.gd")
+const BURN_TIME: float = BURN_STATUS.DURATION              ## 燃烧持续时间（秒），重复点燃重置
+const BURN_BASE_DPS: float = BURN_STATUS.BASE_DPS          ## 普通难度下每秒掉血
+const BURN_TICK_INTERVAL: float = BURN_STATUS.TICK_INTERVAL     ## 掉血结算间隔（与 enemy.gd 同款 0.5s）
 var _burning_time: float = 0.0
 var _burn_tick: float = 0.0
 
 
 func _get_burn_dps() -> float:
-	var cfg: Variant = Global.difficulty_multipliers.get(Global.selected_difficulty, null)
-	if cfg is Dictionary and cfg.has("enemy_damage"):
-		return BURN_BASE_DPS * float(cfg["enemy_damage"])
-	return BURN_BASE_DPS
+	return BURN_STATUS.tick_damage() / BURN_TICK_INTERVAL
 
 
 ## 受到火属性伤害时点燃（重复点燃=持续时间重置，旧状态覆盖）。
@@ -1960,7 +1958,10 @@ func _ignite_burn() -> void:
 func _update_burn_status(delta: float) -> void:
 	if bool(get_meta("finale_cinematic", false)):
 		return
-	if _is_dying or _burning_time <= 0.0 or not HitResolver.is_damage_authority():
+	if not HitResolver.is_damage_authority():
+		_update_network_burn_visual()
+		return
+	if _is_dying or _burning_time <= 0.0:
 		return
 	_burning_time -= delta
 	_burn_tick -= delta
@@ -2404,8 +2405,8 @@ var _network_buffs_at_msec: int = 0
 func get_active_buffs() -> Array[Dictionary]:
 	## 联机 Client：伤害/用药都由 Host 结算，本地 `_soul_shield_until_msec` / `_painkiller_until_msec`
 	## 这些字段**不会**被写 → 必须用 Host 快照，否则客户端 HUD 永远空。
-	## 远端玩家的镜像实体（network_controlled 且非本机）同样只能读快照。
-	if (network_controlled and not network_local_player) or _client_trusts_network_buffs():
+	## Client 上的本机/远端都读快照；Host 上的远端玩家仍是权威实体，必须读本地状态。
+	if _client_trusts_network_buffs():
 		return _buffs_from_network()
 	return _local_buffs()
 
@@ -2463,6 +2464,18 @@ func get_buff_snapshot() -> Array:
 func apply_network_buffs(raw: Variant) -> void:
 	_network_buffs = raw if raw is Array else []
 	_network_buffs_at_msec = Time.get_ticks_msec()
+	if _client_trusts_network_buffs():
+		_update_network_burn_visual()
+
+
+## 客户端仅随权威 buff 显示火焰，不修改本地 DoT/HP；自然到期也摘除。
+func _update_network_burn_visual() -> void:
+	if not _is_dying:
+		for buff: Dictionary in _buffs_from_network():
+			if String(buff.get("id", "")) == "burning":
+				BurnEffect.attach(self)
+				return
+	BurnEffect.detach(self)
 
 
 func _buffs_from_network() -> Array[Dictionary]:
@@ -2478,7 +2491,7 @@ func _buffs_from_network() -> Array[Dictionary]:
 		var id: String = String(arr[0])
 		var remain: float = float(arr[1])
 		var stacks: int = int(arr[2]) if arr.size() > 2 else 1
-		if remain > 0.0:
+		if remain >= 0.0:
 			remain = maxf(0.0, remain - elapsed)
 			if remain <= 0.0001:
 				continue

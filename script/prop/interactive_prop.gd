@@ -3,8 +3,7 @@ extends Node2D
 
 ## ── 架构定位 ──
 ## 系统：可交互场景精灵 ｜ 层：玩法（Node2D，地图机关）
-## 联机：Host 权威（被子弹/爆炸命中后由 Host 判定消失），Client 侧在当前实现下
-##       仍由同一条子弹/爆炸路径命中 —— 远程客户端不结算伤害，机关保持可见。
+## 联机：Host 权威结算接触伤害/判定熄灭；Client 只播放外观并消费已熄灭状态。
 ## 职责：带行走图 + 踏步动画的「可被武器/投掷物打掉」的机关精灵。
 ##       默认用于死亡岛的火堆：被灭火器喷溅（hit_tag）或液体窒素（氷属性）命中后
 ##       播放粒子并消失，同时撤掉挡路的碰撞。
@@ -14,6 +13,9 @@ extends Node2D
 ##   放进 enemy 组会被寻路、背刺、仇恨、导演系统当成敌人；而它只是一块可破坏场景物。
 ##   所以用独立组 `interactive_prop` + 独立方法 `on_hit_tag / on_throwable_hit`，
 ##   由子弹 / 投掷物在**原有伤害流程之后**额外通知，不改变任何既有结算。
+
+const HAZARD_DAMAGE := preload("res://script/hazard_damage.gd")
+const HIT := preload("res://script/hit_resolver.gd")
 
 const WALK := preload("res://script/vx_walk_sheet.gd")
 const MAP_LOCATOR = preload("res://script/map/map_locator.gd")
@@ -48,6 +50,20 @@ const MAP_LOCATOR = preload("res://script/map/map_locator.gd")
 ## 熄灭后立刻撤掉，玩家就能走过去。
 @export var blocking: bool = true
 @export var collision_size: Vector2 = Vector2(32, 32)
+@export_group("接触火焰伤害")
+## 通用机关默认关闭；火堆实例单独勾选。熄灭后立即停止接触伤害，但已附加的燃烧自然结束。
+@export var contact_fire_enabled: bool = false
+## 从节点原点计算的接触半径（像素），与挡路碰撞分开配置。
+@export_range(1.0, 512.0, 1.0) var contact_fire_radius: float = 32.0
+## 接触区域偏移（节点局部坐标），不改变贴图或碰撞位置。
+@export var contact_fire_offset: Vector2 = Vector2.ZERO
+## 每次接触 tick 的直接伤害，不含燃烧 debuff 的后续伤害。
+@export_range(0.0, 999.0, 0.5) var contact_fire_damage: float = 10.0
+@export_range(0.05, 10.0, 0.01) var contact_fire_interval: float = 0.2
+@export var contact_fire_hurts_players: bool = true
+@export var contact_fire_hurts_enemies: bool = true
+## 关闭后仍有直接伤害，但不再点燃。
+@export var contact_fire_ignites: bool = true
 @export_group("熄灭表现")
 ## 自定义粒子（VXAnimSprite 场景）。留空 = 用下面「熄灭粒子（内置）」的一组参数生成。
 @export var consume_effect: PackedScene = null
@@ -84,6 +100,7 @@ var _remote_consumed: bool = false   ## 本次熄灭来自 Host 广播（不再�
 var _last_hit_element: int = -1
 var _step_index: int = 0
 var _step_timer: float = 0.0
+var _contact_fire_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -107,6 +124,7 @@ func _process(delta: float) -> void:
 		_try_bind_network_world()
 	if consumed:
 		return
+	_update_contact_fire(delta)
 	if not animated or step_frames.size() <= 1:
 		return
 	_step_timer -= delta
@@ -114,6 +132,20 @@ func _process(delta: float) -> void:
 		_step_timer += maxf(step_duration, 0.02)
 		_step_index = (_step_index + 1) % step_frames.size()
 		_refresh_sprite()
+
+
+## 与踏步动画无关：静止火堆同样伤人；Client 不推进周期、不预测伤害。
+func _update_contact_fire(delta: float) -> void:
+	if consumed or not contact_fire_enabled or not HIT.is_damage_authority():
+		_contact_fire_timer = 0.0
+		return
+	_contact_fire_timer -= delta
+	if _contact_fire_timer > 0.0:
+		return
+	_contact_fire_timer = maxf(0.05, contact_fire_interval)
+	HAZARD_DAMAGE.apply_radius(get_tree(), to_global(contact_fire_offset), contact_fire_radius,
+		contact_fire_damage, WeaponData.Element.FIRE if contact_fire_ignites else WeaponData.Element.NONE,
+		contact_fire_hurts_players, contact_fire_hurts_enemies)
 
 
 # ── 命中入口（子弹 / 投掷物） ──
