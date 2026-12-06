@@ -85,6 +85,13 @@ func setup(director_node: Node) -> void:
 func update(delta: float, phase: StringName, alive_count: int) -> void:
 	if not enabled or not _director:
 		return
+	if _director._scene_is_safe_room(MAP_SCENE_QUERY.get_map_root(_director.get_tree())):
+		# 安全屋不累计救济计时，也不自动投放武器/物资。
+		_low_hp_time.clear()
+		_downed_seen = false
+		_scan_acc = 0.0
+		_check_timer = 0.0
+		return
 
 	## 怜悯计时每帧都跑（廉价：最多 4 个玩家）—— 它必须独立于 10 秒检查节拍，
 	## 否则"低血 30 秒"会被检查周期量化成 30~40 秒。
@@ -239,7 +246,7 @@ func _maybe_fail_safe(player: Node2D) -> bool:
 ## `use_pool` = 配置了 `DirectorConfig.drop_pool` 时是否按池随机（降级投放传 false 精确投放）。
 func _spawn_pickup(category: String, pos: Vector2, use_pool: bool = true) -> void:
 	var scene := MAP_SCENE_QUERY.get_map_root(_director.get_tree()) if _director.get_tree() else null
-	if not scene:
+	if not scene or _director._scene_is_safe_room(scene):
 		return
 	var parent: Node = scene.find_child("GroundLayer", true, false)
 	if not parent:

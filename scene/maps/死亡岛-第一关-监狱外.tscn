@@ -41,6 +41,9 @@
 [ext_resource type="PackedScene" path="res://object/no_spawn_layer.tscn" id="36_4jk4o"]
 [ext_resource type="AudioStream" uid="uid://ch3esub1jrn5i" path="res://bgs/008-Wave01.ogg" id="37_7dqpu"]
 
+[ext_resource type="Resource" path="res://object/item_greenherbs.tres" id="instant_greenherbs"]
+[ext_resource type="Resource" path="res://object/item_mineralwater.tres" id="instant_mineralwater"]
+
 [sub_resource type="Resource" id="Resource_jymdx"]
 script = ExtResource("33_3pd3s")
 items = Array[Resource]([ExtResource("6_oqabi")])
@@ -78,8 +81,8 @@ weights = Array[float]([1.0, 5.0])
 
 [sub_resource type="Resource" id="Resource_65v5l"]
 script = ExtResource("33_3pd3s")
-items = Array[Resource]([ExtResource("17_masuk"), ExtResource("18_xbhp5"), ExtResource("19_t5ufx"), ExtResource("20_72o4j"), ExtResource("21_cou5t"), ExtResource("22_kpkl0"), ExtResource("23_q04dr"), ExtResource("24_br8d1"), ExtResource("25_475yi"), ExtResource("26_6px5m"), ExtResource("27_28kip"), ExtResource("28_i0hyr"), ExtResource("29_fmx50"), ExtResource("30_oqabi"), ExtResource("31_3sy2y"), ExtResource("32_e1r2u")])
-weights = Array[float]([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
+items = Array[Resource]([ExtResource("17_masuk"), ExtResource("18_xbhp5"), ExtResource("19_t5ufx"), ExtResource("20_72o4j"), ExtResource("21_cou5t"), ExtResource("22_kpkl0"), ExtResource("23_q04dr"), ExtResource("24_br8d1"), ExtResource("25_475yi"), ExtResource("26_6px5m"), ExtResource("27_28kip"), ExtResource("28_i0hyr"), ExtResource("29_fmx50"), ExtResource("30_oqabi"), ExtResource("31_3sy2y"), ExtResource("32_e1r2u"), ExtResource("instant_greenherbs"), ExtResource("instant_mineralwater")])
+weights = Array[float]([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
 metadata/_custom_type_script = "uid://bt25yy0w1k47q"
 
 [node name="Map0024" type="Node2D" unique_id=726197664]

@@ -42,6 +42,9 @@
 
 [ext_resource type="Script" path="res://script/map/map_context.gd" id="map_context_session"]
 
+[ext_resource type="Resource" path="res://object/item_greenherbs.tres" id="instant_greenherbs"]
+[ext_resource type="Resource" path="res://object/item_mineralwater.tres" id="instant_mineralwater"]
+
 [sub_resource type="Resource" id="Resource_1m07m"]
 script = ExtResource("39_y2cni")
 items = Array[Resource]([ExtResource("26_hruye"), null])
@@ -50,8 +53,8 @@ metadata/_custom_type_script = "uid://bt25yy0w1k47q"
 
 [sub_resource type="Resource" id="Resource_yhen2"]
 script = ExtResource("39_y2cni")
-items = Array[Resource]([ExtResource("23_235fn"), ExtResource("24_016xk"), ExtResource("25_wvhm6"), ExtResource("26_hruye"), ExtResource("27_lh66v"), ExtResource("28_8im60"), ExtResource("29_3vjgt"), ExtResource("30_71weh"), ExtResource("31_8ieue"), ExtResource("32_ekl2n"), ExtResource("33_vrrwi"), ExtResource("34_ufwt8"), ExtResource("35_tppeq"), ExtResource("36_y1sin"), ExtResource("37_r1fie"), ExtResource("38_e3mdv")])
-weights = Array[float]([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
+items = Array[Resource]([ExtResource("23_235fn"), ExtResource("24_016xk"), ExtResource("25_wvhm6"), ExtResource("26_hruye"), ExtResource("27_lh66v"), ExtResource("28_8im60"), ExtResource("29_3vjgt"), ExtResource("30_71weh"), ExtResource("31_8ieue"), ExtResource("32_ekl2n"), ExtResource("33_vrrwi"), ExtResource("34_ufwt8"), ExtResource("35_tppeq"), ExtResource("36_y1sin"), ExtResource("37_r1fie"), ExtResource("38_e3mdv"), ExtResource("instant_greenherbs"), ExtResource("instant_mineralwater")])
+weights = Array[float]([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
 metadata/_custom_type_script = "uid://bt25yy0w1k47q"
 
 [node name="Map0012" type="Node2D" unique_id=784175205]
