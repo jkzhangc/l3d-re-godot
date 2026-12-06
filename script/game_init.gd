@@ -69,7 +69,9 @@ func _ready() -> void:
 	# 安全屋场景加载时自动存档（确保死亡后回到这里时的状态一致）
 	if get_tree() and MAP_SCENE_QUERY.get_map_root(get_tree()):
 		var scene_path: String = MAP_SCENE_QUERY.get_map_root(get_tree()).scene_file_path
-		if "安全屋" in scene_path or "safe" in scene_path.to_lower():
+		if Global.checkpoint.is_empty():
+			Global.capture_checkpoint()
+		if Global.is_safehouse_scene(scene_path):
 			Global.capture_checkpoint()
 			## 限时挑战：安全屋不计时（停表 + 收起 HUD 计数），回关卡时接着那关的余额。
 			var timed: Node = get_node_or_null("/root/TimedChallenge")

@@ -14,6 +14,8 @@ class_name CharacterData extends Resource
 ## 稳定数据键（如 "nobita"）。武器侧的「按角色子弹发射点偏移」等按角色配置的数据用它做键；
 ## 留空则回退 tres 文件名（character_nobita.tres → nobita）。
 @export var character_id: String = ""
+## 未完成角色：仅在调试构建且 Global.debug_enabled 开启时出现在选角/联机目录。
+@export var debug_only: bool = false
 ## 女性角色标记。成就「三流色情片」（ハンターγ 丸呑み 女性）靠它判定 ——
 ## 不要用名字字符串猜：将来加 聖奈 / 咲夜 等角色时在这里勾上即可。
 @export var is_female: bool = false

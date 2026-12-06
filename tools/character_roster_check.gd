@@ -5,9 +5,8 @@ extends Node
 ##
 ## 守三件事：
 ##  1. 角色目录能载入全部正式角色（含安雄 `yasuo`），且每人都有行走图；
-##  2. **白名单 ⊆ 「有图可拿」**：`allowed_*_weapons` 里出现的武器，角色必须真的画了
-##     对应 `weapon_state_name` 的行走图（或该武器自带通用近战身体）——
-##     否则会出现「允许拿、但举枪瞬间变回大雄」的老问题；
+##  2. 最终可用武器 = 候选白名单 ∩ 有图可拿；候选表包含无图武器时，
+##     `can_use_weapon()` 必须拒绝，不能回退成大雄。缺失武器资源仍报失败；
 ##  3. 安雄的安全屋台词在全部场景/批次里都有（台词表早于角色存在，怕漏配）。
 
 const CATALOG := preload("res://script/character_catalog.gd")
@@ -26,14 +25,19 @@ func _check(label: String, got, want) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
+	var debug_before: bool = Global.debug_enabled
+	Global.debug_enabled = false
+	_check("非调试目录隐藏未完成角色", "res://object/character_doraemon.tres" in CATALOG.get_available_character_paths(), false)
+	Global.debug_enabled = true
 	var chars: Array[CharacterData] = CATALOG.load_available_characters()
-	_check("角色数量", chars.size(), 6)
+	_check("角色数量", chars.size(), 5 + int(OS.is_debug_build()))
+	Global.debug_enabled = debug_before
 
 	var ids: Array[String] = []
 	for cd: CharacterData in chars:
 		ids.append(cd.character_id)
 	_check("含安雄 yasuo", ids.has("yasuo"), true)
-	_check("含哆啦A梦 doraemon", ids.has("doraemon"), true)
+	_check("调试构建含哆啦A梦 doraemon", ids.has("doraemon"), OS.is_debug_build())
 	print("  · 名册: %s" % str(ids))
 
 	print("=== 1) 每个角色都有行走图 ===")
@@ -94,13 +98,13 @@ func _ready() -> void:
 			if wd == null:
 				bad.append(wid + "(不存在)")
 			elif not cd.has_weapon_walk_art(wd):
-				bad.append(wid + "(无图)")
-		_check("%s 白名单均可拿" % cd.character_id, bad.is_empty(), true)
+				_check("%s 无图拒绝 %s" % [cd.character_id, wid], cd.can_use_weapon(wd), false)
+		_check("%s 候选白名单资源存在" % cd.character_id, bad.is_empty(), true)
 		if not bad.is_empty():
 			print("       → %s" % str(bad))
 
 	print("=== 3b) 哆啦A梦：专属武器 + 锁定 + 拳击图 ===")
-	var dora: CharacterData = null
+	var dora: CharacterData = load("res://object/character_doraemon.tres") as CharacterData
 	for cd: CharacterData in chars:
 		if cd.character_id == "doraemon":
 			dora = cd
@@ -117,8 +121,11 @@ func _ready() -> void:
 	var missing: Array[String] = []
 	for scene_key: String in DIALOGUES.DIALOGUES.keys():
 		var batches: Dictionary = DIALOGUES.DIALOGUES[scene_key]
-		for batch: String in batches.keys():
-			if not (batches[batch] as Dictionary).has("yasuo"):
+		# 场景表现在也含 NPC 名称/表现元数据，只检查角色台词页。
+		for batch: String in [DIALOGUES.STAGE_ENTER, DIALOGUES.STAGE_AFTER_SUMMARY, DIALOGUES.STAGE_CLOSING]:
+			if not batches.has(batch):
+				continue
+			if not DIALOGUES.characters_for(scene_key, batch).has("yasuo"):
 				missing.append("%s/%s" % [scene_key, batch])
 	_check("所有场景批次都有 yasuo", missing.is_empty(), true)
 	if not missing.is_empty():

@@ -111,6 +111,13 @@ SCENARIOS: dict[str, dict] = {
         note="难度断言为异值设计：Host 固定难度 2，Client 预置 1，进图后必须被 B1 的 "
              "start_game 覆写为 2（两端同值则断言退化为平凡成立，故必须异值）。",
     ),
+    "safehouse-wipe": _scenario(
+        "安全屋出门快照 / Client 发起切图 / 关内换装耗弹 / 团灭回屋并恢复双方装备",
+        ["--net-test=host", "--net-test=downed-wipe", "--net-test-safehouse-return", "--net-test-scene=safehouse2"],
+        [["--net-test=client", "--net-test=downed-wipe", "--net-test-safehouse-return", "--net-test-scene=safehouse2"]],
+        {"host": ["AUTO_SAFEHOUSE_WIPE_HOST_COMPLETE", "AUTO_TEAM_WIPE_HOST_RECOVERY_COMPLETE"],
+         "client0": ["AUTO_SAFEHOUSE_WIPE_CLIENT_COMPLETE", "AUTO_TEAM_WIPE_CLIENT_RECOVERY_COMPLETE"]},
+    ),
     "downed-wipe": _scenario(
         "倒地 → 流血 → 真死亡 → 团灭黑屏 → 重载本章收敛（test 图）",
         ["--net-test=host", "--net-test=downed-wipe", "--net-test-scene=test"],

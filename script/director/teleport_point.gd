@@ -566,8 +566,6 @@ func _do_teleport() -> void:
 	var net: Node = get_node_or_null("/root/Net")
 	if net and net.has_method("is_online_session") and net.is_online_session():
 		# 联机时场景由 Host 权威广播；客户端不能自行切图。
-		if net.is_host and capture_checkpoint:
-			Global.capture_checkpoint()
 		if net.has_method("request_scene_change"):
 			var arrival_position: Variant = target_arrival_position if use_target_arrival_position else null
 			net.request_scene_change(target_scene, target_arrival_id, arrival_position)
@@ -575,7 +573,7 @@ func _do_teleport() -> void:
 
 	print("[TeleportPoint] 传送至: %s" % target_scene)
 	if capture_checkpoint:
-		Global.capture_checkpoint()
+		Global.capture_departure_checkpoint()
 	var arrival_position: Variant = target_arrival_position if use_target_arrival_position else null
 	Global.set_pending_arrival(target_scene, target_arrival_id, arrival_position)
 	var tree: SceneTree = get_tree()

@@ -339,6 +339,7 @@ func _reload_from_save() -> void:
 	## 2026-10-30：死亡复活也是场景加载，亮加载画面；新图 GameInit 会收起。
 	Global.show_loading_screen()
 	var target: String = safehouse if not safehouse.is_empty() else MAP_SCENE_QUERY.get_map_root(tree).scene_file_path
+	Global.suppress_chapter_summary_on_scene(target)
 	var err: Error = Global.loading_change_scene(target)
 	if err != OK:
 		printerr("[玩家] 无法恢复地图: %s (err=%d)" % [target, err])

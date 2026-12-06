@@ -165,6 +165,9 @@ func _weapon_body_texture(wd: WeaponData) -> Texture2D:
 	if wd == null:
 		return null
 	var cd: CharacterData = _p.current_character
+	# 新建联机实体尚未接到角色 spawn 数据：等待绑定，不借用大雄默认图。
+	if cd == null:
+		return null
 	if cd:
 		## 空手拳击（2026-11-17）：拳不是可拾取武器，各角色自带的「素手」表
 		## 统一走 CharacterData.fist_walk_texture（char_idx 与指虎同口径）。

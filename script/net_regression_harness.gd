@@ -287,6 +287,9 @@ func _is_auto_team_wipe_test() -> bool:
 ## 压到 0.4 令其在下一帧耗尽。触发后场景由 _update_host_wipe 走切图协议重载，
 ## 本协程到此结束 —— 绝不能在这里 leave()/quit()，否则切图协议中断。
 func _run_auto_host_team_wipe_test() -> void:
+	if "--net-test-safehouse-return" in OS.get_cmdline_user_args() and not Engine.has_meta("safehouse_wipe_departed"):
+		_run_auto_safehouse_wipe_departure()
+		return
 	if Engine.has_meta("l3d_auto_team_wipe_stage"):
 		_run_auto_host_team_wipe_verify()
 		return
@@ -305,6 +308,18 @@ func _run_auto_host_team_wipe_test() -> void:
 		printerr("[NetworkWorld] AUTO_TEAM_WIPE_HOST_SETUP_FAILED client=%d" % client_id)
 		get_tree().quit(1)
 		return
+	if "--net-test-safehouse-return" in OS.get_cmdline_user_args():
+		if Global.get_checkpoint_scene() != str(Engine.get_meta("safehouse_wipe_target")):
+			printerr("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_FAILED wrong_anchor")
+			get_tree().quit(1)
+			return
+		# 换装备/耗弹后再死，不能只测满血重载。
+		for entry: Dictionary in _players.values():
+			var damaged := entry.get("state") as PlayerState
+			damaged.equipment["primary"] = NETWORK_KNIFE
+			damaged.weapon_magazines.clear()
+			damaged.support_item = null
+			damaged.inventory.clear()
 	# 生产伤害入口：伤害信号同步把玩家登记为权威倒地（_handle_host_player_downed）。
 	# ガッツ（HP≥2 保底 1 HP）会拦下 max_hp+1 的致死伤 → 永远不倒地（DOWN_FAILED 假红），
 	# 先压 HP=1 再打（take_damage 链路原样保留）。
@@ -349,6 +364,14 @@ func _run_auto_host_team_wipe_test() -> void:
 ## 2) team_wipe_presentation 广播把本地 _wipe_active 置位（黑屏 + 输入冻结）。
 ## 之后等待换图，不主动退出。
 func _run_auto_client_team_wipe_test() -> void:
+	if "--net-test-safehouse-return" in OS.get_cmdline_user_args() and not Engine.has_meta("safehouse_wipe_departed"):
+		Engine.set_meta("safehouse_wipe_departed", true)
+		Engine.set_meta("safehouse_wipe_target", _scene_path)
+		_auto_finish_starting_safehouse_summary()
+		# 由 Client 发起出门，覆盖 Host 本地 TeleportPoint 分支之外的快照捕获路径。
+		await get_tree().create_timer(1.0).timeout
+		net.request_scene_change("res://scene/maps/突袭-第一关-街道.tscn")
+		return
 	if Engine.has_meta("l3d_auto_team_wipe_stage"):
 		_run_auto_client_team_wipe_verify()
 		return
@@ -413,6 +436,19 @@ func _run_auto_host_team_wipe_verify() -> void:
 		printerr("[NetworkWorld] AUTO_TEAM_WIPE_HOST_VERIFY_FAILED hp_or_state")
 		get_tree().quit(1)
 		return
+	if "--net-test-safehouse-return" in OS.get_cmdline_user_args():
+		if not _auto_safehouse_wipe_summary_hidden():
+			return
+		var expected: Dictionary = Engine.get_meta("safehouse_wipe_expected")
+		for peer_id: int in _players.keys():
+			var restored := (_players[peer_id] as Dictionary).get("state") as PlayerState
+			var data: Dictionary = expected[peer_id]
+			for field: String in ["equipment", "weapon_magazines", "inventory", "support_item", "current_hp"]:
+				if restored.to_dict()[field] != data[field]:
+					printerr("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_FAILED peer=%d field=%s" % [peer_id, field])
+					get_tree().quit(1)
+					return
+		print("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_HOST_COMPLETE")
 	var recovered_count := _players.size()
 	# Let Client finish its assertions and leave first, rather than disconnecting it mid-test.
 	deadline = Time.get_ticks_msec() + 5000
@@ -446,6 +482,16 @@ func _run_auto_client_team_wipe_verify() -> void:
 		printerr("[NetworkWorld] AUTO_TEAM_WIPE_CLIENT_VERIFY_FAILED not_standing")
 		get_tree().quit(1)
 		return
+	if "--net-test-safehouse-return" in OS.get_cmdline_user_args():
+		var restored := (_players.get(int(net.my_peer_id), {}) as Dictionary).get("state") as PlayerState
+		if not _auto_safehouse_wipe_summary_hidden():
+			return
+		if _scene_path != str(Engine.get_meta("safehouse_wipe_target")) or _weapon_id_for_slot(restored, "primary") != NETWORK_SHOTGUN.item_id \
+				or restored.get_magazine_ammo(NETWORK_SHOTGUN.item_id) != 5 or restored.support_item == null:
+			printerr("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_FAILED client_inventory_or_map")
+			get_tree().quit(1)
+			return
+		print("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_CLIENT_COMPLETE")
 	print("[NetworkWorld] AUTO_TEAM_WIPE_CLIENT_RECOVERY_COMPLETE hp=%.1f" % local_node.current_hp)
 	await get_tree().create_timer(0.80).timeout
 	if is_inside_tree() and not net.is_host:
@@ -1842,3 +1888,44 @@ func _get_client_live_enemy_hp_total() -> float:
 			total += enemy.current_hp
 	return total
 
+
+
+## 真实双端：安全屋改装备 → Client 请求出门 → 关内换装耗弹 → 团灭 → 安全屋回滚。
+func _run_auto_safehouse_wipe_departure() -> void:
+	Engine.set_meta("safehouse_wipe_departed", true)
+	Engine.set_meta("safehouse_wipe_target", _scene_path)
+	_auto_finish_starting_safehouse_summary()
+	var deadline := Time.get_ticks_msec() + 8000
+	while (_players.size() < 2 or _ready_client_peers.is_empty()) and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.02).timeout
+	if _players.size() < 2 or _ready_client_peers.is_empty():
+		printerr("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_FAILED setup")
+		get_tree().quit(1)
+		return
+	var expected: Dictionary = {}
+	for peer_id: int in _players.keys():
+		var state := (_players[peer_id] as Dictionary).get("state") as PlayerState
+		var weapon: WeaponData = NETWORK_SMG if peer_id == 1 else NETWORK_SHOTGUN
+		state.equipment["primary"] = weapon
+		state.weapon_magazines[weapon.item_id] = 7 if peer_id == 1 else 5
+		state.support_item = Whitelist.NETWORK_ADRENALINE
+		expected[peer_id] = state.to_dict()
+	Engine.set_meta("safehouse_wipe_expected", expected)
+	# 刻意不手动捕获：必须由 Client 请求切图触发生产端出门快照。
+
+
+func _auto_safehouse_wipe_summary_hidden() -> bool:
+	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var summary: Node = map.find_child("ChapterSummary", true, false)
+	if summary != null and summary.visible:
+		printerr("[NetworkWorld] AUTO_SAFEHOUSE_WIPE_FAILED repeated_summary")
+		get_tree().quit(1)
+		return false
+	return true
+
+
+func _auto_finish_starting_safehouse_summary() -> void:
+	var summary: Node = MAP_SCENE_QUERY.get_map_root(get_tree()).find_child("ChapterSummary", true, false)
+	if summary != null and summary.visible:
+		# 用例直接从结尾安全屋起步，先完成原有总结，不能带着暂停状态强行换图。
+		summary.call("_finish_summary")

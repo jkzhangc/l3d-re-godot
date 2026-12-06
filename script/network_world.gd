@@ -448,6 +448,7 @@ func _ready() -> void:
 
 	if net.is_host:
 		_host_initialize_world()
+		Global.capture_departure_checkpoint()
 	else:
 		# 先接管地图预置 Player，阻止其继续执行离线状态机；随后才告知 Host 场景已就绪。
 		_client_initialize_world()
@@ -524,6 +525,12 @@ func _on_scene_transition_started(target_scene_path: String) -> void:
 	## 两端在同一可靠 start_game RPC 内进入静默期，保留旧树短暂排空此前的 RPC。
 	if _scene_transitioning:
 		return
+	# Client 发起的传送也经这里；不能仅在 TeleportPoint 的 Host 本地分支捕获。
+	if _wipe_active:
+		# 两端都跳过重复章节总结；Client 不持有 Host 的 checkpoint。
+		Global.suppress_chapter_summary_on_scene(target_scene_path)
+	elif net.is_host:
+		Global.capture_departure_checkpoint()
 	_scene_transitioning = true
 	if _finale_service != null:
 		_finale_service.cancel()
@@ -1126,8 +1133,8 @@ func _trigger_host_team_wipe() -> void:
 	print("[NetworkWorld] HOST_TEAM_WIPE players=%d" % _players.size())
 
 
-## Host：黑屏淡出 + 停留结束后，重置会话 PlayerState（全员满血 —— 倒地/死亡
-## 是场景运行时状态，不跨场景持久化），再复用既有切图协议重载本章。
+## Host：黑屏淡出 + 停留结束后，恢复安全屋的完整 PlayerState 快照，
+## 再复用既有切图协议返回安全屋（倒地/死亡 entry 随旧世界销毁）。
 ## Client 不需要单独的重启指令：request_scene_change 会经 start_game 广播，
 ## 双端按同一 serial 走"静默 → ack → flush → 换图"流程。
 func _update_host_wipe() -> void:
@@ -1136,12 +1143,19 @@ func _update_host_wipe() -> void:
 	if Time.get_ticks_msec() - _wipe_started_msec < int((WIPE_FADE_SECONDS + WIPE_HOLD_SECONDS) * 1000.0):
 		return
 	_wipe_restart_requested = true
-	for value: Variant in _players.keys():
-		var state := (_players[int(value)] as Dictionary).get("state") as PlayerState
-		if state:
-			state.current_hp = state.get_max_hp()
-	print("[NetworkWorld] HOST_TEAM_WIPE_RESTART scene=%s hp_reset=done" % _scene_path)
-	net.request_scene_change(_scene_path)
+	var target: String = Global.get_checkpoint_scene()
+	if target.is_empty():
+		target = _scene_path
+	Global.restore_checkpoint()
+	# 没有快照的旧会话仍需兜底复活；正常路径使用完整快照而非只补 HP。
+	if Global.checkpoint.is_empty():
+		for entry: Dictionary in _players.values():
+			var state := entry.get("state") as PlayerState
+			if state:
+				state.current_hp = state.get_max_hp()
+	Global.suppress_chapter_summary_on_scene(target)
+	print("[NetworkWorld] HOST_TEAM_WIPE_RESTART scene=%s checkpoint_restored=true" % target)
+	net.request_scene_change(target)
 
 
 ## 团灭黑屏表现：authority + call_local，Host 与所有 Client 各自本地建遮罩。
@@ -1717,10 +1731,7 @@ func _register_host_player(peer_id: int, node: CharacterBody2D, is_preplaced: bo
 		state.current_hp = state.get_max_hp()
 	state.owner_peer_id = peer_id
 	node.configure_network_entity(peer_id, peer_id)
-	if _is_network_regression_loadout():
-		_configure_network_loadout(state, node)
-	else:
-		node.exit_weapon_mode()
+	node.exit_weapon_mode()
 	# PlayerSpawnSlot 的编号与网络座位号一一对应，不能使用当前 _players.size()：
 	# 掉线/重连和 Client 预置玩家初始化都会让字典顺序与座位号不同。
 	var seat_index := _ensure_player_state_seat(state)
@@ -1732,6 +1743,9 @@ func _register_host_player(peer_id: int, node: CharacterBody2D, is_preplaced: bo
 	_attach_player_nameplate(node, peer_id, seat_index)
 	# Host 也走同一套表现初始化，保证新实体的角色、HP 和朝向与 PlayerState 一致。
 	node.apply_network_spawn_state(state.character, state.current_hp, node.global_position, state.facing, true)
+	# 角色绑定必须先于任何举枪渲染，避免新建镜像以「无角色」查武器图。
+	if _is_network_regression_loadout():
+		_configure_network_loadout(state, node)
 	if peer_id == net.my_peer_id:
 		_set_local_player(node, seat_index)
 	_players[peer_id] = {
@@ -4755,6 +4769,10 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 
 	var state := entry.get("state") as PlayerState
 	var character := _load_character(str(public_state.get("character_path", "")))
+	# 首个快照可能已举枪：必须先绑定角色，再读取角色专属武器行走图。
+	# 仅初始化新实体，不重置已有实体的预测/插值与动画。
+	if created:
+		node.apply_network_spawn_state(character, float(public_state.get("hp", node.current_hp)), _packet_position(public_state), int(public_state.get("facing", 0)), true)
 	if state:
 		if character:
 			state.character = character
@@ -4882,7 +4900,7 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 			elif established:
 				node.apply_network_resync_state(character, spawn_position, int(public_state.get("facing", 0)))
 				resync_position_applied = true
-			else:
+			elif not created:
 				node.apply_network_spawn_state(character, float(public_state.get("hp", node.current_hp)), spawn_position, int(public_state.get("facing", 0)), true)
 		var is_dead := bool(public_state.get("dead", false))
 		node.apply_network_health_state(float(public_state.get("hp", node.current_hp)), is_dead, not snap)

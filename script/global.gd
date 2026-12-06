@@ -1861,6 +1861,21 @@ func capture_checkpoint() -> void:
 		scene_path, seat_clones.size(), Players.get_active_state().describe(),
 	])
 
+## 安全屋出门前刷新物资快照；普通传送点不能把死亡锚点覆盖成战斗地图。
+## 无安全屋的独立测试图仍允许建立一次初始锚点，避免无快照死档。
+func capture_departure_checkpoint() -> void:
+	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	if map == null:
+		return
+	var path: String = map.scene_file_path
+	if checkpoint.is_empty() or is_safehouse_scene(path):
+		capture_checkpoint()
+
+
+func is_safehouse_scene(path: String) -> bool:
+	return "安全屋" in path or "safe" in path.get_file().to_lower()
+
+
 ## 返回 checkpoint 中的安全屋场景路径（用于死亡后切回安全屋）
 func get_checkpoint_scene() -> String:
 	return checkpoint.get("scene_path", "")
@@ -1884,11 +1899,29 @@ func restore_checkpoint() -> void:
 	if checkpoint.is_empty():
 		print("[Checkpoint] 无 checkpoint，保持当前状态")
 		return
+	var net_session: Node = get_node_or_null("/root/Net")
+	var online_host: bool = net_session != null and net_session.is_online_session() and net_session.is_host
 	var seat_clones: Array = checkpoint.get("seats", [])
 	if not seat_clones.is_empty():
 		Players.clear_seats()
 		for s: PlayerState in seat_clones:
+			# 旧快照中的已离线玩家不得复活成幽灵座位。
+			if online_host and s.owner_peer_id not in net_session.get_peer_ids():
+				continue
 			Players.add_seat(s.clone())
+		if online_host:
+			# 中途加入者没有安全屋快照，按大厅角色初始装备归队，不保留死亡时物资。
+			for peer_id: int in net_session.get_peer_ids():
+				if Players.find_seat_by_owner_peer_id(peer_id) >= 0:
+					continue
+				var path: String = net_session.get_player_character_path(peer_id)
+				if path.is_empty():
+					path = Players.DEFAULT_CHARACTER_PATH
+				var character: CharacterData = load(path) as CharacterData
+				var state := PlayerState.new()
+				state.init_from_character(character.duplicate() as CharacterData, path)
+				state.owner_peer_id = peer_id
+				Players.add_seat(state)
 		Players.seats_authored = true
 		Players.active_seat_index = clampi(
 			checkpoint.get("active_seat_index", 0), 0, Players.seat_count() - 1

@@ -26,7 +26,7 @@ const _CORE_CHARACTER_RESOURCES := [
 	preload("res://object/character_suneo.tres"),
 	preload("res://object/character_shizuka.tres"),
 	preload("res://object/character_anyu.tres"),
-	#preload("res://object/character_doraemon.tres"),
+	preload("res://object/character_doraemon.tres"),
 ]
 
 
@@ -34,6 +34,8 @@ static func get_available_character_paths() -> Array[String]:
 	var paths: Array[String] = []
 	for resource: Resource in _CORE_CHARACTER_RESOURCES:
 		if resource is CharacterData:
+			if not _is_character_visible(resource as CharacterData):
+				continue
 			_add_path_once(paths, resource.resource_path)
 		else:
 			push_warning("[角色目录] 正式角色资源不是 CharacterData: %s" % resource.resource_path)
@@ -45,15 +47,14 @@ static func get_available_character_paths() -> Array[String]:
 		dir.list_dir_begin()
 		var file_name := dir.get_next()
 		while not file_name.is_empty():
-			## 暂时屏蔽哆啦A梦
-			if file_name.begins_with("character_") and file_name.ends_with(".tres") and file_name != "character_doraemon.tres":
+			if file_name.begins_with("character_") and file_name.ends_with(".tres"):
 				discovered_paths.append("res://object/" + file_name)
 			file_name = dir.get_next()
 		dir.list_dir_end()
 		discovered_paths.sort()
 		for path: String in discovered_paths:
 			var discovered: Resource = load(path)
-			if discovered is CharacterData:
+			if discovered is CharacterData and _is_character_visible(discovered as CharacterData):
 				_add_path_once(paths, path)
 	else:
 		push_warning("[角色目录] 无法枚举 res://object；继续使用预置角色清单")
@@ -69,6 +70,10 @@ static func load_available_characters() -> Array[CharacterData]:
 		else:
 			push_warning("[角色目录] 跳过无效角色资源: %s" % path)
 	return characters
+
+
+static func _is_character_visible(character: CharacterData) -> bool:
+	return not character.debug_only or (OS.is_debug_build() and Global.debug_enabled)
 
 
 static func _add_path_once(paths: Array[String], path: String) -> void:
