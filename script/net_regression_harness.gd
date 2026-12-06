@@ -24,6 +24,11 @@ func _capture_client_input(delta: float, blocked: bool = false) -> void:
 		submit_input.rpc_id(1, Vector2.ZERO if blocked else (_auto_input_override as Vector2), false)
 
 
+# 同一测试方向必须同时进入生产本地预测与发包路径；只发 RPC 会让 Client 本地始终判为静止。
+func _read_local_direction() -> Vector2:
+	return (_auto_input_override as Vector2) if _auto_input_override != null else super._read_local_direction()
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func auto_prepare_melee_fixture() -> void:
 	if not net.is_host or _get_network_primary_loadout_weapon() == null:
@@ -899,6 +904,35 @@ func _run_auto_client_feature_test() -> void:
 			facing_after_unlock.x,
 			facing_after_unlock.y,
 		])
+		return
+	# 真实 ENet：Client 请求推击，Host 权威处理并回放；必须等到确实开始，避免漏测。
+	_auto_input_override = Vector2.ZERO
+	shove_request.rpc_id(1, local_node.global_position)
+	deadline = Time.get_ticks_msec() + 2000
+	while not local_node.is_shove_mode_active() and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.01).timeout
+	if not local_node.is_shove_mode_active():
+		printerr("[NetworkWorld] AUTO_FEATURE_CLIENT_POSE_FAILED shove_not_started")
+		return
+	await get_tree().create_timer(active_weapon.get_shove_total_duration() + 0.40).timeout
+	var shove_clean: bool = not local_node.is_shove_mode_active() and not local_node.is_facing_locked()
+	var pose_frames: Array[Rect2] = []
+	test_direction = Vector2.DOWN if local_node.get_facing_vector() != Vector2.DOWN else Vector2.UP
+	_auto_input_override = test_direction
+	for _sample: int in 12:
+		await get_tree().create_timer(0.05).timeout
+		if not pose_frames.has(local_node.sprite.region_rect):
+			pose_frames.append(local_node.sprite.region_rect)
+	var shove_turns: bool = local_node.get_facing_vector().is_equal_approx(test_direction)
+	_auto_input_override = Vector2.ZERO
+	weapon_toggle_request.rpc_id(1)
+	await get_tree().create_timer(transition_wait).timeout
+	var lower_clean: bool = not local_node.is_weapon_mode_active() and not local_node.is_facing_locked() and not local_node.is_shove_mode_active()
+	_auto_input_override = null
+	submit_input.rpc_id(1, Vector2.ZERO, false)
+	print("[NetworkWorld] AUTO_FEATURE_CLIENT_POSE_COMPLETE shove_clean=%s turns=%s frames=%s lower_clean=%s" % [shove_clean, shove_turns, pose_frames.size(), lower_clean])
+	if not shove_clean or not shove_turns or pose_frames.size() < 2 or not lower_clean:
+		printerr("[NetworkWorld] AUTO_FEATURE_CLIENT_POSE_FAILED")
 		return
 	print("[NetworkWorld] AUTO_FEATURE_CLIENT_COMPLETE throwable=true revive=true transition=true facing_lock=true")
 	await get_tree().create_timer(0.20).timeout

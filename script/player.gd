@@ -273,6 +273,8 @@ var _network_attack_token: int = 0
 var _network_reload_was_facing_locked: bool = false
 ## 联机推击前是否举着武器：不举武器也能推（2026-10-30），推完要回到原姿态。
 var _network_shove_was_weapon_mode: bool = false
+## 推击临时锁与玩家主动锁分开记账；完成或被新姿态抢占时仅释放临时锁。
+var _network_shove_temporary_facing_lock: bool = false
 
 var _tp_regen_timer: float = 0.0
 
@@ -1222,6 +1224,8 @@ func _find_network_world_for_barrel() -> Node:
 
 
 func enter_weapon_mode(wd: WeaponData) -> void:
+	# 新姿态接管时清理被 token 打断的推击及其临时锁。
+	_clear_shove_mode()
 	_weapon_mode = true
 	_weapon_data = wd
 	_current_weapon_char_idx = wd.get_raise_char_sequence()[0]
@@ -1236,6 +1240,7 @@ func enter_weapon_mode(wd: WeaponData) -> void:
 
 
 func exit_weapon_mode() -> void:
+	_clear_shove_mode()
 	_weapon_mode = false
 	_weapon_data = null
 	_current_weapon_char_idx = 0
@@ -1447,8 +1452,9 @@ func play_network_reload_presentation(wd: WeaponData, loaded_count: int) -> void
 		return
 	_network_attack_token += 1
 	var token := _network_attack_token
-	_network_reload_was_facing_locked = is_facing_locked()
+	# 先释放被打断推击的临时锁，再记录玩家主动锁；否则换弹会继承临时锁。
 	enter_weapon_mode(wd)
+	_network_reload_was_facing_locked = is_facing_locked()
 	player_in_weapon_state = true
 	if _network_reload_was_facing_locked:
 		lock_facing()
@@ -1461,11 +1467,15 @@ func play_network_shove_presentation(wd: WeaponData) -> void:
 		return
 	_network_attack_token += 1
 	var token := _network_attack_token
-	_network_shove_was_weapon_mode = _weapon_mode
+	# 连续推击可能在上一段表现收尾前到达，不把临时举枪误当玩家原本举枪。
+	_network_shove_was_weapon_mode = _network_shove_was_weapon_mode if _shove_mode else _weapon_mode
 	enter_weapon_mode(wd)
 	player_in_weapon_state = true
 	enter_shove_mode()
-	lock_facing()
+	# 判定方向已由 Host 在出手时捕获：只在本段推击期间锁向。
+	if not is_facing_locked():
+		_network_shove_temporary_facing_lock = true
+		lock_facing()
 	call_deferred("_run_network_shove_presentation", token, wd)
 
 
@@ -1687,9 +1697,17 @@ func enter_shove_mode() -> void:
 
 
 ## 退出推击模式：恢复武器行走图
-func exit_shove_mode() -> void:
+func _clear_shove_mode() -> void:
 	_shove_mode = false
 	_shove_texture = null
+	if _network_shove_temporary_facing_lock:
+		_network_shove_temporary_facing_lock = false
+		unlock_facing()
+
+
+## 退出推击模式，恢复正常行走图。
+func exit_shove_mode() -> void:
+	_clear_shove_mode()
 	_refresh_sprite()
 
 
@@ -1944,8 +1962,7 @@ func refresh_after_switch() -> void:
 	_current_weapon_seq_idx = -1
 	_weapon_attack_pose = false
 	_melee_attack_stage = 1
-	_shove_mode = false
-	_shove_texture = null
+	_clear_shove_mode()
 	exit_throwable_mode()
 	if _facing_locked:
 		_facing_locked = false
