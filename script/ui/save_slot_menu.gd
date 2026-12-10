@@ -261,6 +261,10 @@ func _build_cell(cell: Control, idx: int) -> void:
 	head.size = Vector2(320, 46)
 	head.modulate = Color(0.95, 0.92, 0.80)
 	cell.add_child(head)
+	## 读档模式下，门禁不通过的档案（缺模组 / 版本不符）明确标出来，别让玩家白按。
+	if mode == Mode.LOAD and not bool(info.get("loadable", true)):
+		head.text = "档案 %d ★" % (idx + 1)
+		head.modulate = Color(1.0, 0.62, 0.50)
 	## 记录「档案 N」标签位置，供光标框对齐（原作把白框套在这一行上）
 	cell.set_meta("head_pos", head.position)
 	cell.set_meta("head_w", _text_width(head.text, FONT_ROW))
@@ -428,6 +432,16 @@ func _confirm() -> void:
 		if _hint != null:
 			_hint.text = "档案 %d 是空槽，无法读取" % (_cursor + 1)
 		return
+	if mode == Mode.LOAD:
+		var info: Dictionary = SAVE_MANAGER.slot_info(_cursor)
+		if not bool(info.get("loadable", true)):
+			## 门禁拒绝（缺模组 / 指纹不符 / 地图不在）—— 在进游戏之前说清楚。
+			Global.play_ui_sfx("cancel")
+			if _hint != null:
+				var reason: String = str(info.get("blocked_message", ""))
+				_hint.text = "档案 %d 无法读取：%s" % [_cursor + 1,
+					reason if not reason.is_empty() else "模组状态不一致"]
+			return
 	if mode == Mode.SAVE and SAVE_MANAGER.has_slot(_cursor) and _overwrite_armed != _cursor:
 		## 已有内容 → 要求二次确认（防手滑覆盖）
 		_arm_overwrite(_cursor)

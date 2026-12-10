@@ -2275,15 +2275,6 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	print("[NetworkWorld] HOST_SHOVE peer=%d weapon=%s" % [peer_id, wd.item_id])
 
 
-## 只由玩家成功中断当前推击时调用；不是远端 RPC，不解除其他动作的忙窗口。
-func cancel_shove_for_mukiri(node: Node2D) -> void:
-	if not is_instance_valid(net) or not net.is_host:
-		return
-	var peer_id: int = _peer_id_for_node(node)
-	if peer_id > 0:
-		_combat_busy_until_msec.erase(peer_id)
-
-
 func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vector2) -> void:
 	var token: int = node._network_attack_token
 	if not is_inside_tree():
@@ -2293,8 +2284,7 @@ func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vec
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout
 	if is_inside_tree() and is_instance_valid(node) and node.is_inside_tree() \
-			and token == node._network_attack_token and not node._is_dying \
-			and not node.is_mukiri_priority_active():
+			and token == node._network_attack_token and not node._is_dying:
 		_perform_host_shove(node, wd, facing)
 
 

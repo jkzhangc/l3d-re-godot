@@ -40,12 +40,16 @@ signal game_scene_ready_received(peer_id: int, scene_path: String)
 signal scene_transition_started(scene_path: String)
 ## UPnP 自动端口映射结果（Host 专用）。映射成功时广播外部地址，
 ## 大厅 UI 据此提示"把该地址告诉好友"；失败时给出改用内网穿透工具的提示。
+## 模组配置不一致（握手阶段拒绝 / 晚加入复核失败）。details 为字段级差异，供大厅显示。
+signal mod_mismatch(reason: String, details: Array)
 signal upnp_port_mapped(port: int, external_ip: String)
 signal upnp_mapping_failed(reason: String)
 
 ## v4（2026-11-01）：room_settings / hello_ack 增加 hazard_hurts_players 参数。
 ## v5（2026-11-02）：`sync_safehouse_dialogue` 增加第 3 页说话人 char_c。
-const PROTOCOL_VERSION := "l3d_main_v5_dialogue3"
+## v6（2026-12-09）：hello/hello_ack 增加 `mod_info`（指纹/顺序/gameplay 标记/API 版本），
+## 任一端不一致即拒绝进入；这是入口门禁之后的第二道协议级校验。
+const PROTOCOL_VERSION := "l3d_main_v6_mods"
 const DEFAULT_PORT := 27015
 const MAX_CLIENTS := 4
 ## ENet channel 0 保留 reliable；1=玩家热状态，2=敌人/世界热状态。
@@ -56,11 +60,16 @@ const SCENE_TRANSITION_FLUSH_SECONDS := 0.25
 ## UPnP 端口映射在路由器上显示的描述名。
 const UPNP_MAPPING_DESCRIPTION := "nobita-l4d-udp"
 const DEFAULT_CHARACTER_PATH := CharacterCatalog.DEFAULT_CHARACTER_PATH
+## 模组联机门禁：启用任意模组时**开房与加入同时拒绝**（不提供"以原版加入"）。
+## 未引导/未启用模组 = 原版，恒放行；判定集中在 mod_bootstrap，这里只做入口硬拦。
+const MOD_BOOTSTRAP = preload("res://script/mod/mod_bootstrap.gd")
 
 var is_host := false
 var my_peer_id := 1
 var player_name := "玩家"
 var handshake_ok := false
+## 最近一次被模组门禁拒绝的原因（UI 直读；成功后清空）。空串 = 不是门禁拒绝。
+var mod_gate_reason: String = ""
 ## 房间级运行时选项，不落盘；直接赋值也必须经过 Host 权限校验。
 var friendly_fire_enabled: bool = false:
 	get:
@@ -181,9 +190,26 @@ func is_online_session() -> bool:
 func _create_peer() -> MultiplayerPeer:
 	return ENetMultiplayerPeer.new()
 
+## ── 模组联机门禁（2026-12-09）──
+## 【为什么放在 leave() 之前】leave() 会拆掉当前连接；若先拆再报"不支持模组联机"，
+## 玩家会在没有提示的情况下被踢出已有房间。门禁必须在任何副作用之前。
+## 返回 ERR_UNAVAILABLE 表示被拒；原因写 `mod_gate_reason` 供大厅直接显示。
+func _check_mod_gate(action: String) -> Error:
+	var gate: Dictionary = MOD_BOOTSTRAP.net_gate(action)
+	if bool(gate.get("ok", true)):
+		mod_gate_reason = ""
+		return OK
+	mod_gate_reason = str(gate.get("reason", "启用模组时暂不支持联机"))
+	print("[Net] MOD_GATE_BLOCKED action=%s reason=%s" % [action, mod_gate_reason])
+	return ERR_UNAVAILABLE
+
+
 ## 创建 Host（服务器也是本地玩家）。成功后立即建立本机玩家名单和默认角色记录；
 ## 远端玩家仍须通过 hello 握手才会出现在会话表中。
 func host_game(port: int = DEFAULT_PORT) -> Error:
+	var gate_err: Error = _check_mod_gate("host")
+	if gate_err != OK:
+		return gate_err
 	leave()
 	var peer := _create_peer() as ENetMultiplayerPeer
 	var err := peer.create_server(port, MAX_CLIENTS, ENET_CHANNEL_COUNT)
@@ -208,6 +234,9 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 ## 创建 Client 连接。这里只发起 ENet 连接，不代表已进入可游戏状态；
 ## _on_connected_to_server() 发送 hello，待 hello_ack 后 handshake_ok 才会变为 true。
 func join_game(address: String, port: int = DEFAULT_PORT) -> Error:
+	var gate_err: Error = _check_mod_gate("join")
+	if gate_err != OK:
+		return gate_err
 	leave()
 	var peer := _create_peer() as ENetMultiplayerPeer
 	var err := peer.create_client(address.strip_edges(), port, ENET_CHANNEL_COUNT)
@@ -437,10 +466,30 @@ func room_settings(friendly_fire: bool, hazard_hurts_players: bool) -> void:
 
 # ---------------------------------------------------------------- handshake
 
+## 本机握手载荷：未引导/原版 = 空指纹 + 空顺序。
+func _mod_handshake_info() -> Dictionary:
+	return MOD_BOOTSTRAP.handshake_payload()
+
+
+## 握手比对并广播差异。返回 true = 不一致（调用方必须断开/离房）。
+## 【为什么两端都比】只靠 Host 拒绝，客户端会停在"已连接但永远不握手"的黑屏；
+## 只靠 Client 拒绝，Host 会留下一个幽灵玩家位。两端各判一次，失败原因都进 `mod_gate_reason`。
+func _reject_mod_mismatch(peer_id: int, mod_info: Dictionary) -> bool:
+	var result: Dictionary = MOD_BOOTSTRAP.compare_handshake(null, mod_info)
+	if bool(result.get("ok", false)):
+		return false
+	var reason: String = str(result.get("reason", "模组配置不一致"))
+	var details: Array = result.get("mismatches", [])
+	mod_gate_reason = reason
+	printerr("[Net] MOD_MISMATCH peer=%d reason=%s" % [peer_id, reason])
+	mod_mismatch.emit(reason, details)
+	return true
+
+
 ## Client → Host 的首个握手包。Host 从 RPC sender 取得 peer_id，而非相信客户端自报身份；
-## 版本或昵称不合规时不把该连接写入玩家列表。
+## 版本、昵称或模组配置不合规时不把该连接写入玩家列表。
 @rpc("any_peer", "call_remote", "reliable")
-func hello(version: String, name: String) -> void:
+func hello(version: String, name: String, mod_info: Dictionary = {}) -> void:
 	if not is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -450,9 +499,12 @@ func hello(version: String, name: String) -> void:
 		printerr("[Net] reject peer=%d protocol=%s expected=%s" % [sender, version, PROTOCOL_VERSION])
 		multiplayer.disconnect_peer(sender)
 		return
+	if _reject_mod_mismatch(sender, mod_info):
+		multiplayer.disconnect_peer(sender)
+		return
 	_player_names[sender] = _sanitize_name(name)
 	print("[Net] HANDSHAKE_OK peer=%d name=%s" % [sender, _player_names[sender]])
-	hello_ack.rpc_id(sender, PROTOCOL_VERSION, _player_names.duplicate(), _player_character_paths.duplicate(), _friendly_fire_enabled, _hazard_hurts_players_enabled)
+	hello_ack.rpc_id(sender, PROTOCOL_VERSION, _player_names.duplicate(), _player_character_paths.duplicate(), _friendly_fire_enabled, _hazard_hurts_players_enabled, _mod_handshake_info())
 	player_list.rpc(_player_names.duplicate())
 	player_character_list.rpc(_player_character_paths.duplicate())
 	player_list_changed.emit()
@@ -462,11 +514,16 @@ func hello(version: String, name: String) -> void:
 ## Client 不得直接修改它们，任何选择都必须回到 request_character_selection() 请求。
 @rpc("authority", "call_remote", "reliable")
 func hello_ack(version: String, names: Dictionary, character_paths: Dictionary,
-		friendly_fire: bool, hazard_hurts_players: bool = true) -> void:
+		friendly_fire: bool, hazard_hurts_players: bool = true,
+		mod_info: Dictionary = {}) -> void:
 	if not has_network() or is_host or multiplayer.get_remote_sender_id() != 1:
 		return
 	if version != PROTOCOL_VERSION:
 		printerr("[Net] bad handshake ack protocol=%s" % version)
+		leave()
+		return
+	if _reject_mod_mismatch(1, mod_info):
+		leave()
 		return
 	handshake_ok = true
 	_player_names = names.duplicate()
@@ -802,7 +859,7 @@ func _disconnect_multiplayer_signals() -> void:
 
 func _on_connected_to_server() -> void:
 	print("[Net] TRANSPORT_CONNECTED")
-	hello.rpc_id(1, PROTOCOL_VERSION, _sanitize_name(player_name))
+	hello.rpc_id(1, PROTOCOL_VERSION, _sanitize_name(player_name), _mod_handshake_info())
 	connection_established.emit()
 
 func _on_connection_failed() -> void:

@@ -337,3 +337,36 @@ static func _body_free(world_node: Node2D, pos: Vector2, probe_radius: float) ->
 		if rid.is_valid():
 			query.exclude = [rid]
 	return world_node.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## 按角色真实脚底形状检查静态障碍；不把围住玩家的敌人/队友算作卡墙。
+## inset 仅用于确认深度陷入；落点检查用完整形状。include_tiles=false 保留薄围栏旧判据。
+static func is_static_geometry_free(body: CharacterBody2D, pos: Vector2,
+		inset: float = 0.0, include_tiles: bool = true) -> bool:
+	if not is_instance_valid(body) or not body.is_inside_tree():
+		return true
+	var space: PhysicsDirectSpaceState2D = body.get_world_2d().direct_space_state
+	for child: Node in body.get_children():
+		var shape_node := child as CollisionShape2D
+		if shape_node == null or shape_node.disabled or shape_node.shape == null:
+			continue
+		var shape: Shape2D = shape_node.shape
+		if inset > 0.0 and shape is RectangleShape2D:
+			var rect := RectangleShape2D.new()
+			rect.size = Vector2(maxf(1.0, shape.size.x - inset * 2.0),
+				maxf(1.0, shape.size.y - inset * 2.0))
+			shape = rect
+		var query := PhysicsShapeQueryParameters2D.new()
+		query.shape = shape
+		query.transform = shape_node.global_transform
+		query.transform.origin += pos - body.global_position
+		# 4/8/16 是玩家、敌人和受击盒层；这里只检查实体静态障碍。
+		query.collision_mask = body.collision_mask & ~(4 | 8 | 16)
+		query.exclude = [body.get_rid()]
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		for hit: Dictionary in space.intersect_shape(query, 16):
+			var collider: Object = hit.get("collider")
+			if collider is StaticBody2D or (include_tiles and collider is TileMapLayer):
+				return false
+	return true

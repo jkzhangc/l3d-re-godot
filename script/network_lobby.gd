@@ -1,6 +1,7 @@
 extends Control
 
 const NATIVE_MENU_INPUT = preload("res://script/ui/native_menu_input.gd")
+const MOD_BOOTSTRAP = preload("res://script/mod/mod_bootstrap.gd")
 
 ## ── 架构定位 ──
 ## 系统：联机大厅 ｜ 层：表现（Control）
@@ -132,6 +133,7 @@ func _ready() -> void:
 	net.peer_joined.connect(_on_peer_joined)
 	net.peer_left.connect(_on_peer_left)
 	net.handshake_completed.connect(_on_handshake_completed)
+	net.mod_mismatch.connect(_on_mod_mismatch)
 	net.player_list_changed.connect(_refresh_ui)
 	net.player_character_list_changed.connect(_refresh_ui)
 	net.room_settings_changed.connect(_on_room_settings_changed)
@@ -466,6 +468,8 @@ var _settings_done_btn: Button = null
 ## 信息卡里的只读摘要（24 号，随设置变化重刷）
 var _summary_diff_label: Label = null
 var _summary_mod_label: Label = null
+## 第三行：本机模组数 + 指纹前 8 位（联机时对方要能一眼看出配置是否一致）。
+var _summary_mods_label: Label = null
 var _settings_open_btn: Button = null
 
 
@@ -562,6 +566,10 @@ func _build_room_summary() -> void:
 	_summary_mod_label.name = "RoomSummary2"
 	_summary_mod_label.clip_text = true
 	box.add_child(_summary_mod_label)
+	_summary_mods_label = Label.new()
+	_summary_mods_label.name = "RoomSummary3"
+	_summary_mods_label.clip_text = true
+	box.add_child(_summary_mods_label)
 	_settings_open_btn = Button.new()
 	_settings_open_btn.name = "RoomSettingsBtn"
 	_settings_open_btn.text = "房间设置…"
@@ -706,6 +714,24 @@ func _refresh_room_summary() -> void:
 			mods.append(str(Global.HORDE_MODIFIER_LABELS.get(key, key)))
 	_summary_mod_label.text = "附加：%s" % ("无" if mods.is_empty() else " / ".join(mods))
 	_summary_mod_label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.86))
+	if _summary_mods_label != null:
+		_summary_mods_label.text = mod_load_summary()
+		_summary_mods_label.add_theme_color_override("font_color",
+			Color(0.95, 0.80, 0.40) if MOD_BOOTSTRAP.snapshot().get("gameplay_modded", false) else Color(0.72, 0.76, 0.86))
+
+
+## 房间摘要里的模组行：数量 + 指纹前缀。联机门禁只看"有没有模组"，这里给的是可对账的同一份快照。
+func mod_load_summary() -> String:
+	var snapshot: Dictionary = MOD_BOOTSTRAP.snapshot()
+	var state: String = str(snapshot.get("state", ""))
+	if state == "SKIPPED":
+		return "模组：工具模式（未加载）"
+	if state == "FAILED":
+		return "模组：启动失败，需重启后再联机"
+	var order: Array = snapshot.get("order", [])
+	if order.is_empty():
+		return "模组：原版（无）"
+	return "模组：%d 个 · 指纹 %s（本版不支持联机）" % [order.size(), str(snapshot.get("short_fingerprint", ""))]
 
 
 ## 大厅 / 房间两个界面按"是否已连接"切换。
@@ -966,7 +992,7 @@ func _on_internet_join_requested(address: String, port: int, room_name: String) 
 	_log("正在加入互联网房间「%s」：%s:%d …" % [room_name, address, port])
 	var err: Error = net.join_game(address, port)
 	if err != OK:
-		_log("加入失败：%s" % error_string(err))
+		_log("加入失败：%s" % _net_error_text(err))
 		return
 	_set_connect_buttons_disabled(true)
 
@@ -988,9 +1014,10 @@ func _on_internet_create_requested(room_name: String, tunnel_address: String, tu
 
 	var err: Error = _host_game_with_room_settings(port)
 	if err != OK:
-		_log("创建房间失败：%s" % error_string(err))
+		var reason: String = _net_error_text(err)
+		_log("创建房间失败：%s" % reason)
 		if _internet_panel != null and _internet_panel.has_method("on_create_failed"):
-			_internet_panel.on_create_failed(error_string(err))
+			_internet_panel.on_create_failed(reason)
 		return
 	_connected = true
 
@@ -1701,7 +1728,7 @@ func _on_create_pressed() -> void:
 	var port := int(host_port_edit.value)
 	var err: Error = _host_game_with_room_settings(port)
 	if err != OK:
-		_log("创建房间失败：%s" % error_string(err))
+		_log("创建房间失败：%s" % _net_error_text(err))
 		return
 	_connected = true
 	_log("已创建房间（UDP 端口 %d），正在尝试 UPnP 端口映射 ..." % port)
@@ -1714,7 +1741,7 @@ func _on_join_pressed() -> void:
 	var port := int(port_edit.value)
 	var err: Error = net.join_game(ip_edit.text, port)
 	if err != OK:
-		_log("加入失败：%s" % error_string(err))
+		_log("加入失败：%s" % _net_error_text(err))
 		return
 	_log("正在加入 %s:%d ..." % [ip_edit.text, port])
 	_set_connect_buttons_disabled(true)
@@ -1841,6 +1868,19 @@ func _on_connection_failed() -> void:
 	_refresh_ui()
 
 
+## 握手阶段发现模组配置不一致：两侧都已被断开，这里只负责把原因说清楚，
+## 不能只显示"连接失败"——玩家会以为是网络问题而反复重试。
+func _on_mod_mismatch(reason: String, details: Array) -> void:
+	_connected = false
+	_log(reason)
+	if not details.is_empty():
+		var fields: Array[String] = []
+		for item: Variant in details:
+			fields.append(str((item as Dictionary).get("field", "?")))
+		_log("差异字段：%s（双方需安装同一批模组且顺序一致）" % ", ".join(fields))
+	_refresh_ui()
+
+
 func _on_server_disconnected() -> void:
 	_connected = false
 	_log("与主机断开连接")
@@ -1951,6 +1991,14 @@ func _set_connect_buttons_disabled(value: bool) -> void:
 	start_btn.disabled = true
 	leave_btn.disabled = value
 	character_select.disabled = true
+
+
+## 联机入口失败文案：被模组门禁拒绝时显示具体原因（如"启用 N 个模组"），
+## 否则退回引擎错误串。`mod_gate_reason` 只会在 `_check_mod_gate` 拒绝时非空。
+func _net_error_text(err: Error) -> String:
+	if net != null and str(net.mod_gate_reason) != "":
+		return str(net.mod_gate_reason)
+	return error_string(err)
 
 
 func _log(msg: String) -> void:

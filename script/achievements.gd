@@ -11,8 +11,29 @@ extends RefCounted
 ## 而不是只留一个全队总数。键 = `"座位:成就id"`；座位 -1 = **全队成就**（通关/无伤这类）。
 
 const SAVE_PATH := "user://achievements.json"
+## 模组档案的成就文件：与原版完全分离，避免模组玩法污染原版成就。
+const MODDED_SAVE_PATH := "user://achievements_modded.json"
 ## 实际使用的存档路径。默认即 SAVE_PATH；**可覆盖**（隔离测试 / 将来多存档位都靠它）。
 static var save_path: String = SAVE_PATH
+
+
+## 切换成就档案（原版 / 模组）。由 `mod_save_policy.attach_service()` 统一调用。
+## 只在目标路径变化时清空内存进度并重读 —— 不把原版进度带进模组档，也不把模组进度带回原版。
+static func set_profile(modded: bool) -> void:
+	var target: String = MODDED_SAVE_PATH if modded else SAVE_PATH
+	if save_path == target:
+		return
+	save_path = target
+	_loaded = false
+	_progress = {}
+	_unlocked = {}
+	_pending = []
+	load_progress()
+
+
+## 当前成就落盘路径（存档隔离门禁与 UI 只读查询）。
+static func profile_path() -> String:
+	return save_path
 
 ## ── 成就目录 ──
 ## 首批（2026-10-02）只做第一章可判定的子集；**2026-10-29 用户要求补全第二战役 + 不存档通关**。

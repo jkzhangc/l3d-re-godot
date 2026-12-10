@@ -1,12 +1,16 @@
 class_name SaveManager extends RefCounted
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const MOD_SAVE_POLICY := preload("res://script/mod/mod_save_policy.gd")
+const SAVE_GATE := preload("res://script/save_gate.gd")
+const CAMPAIGN_CATALOG := preload("res://script/campaign_catalog.gd")
 
 ## ── 架构定位 ──
 ## 系统：存档系统 ｜ 层：数据（RefCounted）
 ## 联机：仅单机 / Host 侧使用（存档点节点在联机会话里自移除，见 save_point.gd）
-## 职责：多槽位 JSON 存档读写（20 槽），格式 v2（seats 数组承载 per-player 状态）并兼容 v1 旧格式。
-## 依赖：PlayerState、ItemCodec；被 Global / 存档点菜单 / 标题画面调用
+## 职责：多槽位 JSON 存档读写（20 槽），格式 v3（seats + mod_state + campaign_id），兼容 v2/v1。
+## 依赖：PlayerState、ItemCodec、ModSavePolicy、SaveGate、CampaignCatalog；
+##       被 Global / 存档点菜单 / 标题画面调用
 
 ## 存档管理器 — 保存 / 加载游戏数据到 JSON 文件
 ##
@@ -15,18 +19,25 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ##      是**只读**的，写 `res://saves/` 会静默失败（此前 save_game 是死代码才没暴露）。
 ##   ② 每槽一个文件：`user://saves/slot_%02d.json`（slot_00 ~ slot_19）。
 ##
+## ★2026-12-09 模组存档隔离：槽位路径改由 `ModSavePolicy` 决定 ——
+##   原版 `user://saves/`、模组 `user://saves/modded/`；同一槽号互不覆盖。
+##   存档 v3 新增 `mod_state`（指纹 + 模组清单 + 单调 gameplay_modded）与 `campaign_id`；
+##   读档前一律先过 `SaveGate.check()`，门禁失败不改任何运行时状态。
+##
 ## 存档格式 v2：per-player 状态全部收在 seats 数组里（每项 = PlayerState.to_dict()），
 ## 顶层只放真正全局的东西（gold / 场景 / 战役 / 难度）。
 ##
 ## v1（无 save_version 字段）是旧格式：顶层单值 + 一个残缺的 team 数组。
-## 旧格式仍可读入（见 _load_legacy），但只写 v2。
+## 旧格式仍可读入（见 _load_legacy），但只写 v3。
 
-const SAVE_DIR: String = "user://saves/"
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 ## 存档槽位数量（用户 2026-10-03 定稿：16 → 能多就 20）。
-const SLOT_COUNT: int = 20
+const SLOT_COUNT: int = MOD_SAVE_POLICY.SLOT_COUNT
 ## 成就系统入口（「人生只有一次」= 全程不存档通关，判定钩子就在本文件）。
 const ACHIEVEMENTS := preload("res://script/achievements.gd")
+
+## 最近一次 save/load 的失败原因（供 UI 显示；成功时清空）。
+static var _last_error: Dictionary = {}
 
 
 # ═══════════════════════════════════════
@@ -34,13 +45,13 @@ const ACHIEVEMENTS := preload("res://script/achievements.gd")
 # ═══════════════════════════════════════
 
 static func slot_path(idx: int) -> String:
-	return SAVE_DIR + "slot_%02d.json" % clampi(idx, 0, SLOT_COUNT - 1)
+	return MOD_SAVE_POLICY.slot_path(idx)
 
 
 ## 备份路径：每次覆盖写主档前，把**上一份可解析的良好存档**留在这里。
 ## 主档损坏/截断时 `_read_raw` 回退到它，避免"JSON 一坏 = 进度永久清零"（旧实现静默返回 {}）。
 static func bak_path(idx: int) -> String:
-	return slot_path(idx) + ".bak"
+	return MOD_SAVE_POLICY.bak_path(idx)
 
 
 static func has_slot(idx: int) -> bool:
@@ -93,12 +104,17 @@ static func delete_slot(idx: int) -> bool:
 ## player_position（可选）：**玩家当时的真实站位**（2026-10-05）—— 读档优先落回这里，
 ##   避免落回存档点中心被 32×32 实体碰撞卡住。
 static func save_to_slot(idx: int, spawn_position: Variant = null, player_position: Variant = null) -> bool:
+	_last_error = {}
 	idx = clampi(idx, 0, SLOT_COUNT - 1)
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	if not MOD_SAVE_POLICY.ensure_dir():
+		_last_error = {"code": "save_dir_unavailable", "message": "无法创建存档目录：%s" % MOD_SAVE_POLICY.save_dir()}
+		push_error("[存档] %s" % str(_last_error["message"]))
+		return false
 
-	var scene_path: String = ""
-	if Global.get_tree() and MAP_SCENE_QUERY.get_map_root(Global.get_tree()):
-		scene_path = MAP_SCENE_QUERY.get_map_root(Global.get_tree()).scene_file_path
+	var tree: SceneTree = Global.get_tree()
+	var map: Node = MAP_SCENE_QUERY.get_map_root(tree) if tree != null else null
+	## 业务身份用 MapKey：基础图仍是源场景路径，运行时构建图是 `mod://…`。
+	var scene_path: String = MAP_SCENE_QUERY.get_map_key(tree) if map != null else ""
 
 	var seat_dicts: Array = []
 	for s: PlayerState in Players.seats:
@@ -117,11 +133,15 @@ static func save_to_slot(idx: int, spawn_position: Variant = null, player_positi
 		#   只存 count → 读档后 count>0 但 item=null → 喷雾用不了且每按一次白扣一支。
 		"team_spray_item": _encode_item(Players.team_spray_item) if Players.using_shared_spray_pool() else {},
 		"selected_campaign": Global.selected_campaign.resource_path if Global.selected_campaign else "",
+		## ★稳定战役身份（2026-12-09）：模组战役没有资源路径，读档改按 campaign_id 解析。
+		"campaign_id": _current_campaign_id(),
 		## ★存档槽位识别用（2026-11-24）：战役名与关卡短名在**保存当时**落盘。
 		## 为什么不只在读列表时从路径反推：地图文件日后改名 / 战役资源被换掉时，
 		## 旧档仍能显示玩家当时看到的那一行字（槽位列表的判据是"我当时存的哪一档"）。
 		"campaign_name": str(Global.selected_campaign.campaign_name) if Global.selected_campaign else "",
-		"map_label": CampaignData.level_label_for_scene(scene_path),
+		"map_label": _map_label_for_save(scene_path, map),
+		## ★模组状态（2026-12-09）：完整指纹 + 清单；gameplay_modded 为单调标记。
+		"mod_state": MOD_SAVE_POLICY.mod_state(),
 		"selected_difficulty": Global.selected_difficulty,
 		# ★开局附加参数（2026-10-31）：尸潮狂暴 / 强制不加压 / 关闭尸潮 —— 属于本局设置，
 		#   必须跟着存档走；读旧档（无此键）回落默认值。
@@ -170,6 +190,34 @@ static func save_to_slot(idx: int, spawn_position: Variant = null, player_positi
 	## 成就「人生只有一次」：本次战役只要保存过一次，通关时就不给。
 	ACHIEVEMENTS.on_save_used()
 	return true
+
+
+## 稳定战役身份：优先资源自带的 campaign_id；旧资源按目录映射反查。
+## 模组战役实例由 `mod_campaign.to_campaign_data()` 写入 campaign_id，resource_path 为空。
+static func _current_campaign_id() -> String:
+	var cd: CampaignData = Global.selected_campaign
+	if cd == null:
+		return ""
+	if not cd.campaign_id.is_empty():
+		return cd.campaign_id
+	return CAMPAIGN_CATALOG.campaign_id_for_resource_path(cd.resource_path)
+
+
+## 槽位列表的"地图"一行：基础图沿用关卡命名约定，运行时构建图取文档显示名。
+static func _map_label_for_save(scene_path: String, map: Node) -> String:
+	if scene_path.begins_with("mod://"):
+		var label: String = ""
+		if is_instance_valid(map) and map.has_meta("map_label"):
+			label = str(map.get_meta("map_label"))
+		if label.is_empty():
+			label = scene_path.get_file()
+		return label
+	return CampaignData.level_label_for_scene(scene_path)
+
+
+## 最近一次保存/读档的失败原因。
+static func last_error() -> Dictionary:
+	return _last_error.duplicate(true)
 
 
 ## 把现有主档转存为 .bak（仅在它可解析为 Dictionary 时）。
@@ -260,6 +308,14 @@ static func slot_info(idx: int) -> Dictionary:
 	info["timestamp"] = str(data.get("timestamp", ""))
 	info["timestamp_display"] = _format_timestamp(str(info["timestamp"]), idx)
 	info["save_version"] = int(data.get("save_version", 1))
+	## 模组标记与可读性（2026-12-09）：列表只读，不触发任何恢复动作。
+	var state_value: Variant = data.get("mod_state", {})
+	var state: Dictionary = state_value if state_value is Dictionary else {}
+	info["modded"] = bool(state.get("gameplay_modded", false))
+	var gate: Dictionary = SAVE_GATE.check(data)
+	info["loadable"] = bool(gate.get("ok", false))
+	info["blocked_code"] = str(gate.get("code", ""))
+	info["blocked_message"] = str(gate.get("message", ""))
 	return info
 
 
@@ -301,11 +357,21 @@ static func _format_timestamp(raw: String, idx: int) -> String:
 ## 加载槽位并**应用**到运行时（Players / Global）。
 ## 返回存档数据（含 scene_path / spawn_position）；无档返回 {}。
 static func load_slot(idx: int) -> Dictionary:
+	_last_error = {}
 	if not has_slot(idx):
+		_last_error = {"code": "slot_empty", "message": "槽位 %d 为空" % idx}
 		print("[存档] 槽位 %d 为空" % idx)
 		return {}
 	var data: Dictionary = _read_raw(idx)
 	if data.is_empty():
+		_last_error = {"code": "save_corrupted", "message": "槽位 %d 无法解析（主档与备份均损坏）" % idx}
+		return {}
+	## ★门禁必须在任何 Players/Global 修改与资源加载之前（2026-12-09）。
+	var gate: Dictionary = SAVE_GATE.check(data)
+	if not bool(gate.get("ok", false)):
+		_last_error = gate
+		push_error("[存档] 槽位 %d 门禁拒绝：%s（%s）"
+			% [idx, str(gate.get("code", "")), str(gate.get("message", ""))])
 		return {}
 
 	var version: int = int(data.get("save_version", 1))
@@ -340,9 +406,19 @@ static func load_slot(idx: int) -> Dictionary:
 		var director: Node = Global.get_node_or_null("/root/Director")
 		if director != null and director.has_method("roll_new_run_horde_track"):
 			director.call("roll_new_run_horde_track")
-	var campaign_path: String = data.get("selected_campaign", "")
-	if not campaign_path.is_empty() and ResourceLoader.exists(campaign_path):
-		Global.selected_campaign = load(campaign_path) as CampaignData
+	## 战役身份（2026-12-09）：v3 用稳定 campaign_id 解析；v2 旧档仍按资源路径。
+	## 模组战役没有 resource_path，只有 campaign_id，不能再走 `load(campaign_path)`。
+	var campaign_id: String = str(data.get("campaign_id", ""))
+	if not campaign_id.is_empty():
+		var resolved: Variant = CAMPAIGN_CATALOG.resolve(campaign_id)
+		if resolved is CampaignData:
+			Global.selected_campaign = resolved as CampaignData
+		else:
+			push_warning("[存档] 战役 ID 未解析（门禁应已拦截）：%s" % campaign_id)
+	else:
+		var campaign_path: String = data.get("selected_campaign", "")
+		if not campaign_path.is_empty() and ResourceLoader.exists(campaign_path):
+			Global.selected_campaign = load(campaign_path) as CampaignData
 	Global.selected_difficulty = data.get("selected_difficulty", 0)
 	## 附加参数（2026-10-31）：旧档没有该键 → 全部回落默认值（不会被上一次游戏的设置污染）。
 	Global.apply_horde_modifiers(data.get("horde_modifiers", {}))

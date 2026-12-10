@@ -150,7 +150,7 @@ func _apply_pending_arrival() -> void:
 	var tree := get_tree()
 	if not tree or not MAP_SCENE_QUERY.get_map_root(tree):
 		return
-	var arrival := Global.consume_pending_arrival(MAP_SCENE_QUERY.get_map_root(tree).scene_file_path)
+	var arrival := Global.consume_pending_arrival(MAP_SCENE_QUERY.get_map_key(tree))
 	if arrival.is_empty():
 		return
 	var arrival_id: String = str(arrival.get("id", ""))

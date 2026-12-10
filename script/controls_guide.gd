@@ -5,7 +5,7 @@ extends Control
 ## 联机：不涉及
 ## 职责：RM 窗口（角色选择/选择战役同款 WindowBg+WindowFrame）内滚动展示操作说明；
 ##       内容单一来源 = 工程根「操作说明.txt」（txt 也随发布带出，两处不会不同步）。
-##       键位行画像素键帽图标（代码绘制，无额外素材）；↑↓ 滚动，Z/Esc 返回标题。
+##       分类折叠 + 像素键帽；键盘/摇杆选择、确认展开，鼠标/触摸点按和拖动。
 ## 依赖：Global（字体/色表/阴影）、PanoramaBackdrop
 
 const TITLE_SCENE := "res://scene/title_screen.tscn"
@@ -26,6 +26,11 @@ const COLOR_SHEET_UID := "uid://b0colwtfjbllj"
 @export var keycap_min_size: Vector2 = Vector2(44, 32)
 
 var _content: Control = null
+var _scroll: ScrollContainer = null
+var _sections: Array[Dictionary] = []
+var _selected_section: int = 0
+var _nav_direction: int = 0
+var _nav_repeat: float = 0.0
 var _scroll_y: float = 0.0
 var _font: Font = null
 var _color_img: Image = null
@@ -114,7 +119,7 @@ func _build_window() -> void:
 		win.add_child(frame)
 
 	# 标题 + 分隔线（角色选择同款）
-	var title := _make_label("操作说明", 32, _text_color_index, _text_color_row, true)
+	var title := _make_label("操作说明", 36, _text_color_index, _text_color_row, true)
 	title.position = Vector2(28, 14)
 	win.add_child(title)
 	var sep := ColorRect.new()
@@ -123,82 +128,169 @@ func _build_window() -> void:
 	sep.size = Vector2(window_size.x - 40, 2)
 	win.add_child(sep)
 
-	# 滚动裁剪区
-	var clip := Control.new()
-	clip.name = "ScrollClip"
-	clip.position = Vector2(24, 68)
-	clip.size = Vector2(window_size.x - 48, window_size.y - 68 - 44)
-	clip.clip_contents = true
-	win.add_child(clip)
+	var intro := _make_label("先选分类，再展开查看；各分类可独立收起。", 24,
+		_text_color_index, _text_color_row, false)
+	intro.position = Vector2(28, 76)
+	win.add_child(intro)
+	var expand := _make_toolbar_button("全部展开", Vector2(624, 68))
+	expand.pressed.connect(_set_all_sections.bind(true))
+	win.add_child(expand)
+	var collapse := _make_toolbar_button("全部收起", Vector2(772, 68))
+	collapse.pressed.connect(_set_all_sections.bind(false))
+	win.add_child(collapse)
+	var back := _make_toolbar_button("返回", Vector2(772, 12))
+	back.pressed.connect(_go_back)
+	win.add_child(back)
 
-	# 内容容器：VBox 自动排版（2026-09-14 修复手算行高导致的文字重叠），
-	# 滚动 = 平移本容器；高度由 VBox 依据子项实际布局自行计算。
+	# 原生滚动容器支持滚轮、滚动条与手机拖动，不手动补触摸坐标。
+	_scroll = ScrollContainer.new()
+	_scroll.name = "ScrollClip"
+	_scroll.position = Vector2(24, 124)
+	_scroll.size = Vector2(window_size.x - 48, window_size.y - 204)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = false
+	_scroll.scroll_deadzone = 12
+	win.add_child(_scroll)
 	var flow := VBoxContainer.new()
 	flow.name = "Content"
-	flow.position = Vector2(6, 8)
-	flow.size = Vector2(clip.size.x - 12, 0)
-	flow.add_theme_constant_override("separation", 6)
-	clip.add_child(flow)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("separation", 12)
+	_scroll.add_child(flow)
 	_content = flow
-
 	_parse_and_build(GUIDE_TXT_PATH)
 
-	# 底部提示（文案按平台取：手机用摇杆 / 取消按钮的说法）
-	var hint_text: String = "摇杆 滚动    %s 返回" % Global.key_hint(&"取消键") if _is_mobile \
-		else "↑↓ 滚动    Z / Esc 返回"
-	var hint := _make_label(hint_text, 20, _text_color_index, _text_color_row, true)
-	hint.position = Vector2(24, window_size.y - 36)
+	var hint_text: String = "摇杆上下：选择 / 滚动　确认：展开 / 收起　取消：返回" if _is_mobile \
+		else "↑↓ 选择 / 滚动　Z 展开 / 收起　← 收起　→ 展开　X / Esc 返回"
+	var hint := _make_label(hint_text, 24, _text_color_index, _text_color_row, false)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.position = Vector2(28, window_size.y - 68)
+	hint.size = Vector2(window_size.x - 56, 56)
 	win.add_child(hint)
 
 
-## 解析 txt 并构建行内容（VBox 自动排版）。行类型：
-##   【xxx】 → 段落标题（强调色）；[KEY] desc → 键帽行；· xxx → 普通行；
-##   ==== 装饰线与首行大标题 → 跳过；空行 → 小间隔。
-## 平台标记（2026-09-30）：`@pc ` 仅桌面显示，`@phone ` 仅手机显示 ——
-## 键盘专属条目（Ctrl 慢走 / Shift 举枪 / F1 日志）在手机上无法操作，提示也不该出现。
+func _make_toolbar_button(text: String, pos: Vector2) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.position = pos
+	button.size = Vector2(136, 40)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_override("font", _font)
+	button.add_theme_font_size_override("font_size", 24)
+	return button
+
+
+## TXT 是游戏内和随包说明的唯一来源；每个【标题】成为独立可折叠分类。
 func _parse_and_build(path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		printerr("[操作说明] 读取失败: %s" % path)
-		var err_line := _make_plain_label("操作说明文件缺失：%s" % path, 860.0)
-		_content.add_child(err_line)
+		_content.add_child(_make_plain_label("操作说明暂时无法读取，请返回重试。", _content_width()))
 		return
-	var first_content_skipped := false
+	var body: VBoxContainer = null
+	var title_skipped := false
 	while not f.eof_reached():
-		var raw: String = f.get_line()
-		var line: String = raw.strip_edges()
-		if line.is_empty():
-			_content.add_child(_make_spacer(8.0))
-			continue
-		if line.begins_with("="):
+		var line: String = f.get_line().strip_edges()
+		if line.is_empty() or line.begins_with("="):
 			continue
 		if line.begins_with("@pc") or line.begins_with("@phone"):
 			var only_phone: bool = line.begins_with("@phone")
 			if _is_mobile != only_phone:
 				continue
 			line = line.substr(6 if only_phone else 3).strip_edges()
-			if line.is_empty():
-				continue
-		if not first_content_skipped:
-			first_content_skipped = true  # 首行大标题（窗口已有自己的标题）
+		if not title_skipped:
+			title_skipped = true
 			continue
 		if line.begins_with("【"):
-			_content.add_child(_make_spacer(section_gap))
-			var head := _make_label(line, 24, _accent_color_index, _accent_color_row, true)
-			_content.add_child(head)
-		elif line.begins_with("["):
-			var close := line.find("]")
-			if close > 1:
-				_content.add_child(_build_keycap_row(
-					line.substr(1, close - 1).strip_edges(),
-					_localize_inline(line.substr(close + 1).strip_edges())))
-			else:
-				_content.add_child(_make_plain_label(_localize_inline(line), _content_width()))
-		elif line.begins_with("·"):
-			_content.add_child(_make_plain_label(
-				_localize_inline(line.substr(1).strip_edges()), _content_width()))
+			body = _add_section(line.trim_prefix("【").trim_suffix("】"))
+			continue
+		if body == null:
+			continue
+		if line.begins_with("[") and line.find("]") > 1:
+			var close: int = line.find("]")
+			body.add_child(_build_keycap_row(line.substr(1, close - 1),
+				_localize_inline(line.substr(close + 1).strip_edges())))
 		else:
-			_content.add_child(_make_plain_label(_localize_inline(line), _content_width()))
+			body.add_child(_make_plain_label(
+				_localize_inline(line.trim_prefix("·").strip_edges()), _content_width()))
+	_select_section(0)
+
+
+func _add_section(title: String) -> VBoxContainer:
+	var index: int = _sections.size()
+	var section := VBoxContainer.new()
+	section.name = "Section%d" % index
+	section.add_theme_constant_override("separation", 8)
+	_content.add_child(section)
+	var header := Button.new()
+	header.name = "Header"
+	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	header.custom_minimum_size.y = 52
+	header.focus_mode = Control.FOCUS_NONE
+	header.add_theme_font_override("font", _font)
+	header.add_theme_font_size_override("font_size", 24)
+	header.pressed.connect(_toggle_section.bind(index))
+	section.add_child(header)
+	var margin := MarginContainer.new()
+	margin.name = "BodyMargin"
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	section.add_child(margin)
+	var body := VBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", 10)
+	margin.add_child(body)
+	_sections.append({"title": title, "header": header, "body": margin, "expanded": index == 0})
+	_refresh_section(index)
+	return body
+
+
+func _refresh_section(index: int) -> void:
+	var section: Dictionary = _sections[index]
+	var expanded: bool = section["expanded"]
+	section["body"].visible = expanded
+	var header: Button = section["header"]
+	header.text = "  %s  %02d  %s" % ["▼" if expanded else "▶", index + 1, section["title"]]
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.14, 0.23, 0.28, 0.96) if index == _selected_section else Color(0.09, 0.12, 0.17, 0.94)
+	style.border_color = Color(0.5, 0.85, 0.82) if index == _selected_section else Color(0.28, 0.37, 0.46)
+	style.set_border_width_all(2 if index == _selected_section else 1)
+	style.set_content_margin_all(8)
+	header.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.2, 0.32, 0.36, 0.98)
+	header.add_theme_stylebox_override("hover", hover)
+	header.add_theme_stylebox_override("pressed", hover)
+
+
+func _select_section(index: int) -> void:
+	if _sections.is_empty():
+		return
+	var previous: int = _selected_section
+	_selected_section = clampi(index, 0, _sections.size() - 1)
+	_refresh_section(previous)
+	_refresh_section(_selected_section)
+	_ensure_selected_visible.call_deferred()
+
+
+func _toggle_section(index: int) -> void:
+	_select_section(index)
+	_sections[index]["expanded"] = not _sections[index]["expanded"]
+	_refresh_section(index)
+	_ensure_selected_visible.call_deferred()
+
+
+func _set_all_sections(expanded: bool) -> void:
+	for i: int in _sections.size():
+		_sections[i]["expanded"] = expanded
+		_refresh_section(i)
+	_ensure_selected_visible.call_deferred()
+
+
+func _ensure_selected_visible() -> void:
+	# VBox 的隐藏/展开布局延后一帧；收起长文后滚动范围也会由原生控件收敛。
+	await get_tree().process_frame
+	if is_inside_tree() and not _sections.is_empty():
+		_scroll.ensure_control_visible(_sections[_selected_section]["header"])
 
 
 ## 把普通行里**内联**的键名替换成本平台的说法（例：`按 [Z] 看下一句` → `按 [攻击] 看下一句`）。
@@ -213,8 +305,7 @@ func _localize_inline(text: String) -> String:
 
 
 func _content_width() -> float:
-	var flow := _content as VBoxContainer
-	return flow.size.x if flow.size.x > 0.0 else 860.0
+	return _scroll.size.x - 60.0 if _scroll != null else 820.0
 
 
 func _make_spacer(h: float) -> Control:
@@ -297,11 +388,11 @@ func _make_keycap(cap_text: String) -> Control:
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if _font:
 		lbl.add_theme_font_override("font", _font)
-	lbl.add_theme_font_size_override("font_size", 20)  ## 键帽文字略小于正文
+	lbl.add_theme_font_size_override("font_size", 24)  ## 键帽文字略小于正文
 	lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.98))
 	cap.add_child(lbl)
 
-	var text_w: float = _font.get_string_size(cap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x if _font else 30.0
+	var text_w: float = _font.get_string_size(cap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x if _font else 30.0
 	var w: float = maxf(keycap_min_size.x, text_w + 14.0)
 	cap.custom_minimum_size = Vector2(w, keycap_min_size.y)
 	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -323,23 +414,49 @@ func _make_label(text: String, font_size: int, color_index: int, color_row: int,
 	return lbl
 
 
+## 长分类先连续滚动读完，再进入下一标题；折叠分类直接逐项选择。
 func _process(delta: float) -> void:
-	if _content == null:
+	if _scroll == null or _sections.is_empty():
 		return
-	var view_h: float = (_content.get_parent() as Control).size.y
-	var max_scroll: float = maxf(0.0, _content.size.y - view_h)
-	var dir: float = 0.0
-	if Input.is_action_pressed("上"):
-		dir -= 1.0
-	if Input.is_action_pressed("下"):
-		dir += 1.0
-	_scroll_y = clampf(_scroll_y + dir * scroll_speed * delta, 0.0, max_scroll)
-	_content.position.y = -_scroll_y
+	_scroll_y = float(_scroll.scroll_vertical)
+	var dir: int = int(Input.is_action_pressed("下")) - int(Input.is_action_pressed("上"))
+	if dir == 0:
+		_nav_direction = 0
+		_nav_repeat = 0.0
+		return
+	var section: Dictionary = _sections[_selected_section]
+	var header: Control = section["header"]
+	var body: Control = section["body"]
+	var top: float = header.global_position.y - _content.global_position.y
+	var bottom: float = body.global_position.y - _content.global_position.y + body.size.y
+	if section["expanded"] and ((dir > 0 and bottom > _scroll_y + _scroll.size.y + 2.0) \
+			or (dir < 0 and top < _scroll_y - 2.0)):
+		_scroll_y = maxf(0.0, _scroll_y + float(dir) * scroll_speed * delta)
+		_scroll.scroll_vertical = int(_scroll_y)
+		_nav_direction = dir
+		_nav_repeat = 0.15
+		return
+	_nav_repeat -= delta
+	if dir != _nav_direction or _nav_repeat <= 0.0:
+		_select_section(_selected_section + dir)
+		_nav_repeat = 0.28 if dir != _nav_direction else 0.15
+		_nav_direction = dir
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("确定键") or event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键"):
 		get_viewport().set_input_as_handled()
-		# 回标题前停掉大厅 BGM，让位标题画面自己的音乐（与 campaign_select._go_back 同款）
-		Global.stop_lobby_music()
-		Global.go_to_title_screen()   ## ★统一入口（含会话状态清理）
+		_go_back()
+	elif not _sections.is_empty() and event.is_action_pressed("确定键"):
+		get_viewport().set_input_as_handled()
+		_toggle_section(_selected_section)
+	elif not _sections.is_empty() and (event.is_action_pressed("左") or event.is_action_pressed("右")):
+		get_viewport().set_input_as_handled()
+		_sections[_selected_section]["expanded"] = event.is_action_pressed("右")
+		_refresh_section(_selected_section)
+		_ensure_selected_visible.call_deferred()
+
+
+func _go_back() -> void:
+	Global.stop_lobby_music()
+	Global.go_to_title_screen()

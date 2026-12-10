@@ -1,6 +1,6 @@
 # 项目文档分类索引
 
-更新：2026-11-21。项目说明、技术方案和开发记录集中在本目录；正文以源代码核实结果为准，历史方案不自动代表当前实现。
+更新：2026-12-03。项目说明、技术方案和开发记录集中在本目录；正文以源代码核实结果为准，历史方案不自动代表当前实现。
 
 ## 先看这些
 
@@ -18,6 +18,7 @@
 ## 01 设计与进度
 
 - [游戏设计方向-L3D混合](01-设计与进度/游戏设计方向-L3D混合.md)
+- [创意工坊与模组系统设计方案](01-设计与进度/创意工坊与模组系统设计方案.md)：2026-12-03 工程复核修订稿；工坊/编辑器 UI、纯数据首发边界、存档与联机门禁。已落地 M0 全战役语义图块目录（`tools/build_campaign_tile_catalog.gd` + `script/map/tile_catalog.gd`，24 项门禁，见 §3.16.9），M1 的 L1 包校验、安装事务、依赖排序、冻结注册表与指纹（`script/mod/mod_*.gd` + `tools/mod_package_check.gd` 46 项 + `tools/mod_install_check.gd` 122 项），M1 地图运行时切片（`script/map/{map_key,map_doc,map_tileset_builder,map_doc_builder,map_router}.gd` + `GameSession.request_built_map` + `tools/map_doc_check.gd` 113 项，见 §3.9），战役 JSON / 内容装载器 / 目录（`script/mod/{mod_campaign,mod_content_loader}.gd` + `script/campaign_catalog.gd` + `tools/campaign_catalog_check.gd` 83 项，见 §3.6），以及存档目录/槽位隔离与读档门禁（`script/mod/mod_save_policy.gd` + `script/save_gate.gd` + `tools/mod_save_check.gd` 83 项，见 §3.10）。已实现：首批实体（`spawn_zone`/`teleport`）与受控工厂，模组引导/握手/联机与进局入口门禁，创作工坊（Studio 外壳 + 全战役调色板 + 地图编辑器 + 多图战役编辑器 + 模组管理 + 原地试玩 + 发布闭环；`script/creator/*` + `tools/{map_editor,studio,object_library,playtest,mod_publish,mod_manager,campaign_editor}_check.gd`，见 §5.1/§5.6）。仍未实现：其余实体类型、剧情/数据/资源页签、战役拖拽排序与整章试玩、模组记录/ED 归属、旧档路径迁移、双进程真实联机回归、L2/L3。
 - [原作L3D缺失功能清单](01-设计与进度/原作L3D缺失功能清单.md)
 - [L4D2缺失功能清单](01-设计与进度/L4D2缺失功能清单.md)：历史框架对照，不覆盖 L3D 设计总纲。
 

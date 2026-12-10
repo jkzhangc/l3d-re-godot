@@ -43,6 +43,15 @@ static func request_map(tree: SceneTree, path: String) -> Error:
 	return OK
 
 
+## 运行时构建（`.l3dmap`）图：节点必须已离树构建完成，身份用 MapKey 而不是源场景路径。
+static func request_built_map(tree: SceneTree, map_key: String, map: Node2D) -> Error:
+	if tree == null or not is_instance_valid(map):
+		return ERR_INVALID_PARAMETER
+	var session: Node = ensure(tree)
+	session.call_deferred("_install_built_map", map_key, map)
+	return OK
+
+
 static func end_session(tree: SceneTree) -> void:
 	var session: Node = find(tree)
 	if session != null:
@@ -77,10 +86,10 @@ func attach_map(map: Node2D) -> void:
 	if global != null and global.has_method("route_map_bgs"):
 		var routed: int = int(global.call("route_map_bgs", map))
 		if routed > 0:
-			print("[GameSession] BGS 总线路由 %d 个播放器（%s）" % [routed, map.scene_file_path])
+			print("[GameSession] BGS 总线路由 %d 个播放器（%s）" % [routed, _map_label(map)])
 	var actors: Node2D = LOCATOR.find_actor_container(map)
 	if actors == null:
-		push_error("[GameSession] 地图没有角色排序容器：%s" % map.scene_file_path)
+		push_error("[GameSession] 地图没有角色排序容器：%s" % _map_label(map))
 		return
 	if LOCATOR.find_preplaced_player(map) == null:
 		var packed_player: PackedScene = load("res://object/player.tscn") as PackedScene
@@ -100,7 +109,16 @@ func attach_map(map: Node2D) -> void:
 	init.set_script(load("res://script/game_init.gd"))
 	map.add_child(init)
 	print("[GameSession] MAP_ENTER path=%s generation=%d hud=%d" % [
-		map.scene_file_path, generation, hud.get_instance_id()])
+		_map_label(map), generation, hud.get_instance_id()])
+
+
+## 日志/诊断用身份：运行时构建图没有 scene_file_path，回退 MapKey。
+func _map_label(map: Node) -> String:
+	if not is_instance_valid(map):
+		return "<invalid>"
+	if is_instance_of(map, CONTEXT):
+		return str((map as Node).call("get_map_key"))
+	return map.scene_file_path
 
 
 func _prepare_local_ui(_map: Node2D) -> void:
@@ -160,6 +178,28 @@ func _replace_map(path: String, packed: PackedScene) -> void:
 			if global != null:
 				global.call("hide_loading_screen")
 		return
+	await _mount_map(tree, path, next_scene as Node2D)
+
+
+## 运行时构建图入口：与 `_replace_map` 共用摘图/generation/加载屏，不重复生命周期。
+func _install_built_map(map_key: String, map: Node2D) -> void:
+	if not is_instance_valid(map):
+		return
+	if _changing or _closing or not is_inside_tree():
+		map.free()
+		return
+	_changing = true
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		_changing = false
+		map.free()
+		return
+	await _mount_map(tree, map_key, map)
+
+
+## 统一装配：摘旧图 → 设 current_scene/active_map → 挂 MapHost。
+## 入树前设 active_map，保证子节点 `_ready()` 里的拾取/机关键能拿到源地图身份。
+func _mount_map(tree: SceneTree, label: String, map: Node2D) -> void:
 	var old: Node = tree.current_scene
 	if is_instance_valid(active_map):
 		old = active_map
@@ -174,18 +214,18 @@ func _replace_map(path: String, packed: PackedScene) -> void:
 		old.queue_free()
 		await tree.process_frame
 	if not is_inside_tree() or _closing:
-		next_scene.free()
+		map.free()
+		_changing = false
 		return
-	var map := next_scene as Node2D
 	# current_scene只能是root直接子节点；业务地图身份统一走MapLocator。
 	tree.current_scene = self
-	# 子节点_ready之前设置活动地图，保证随机拾取键使用源地图相对路径。
 	active_map = map
 	map.set_meta("session_owned", true)
+	map.set_meta("map_key", label)
 	map_host.add_child(map)
 	_changing = false
 	if not is_instance_of(map, CONTEXT):
-		push_warning("[GameSession] 目标尚未使用MapContext，沿用其旧装配：%s" % path)
+		push_warning("[GameSession] 目标尚未使用MapContext，沿用其旧装配：%s" % label)
 
 
 func _on_map_exiting(map_instance_id: int) -> void:

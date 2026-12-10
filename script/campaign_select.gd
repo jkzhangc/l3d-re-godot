@@ -6,6 +6,8 @@ extends Control
 ## 职责：战役选择界面：下滚全景背景 + 页标题（角色选择同款视觉），列表项代码生成，窗口/光标/描述面板由场景预置。
 ## 依赖：CampaignData、Global 文字默认值、PanoramaBackdrop
 
+const CAMPAIGN_CATALOG = preload("res://script/campaign_catalog.gd")
+
 ## 战役选择界面 — 窗口/标题/光标/描述面板在场景中预置，列表项代码生成
 
 @export_group("背景")
@@ -151,23 +153,22 @@ func _resolve_window_position() -> Vector2:
 
 
 func _load_campaigns() -> void:
-	## ★2026-11-24 修「单人战役选择看不到死亡岛」：这里原来写死两条路径
+	## ★2026-11-24 修「单人战役选择看不到死亡岛」：原来写死两条路径
 	## （assault / night_hunter），新加的战役资源永远进不了列表。
-	## 改为走 `CampaignData.campaign_resource_paths()` —— 扫描 `res://object/campaign_*.tres`
-	## 并按 `campaign_index`（剧情顺序）排，与联机房间的战役选择同源。
+	## 改为走 CampaignCatalog —— 基础 `res://object/campaign_*.tres`（扫描∪兜底，按
+	## `campaign_index` 排）与冻结模组战役共用同一清单；模组服务未接入时行为与原来一致。
 	## 新增战役只要放一个资源文件就能被认出来，不用再改这里。
-	for p: String in CampaignData.campaign_resource_paths():
-		if not ResourceLoader.exists(p):
+	for row_value: Variant in CAMPAIGN_CATALOG.entries():
+		var row: Dictionary = row_value
+		var cd: Variant = row.get("campaign")
+		if not (cd is CampaignData):
 			continue
-		var res: Resource = load(p)
-		if not (res is CampaignData):
-			continue
-		var cd := res as CampaignData
+		var campaign: CampaignData = cd as CampaignData
 		## 章节骨架期：level_scenes 为空的战役只展示不可开局（历史行为保留）。
-		if cd.level_scenes.is_empty():
-			print("[战役选择] 战役「%s」章节未实装，跳过" % cd.campaign_name)
+		if campaign.level_scenes.is_empty():
+			print("[战役选择] 战役「%s」章节未实装，跳过" % campaign.campaign_name)
 			continue
-		_campaigns.append(cd)
+		_campaigns.append(campaign)
 	if _campaigns.is_empty():
 		printerr("[战役选择] 未找到任何战役数据")
 

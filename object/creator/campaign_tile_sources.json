@@ -1,0 +1,172 @@
+{
+	"exclude": [
+		{
+			"reason": "测试/试验场景",
+			"scene": "res://scene/maps/test.tscn"
+		},
+		{
+			"reason": "测试/试验场景",
+			"scene": "res://scene/maps/测试-敌人试验场.tscn"
+		}
+	],
+	"generator": "res://tools/build_campaign_tile_catalog.gd",
+	"include": [
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第一关-R市.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第一关-开头安全屋.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第一关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第三关-电视台内-一楼.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第三关-电视台内-二楼.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第三关-电视台外.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第三关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第二关-公园.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第二关-公园入口.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第二关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "night_hunter",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/夜行猎手-第四关-公司楼顶.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第一关-开头安全屋.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第一关-监狱外.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第一关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第三关-监狱后院.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第三关-监狱后院入口.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第三关-监狱深处.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第三关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第二关-监狱内.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第二关-结束安全屋.tscn"
+		},
+		{
+			"campaign": "dead_island",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/死亡岛-第四关-港口.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/突袭-第一关-开头安全屋-户外.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/突袭-第一关-结尾安全屋-室内.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/突袭-第一关-街道.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "campaign_prefix",
+			"scene": "res://scene/maps/突袭-第三关-矿洞.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "campaign_prefix",
+			"scene": "res://scene/maps/突袭-第三关-结尾安全屋.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/突袭-第二关-学校内部.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "level_scenes",
+			"scene": "res://scene/maps/突袭-第二关-学校门口.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "campaign_prefix",
+			"scene": "res://scene/maps/突袭-第二关-结尾安全屋.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "campaign_prefix",
+			"scene": "res://scene/maps/突袭-第四关-列车台（最终场景）.tscn"
+		},
+		{
+			"campaign": "assault",
+			"origin": "campaign_prefix",
+			"scene": "res://scene/maps/突袭-第四关-实验室走廊.tscn"
+		}
+	],
+	"note": "战役地图采集清单。首次由工具生成，之后由开发者审核维护；exclude 只作说明，不参与采集。",
+	"schema_version": 1
+}

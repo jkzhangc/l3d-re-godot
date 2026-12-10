@@ -1,6 +1,7 @@
 extends Node
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const MAP_KEY_QUERY = preload("res://script/map/map_key.gd")
 
 ## ── 架构定位 ──
 ## 系统：全局配置 ｜ 层：单例（autoload: Global）
@@ -21,6 +22,9 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 const FontService := preload("res://script/font_service.gd")
 const AudioService := preload("res://script/audio_service.gd")
 const TouchLayoutService := preload("res://script/touch_layout_service.gd")
+## 模组引导（2026-12-09）：不新增 autoload，由本单例在 `_ready` 末尾惰性引导一次，
+## 语义等价"启动期只初始化一次的节点"。无头工具（--script）自动跳过，见 mod_bootstrap。
+const MOD_BOOTSTRAP := preload("res://script/mod/mod_bootstrap.gd")
 # ═══════════════════════════════════════
 # Debug 开关
 # ═══════════════════════════════════════
@@ -454,6 +458,8 @@ var _movement_lock_count: int = 0
 ## 常驻 Global、懒创建：跨场景存活，换图期间才能真正盖住画面。
 ## 单机由 GameInit 在新图就绪后关闭；联机由 NetworkWorld 等所有 peer ready 后关闭。
 const LOADING_SCREEN_SCRIPT := preload("res://script/ui/loading_screen.gd")
+## 切图入口：基础路径与模组 MapKey 共用一套会话装配（见 loading_change_scene）。
+const MAP_ROUTER := preload("res://script/map/map_router.gd")
 var _loading_screen: CanvasLayer = null
 var _loading_active: bool = false
 
@@ -484,10 +490,11 @@ func is_loading_active() -> bool:
 
 
 ## 单机/无 Net 的切图入口：先亮加载画面再换图；失败立即收起。
+## 统一走 MapRouter：基础 `.tscn` 仍交给 GameSession.request_map，
+## 模组 `mod://<mod_id>/<map_id>` 键由它离树构建后交给同一会话生命周期。
 func loading_change_scene(path: String) -> Error:
 	show_loading_screen()
-	var session_script: Script = load("res://script/flow/game_session.gd") as Script
-	var err: Error = session_script.request_map(get_tree(), path)
+	var err: Error = MAP_ROUTER.request(get_tree(), path)
 	if err != OK:
 		hide_loading_screen()
 	return err
@@ -1224,6 +1231,19 @@ func _ready() -> void:
 	_setup_error_capture()
 	## 界面文字样式（2026-11-17）：全 UI 的渐变 + 描边。
 	_setup_ui_text_style()
+	## 模组引导放最后：字体/音频/报错捕获都已就绪，失败也只警告不打断启动。
+	_bootstrap_mods()
+
+
+## ── 模组引导（2026-12-09）──
+## 【为什么不做 autoload】本项目 `project.godot` 不能随便动（编辑器会回写、不能写注释），
+## 既有约定是"不新增 autoload"。这里只调用一次 ensure()：内部保证单实例，
+## 并把**同一个** ModService 同时注入存档策略 / 地图路由 / 战役目录。
+## 无头工具不走这里（`--script` 时 should_bootstrap() 为假），测试必须显式注入。
+func _bootstrap_mods() -> void:
+	if not MOD_BOOTSTRAP.should_bootstrap():
+		return
+	MOD_BOOTSTRAP.ensure()
 
 
 ## ── 报错捕获（2026-10-02）──
@@ -1824,9 +1844,8 @@ func play_door_sfx(stream: AudioStream, volume_db: float = 0.0) -> void:
 
 ## 在安全屋捕获 checkpoint —— 深拷贝当前状态为快照
 func capture_checkpoint() -> void:
-	var scene_path: String = ""
-	if get_tree() and MAP_SCENE_QUERY.get_map_root(get_tree()):
-		scene_path = MAP_SCENE_QUERY.get_map_root(get_tree()).scene_file_path
+	## 地图身份用 MapKey：运行时构建图没有源场景路径，不能再写空串。
+	var scene_path: String = MAP_SCENE_QUERY.get_map_key(get_tree()) if get_tree() else ""
 
 	var seat_clones: Array[PlayerState] = []
 	for s: PlayerState in Players.seats:
@@ -1867,7 +1886,7 @@ func capture_departure_checkpoint() -> void:
 	var map: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
 	if map == null:
 		return
-	var path: String = map.scene_file_path
+	var path: String = MAP_SCENE_QUERY.get_map_key(get_tree())
 	if checkpoint.is_empty() or is_safehouse_scene(path):
 		capture_checkpoint()
 
@@ -1978,6 +1997,12 @@ func restore_checkpoint() -> void:
 ## 因此读档进图后立刻把当前状态记为死亡锚点。
 var _pending_checkpoint_capture: bool = false
 
+## 最近一次读档失败原因（给标题画面提示用；成功后清空）。
+var _last_load_error: String = ""
+
+func last_load_error() -> String:
+	return _last_load_error
+
 func consume_pending_checkpoint_capture() -> bool:
 	var v: bool = _pending_checkpoint_capture
 	_pending_checkpoint_capture = false
@@ -2005,15 +2030,25 @@ func consume_chapter_summary_suppression(scene_path: String) -> bool:
 ## 读取指定槽位并切入其记录的场景（玩家落回存档点坐标）。返回 false = 失败。
 ## 供标题画面「继续游戏」调用。
 func load_from_slot(slot_index: int) -> bool:
+	_last_load_error = ""
 	var sm: GDScript = load("res://script/save_manager.gd")
 	var data: Dictionary = sm.load_slot(slot_index)
 	if data.is_empty():
-		printerr("[Global] 读取槽位 %d 失败：无数据" % slot_index)
+		var reason: Dictionary = sm.last_error()
+		_last_load_error = str(reason.get("message", "存档不可用"))
+		printerr("[Global] 读取槽位 %d 失败：%s" % [slot_index, _last_load_error])
 		return false
 
 	var scene_path: String = str(data.get("scene_path", ""))
-	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
-		printerr("[Global] 读取槽位 %d 失败：场景缺失 %s" % [slot_index, scene_path])
+	## 基础图与运行时构建图都只认 MapKey；`mod://` 不是文件路径，不能用 ResourceLoader 判存在。
+	var parsed: Dictionary = MAP_KEY_QUERY.parse(scene_path)
+	if not bool(parsed.get("ok", false)):
+		_last_load_error = "存档地图身份不合法：%s" % str(parsed.get("reason", ""))
+		printerr("[Global] 读取槽位 %d 失败：%s" % [slot_index, _last_load_error])
+		return false
+	if str(parsed.get("kind", "")) == "base" and not ResourceLoader.exists(str(parsed["path"])):
+		_last_load_error = "存档地图不存在：%s" % str(parsed["path"])
+		printerr("[Global] 读取槽位 %d 失败：%s" % [slot_index, _last_load_error])
 		return false
 
 	## 读档等同开新一局：先清掉上一局残留（Director 子状态是 autoload、跨场景存活）。
@@ -2036,7 +2071,9 @@ func load_from_slot(slot_index: int) -> bool:
 	print("[Global] 读档进入: %s (槽位 %d)" % [scene_path, slot_index])
 	var err: Error = loading_change_scene(scene_path)
 	if err != OK:
-		printerr("[Global] 读档切场景失败: %s (err=%d)" % [scene_path, err])
+		var route_error: Dictionary = MAP_ROUTER.last_error()
+		_last_load_error = str(route_error.get("message", "地图装载失败"))
+		printerr("[Global] 读档切场景失败: %s (err=%d, %s)" % [scene_path, err, _last_load_error])
 		## 切图失败 → 清掉抑制标记，避免之后正常进入同一张图时被误抑制。
 		suppress_chapter_summary_on_scene("")
 		return false

@@ -5,6 +5,8 @@ class_name MapContext extends Node2D
 ## 节点路径均相对于地图根，不改变机关与存档的相对路径。
 
 @export var map_id: String = ""
+## 地图稳定身份：基础地图留空（回退 scene_file_path），运行时地形图写 mod://<mod_id>/<map_id>。
+@export var map_key: String = ""
 @export var actor_container_path: NodePath = ^"DecorLayer"
 @export var player_spawn_path: NodePath = ^"PlayerSpawn"
 @export var camera_boundary_paths: Array[NodePath] = []
@@ -56,4 +58,11 @@ func get_camera_boundary_layers() -> Array[TileMapLayer]:
 
 
 func get_map_scene_path() -> String:
+	return scene_file_path
+
+
+## MapKey 唯一出口：运行时构建图用 map_key，基础地图回退源场景路径。
+func get_map_key() -> String:
+	if not map_key.is_empty():
+		return map_key
 	return scene_file_path

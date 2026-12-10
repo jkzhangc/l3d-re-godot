@@ -132,6 +132,7 @@
   timer.timeout.connect(cb)
   ```
 - **GDScript 类级声明无缩进**：`func`、`@export`、`@onready`、`const` 顶格写（0 tab），只有函数体才缩进
+- **禁写 NUL 转义字面量**（反斜杠 + `u0000`）：GDScript 会把它编译成真正的 NUL 字符，引擎随即打 `Unicode parsing error … Unexpected NUL character`——每次编译该脚本 3 条，游戏启动还会弹报错界面（2026-12-09 实际踩到，`map_key.gd` 一处导致每次启动 3 条）。判断字符串是否含 NUL 必须逐码点比：`for i in s.length(): s.unicode_at(i) == 0`。`map_doc_check` 会扫描 `script/` 下所有 `.gd` 防回归。
 
 ## 快速参考
 

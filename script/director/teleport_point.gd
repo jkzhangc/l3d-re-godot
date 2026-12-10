@@ -578,8 +578,14 @@ func _do_teleport() -> void:
 	Global.set_pending_arrival(target_scene, target_arrival_id, arrival_position)
 	var tree: SceneTree = get_tree()
 	if tree:
-		Global.show_loading_screen()
-		tree.change_scene_to_file.call_deferred(target_scene)
+		## 必须走 MapRouter（经 `Global.loading_change_scene`）：
+		## `change_scene_to_file` 只认 `res://...tscn`，对 `mod://<mod_id>/<map_id>` 键无效，
+		## 模组地图之间的传送会静默失败（试玩整章也依赖这条路径切到下一关）。
+		var err: Error = Global.loading_change_scene(target_scene)
+		if err != OK:
+			_transitioning = false
+			push_error("[TeleportPoint] 切图失败：%s（%s）" % [
+				target_scene, error_string(err)])
 
 
 ## 传送音效：开门现在响、关门交给新场景。

@@ -24,6 +24,16 @@ static func get_map_scene_path(tree: SceneTree) -> String:
 	return scene.scene_file_path if is_instance_valid(scene) else ""
 
 
+## 业务地图身份：MapContext 有 map_key 时优先（运行时构建图没有源场景），否则用源路径。
+static func get_map_key(tree: SceneTree) -> String:
+	var scene: Node = get_map_root(tree)
+	if not is_instance_valid(scene):
+		return ""
+	if is_instance_of(scene, CONTEXT_SCRIPT):
+		return str((scene as Node).call("get_map_key"))
+	return scene.scene_file_path
+
+
 static func find_actor_container(scene: Variant) -> Node2D:
 	if not is_instance_valid(scene):
 		return null
