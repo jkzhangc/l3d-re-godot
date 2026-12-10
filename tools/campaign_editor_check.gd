@@ -64,6 +64,7 @@ func _run() -> void:
 	_test_completion()
 	_test_chapter_playtest()
 	_test_level_thumbnails()
+	_test_level_entity_stats()
 	_test_cross_refs()
 	_test_republish_reads_disk()
 	_test_publish()
@@ -557,6 +558,97 @@ func _find_texture_rect(node: Node, name_prefix: String) -> TextureRect:
 		if child is TextureRect and str(child.name).begins_with(name_prefix):
 			return child as TextureRect
 		var found: TextureRect = _find_texture_rect(child, name_prefix)
+		if found != null:
+			return found
+	return null
+
+
+## 关卡实体统计：总数/刷怪区/传送点分类正确，行文本与提示带出统计。
+func _test_level_entity_stats() -> void:
+	var core: RefCounted = CAMPAIGN_CORE.new()
+	core.add_map(_room_path())
+	core.add_map(_hall_path())
+	_check(core.level_count() == 2, "统计：两关就绪")
+	var rows: Array = core.level_rows()
+	## room 夹具：1 个 teleport + 1 个 arrival（arrival 不算实体）。
+	var room_row: Dictionary = {}
+	var hall_row: Dictionary = {}
+	for row_value: Variant in rows:
+		var row: Dictionary = row_value
+		if str(row.get("local_id", "")) == "room":
+			room_row = row
+		elif str(row.get("local_id", "")) == "hall":
+			hall_row = row
+	_check(not room_row.is_empty() and not hall_row.is_empty(), "统计：两关都能取到行")
+	## room 里只有 to_hall 一个传送点，没有刷怪区。
+	_check(int(room_row.get("teleports", -1)) == 1, "统计：room 传送点 1 个")
+	_check(int(room_row.get("spawn_zones", -1)) == 0, "统计：room 刷怪区 0 个")
+	_check(int(room_row.get("entities", -1)) == 1, "统计：room 实体总数 1")
+	## hall 里只有 exit_city 一个传送点。
+	_check(int(hall_row.get("teleports", -1)) == 1, "统计：hall 传送点 1 个")
+	_check(int(hall_row.get("entities", -1)) == 1, "统计：hall 实体总数 1")
+
+	## 加刷怪区后统计要跟着变（走真实 join 路径，不伪造数据）。
+	var with_zones: RefCounted = CAMPAIGN_CORE.new()
+	with_zones.add_map(_room_path())
+	var doc: Dictionary = MAP_DOC.load_file(_room_path())["doc"]
+	## 必须有独立 local_id：同 id 会被 `level_duplicate` 拒（这是正确行为）。
+	doc["id"] = "%s:stats_room" % TEST_MOD
+	doc["entities"] = (doc["entities"] as Array).duplicate(true)
+	doc["entities"].append({"eid": "z1", "type": "spawn_zone", "x": 2, "y": 2, "parent": "actors"})
+	doc["entities"].append({"eid": "z2", "type": "spawn_zone", "x": 4, "y": 4, "parent": "actors"})
+	var extra_path: String = PROJECT_DIR.path_join("stats_room.l3dmap")
+	_write_doc("stats_room", doc)
+	var added: Dictionary = with_zones.add_map(extra_path)
+	_check(bool(added.get("ok", false)), "统计：带刷怪区的图可加入（%s）" % str(added.get("errors", [])))
+	var enriched: Array = with_zones.level_rows()
+	var stats_row: Dictionary = {}
+	for row_value: Variant in enriched:
+		if str((row_value as Dictionary).get("local_id", "")) == "stats_room":
+			stats_row = row_value
+	_check(not stats_row.is_empty(), "统计：能按 local_id 找到新增的图")
+	if not stats_row.is_empty():
+		_check(int(stats_row.get("spawn_zones", -1)) == 2, "统计：刷怪区计为 2")
+		_check(int(stats_row.get("teleports", -1)) == 1, "统计：传送点仍为 1")
+		_check(int(stats_row.get("entities", -1)) == 3, "统计：实体总数 3")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(extra_path))
+
+	## 外壳：行内出现独立的刷怪区标签，且文本/提示带统计。
+	var packed: PackedScene = load("res://scene/creator/campaign_editor.tscn") as PackedScene
+	var editor: Control = packed.instantiate() as Control
+	editor.call("set_project_dir", PROJECT_DIR)
+	root.add_child(editor)
+	await process_frame
+	editor.call("add_all_from_project")
+	await process_frame
+	var list: Control = editor.get("list_box") as Control
+	_check(list != null and list.get_child_count() == 2, "统计外壳：两行已建")
+	if list != null and list.get_child_count() > 0:
+		var body: Control = (list.get_child(0) as Control).get_child(0) as Control
+		var zones_label: Label = _find_label_named(body, "Zones_")
+		_check(zones_label != null, "统计外壳：行内有刷怪区标签")
+		if zones_label != null:
+			_check(zones_label.text.begins_with("刷怪 "), "统计外壳：标签文本以「刷怪」开头（%s）" % zones_label.text)
+		var name_label: Label = _find_label_named(body, "")
+		_check(name_label != null, "统计外壳：行内有名称标签")
+		_check(editor.call("_row_tooltip", editor.call("level_rows")[0]).contains("传送点"),
+			"统计外壳：提示含实体构成")
+	editor.queue_free()
+	await process_frame
+
+
+func _find_label_named(node: Node, prefix: String) -> Label:
+	if node == null:
+		return null
+	for child: Node in node.get_children():
+		if child is Label:
+			if prefix.is_empty():
+				## 名称标签没有专门前缀：取第一个带「×」的尺寸文本。
+				if (child as Label).text.contains("×"):
+					return child as Label
+			elif str(child.name).begins_with(prefix):
+				return child as Label
+		var found: Label = _find_label_named(child, prefix)
 		if found != null:
 			return found
 	return null

@@ -392,7 +392,9 @@ func _build_ui() -> void:
 
 	## 左：关卡顺序
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(380, 0)
+	## 440px：行内要同时放「序号 + 缩略图 + 名称 + 刷怪数 + 上移/下移/移除」，
+	## 380 会把名称挤成省略号（实测只剩「刷怪 0」）。
+	left.custom_minimum_size = Vector2(440, 0)
 	left.add_theme_constant_override("separation", 6)
 	row.add_child(left)
 	var left_title := Label.new()
@@ -539,6 +541,23 @@ func _refresh_completion() -> void:
 		Color(0.55, 0.85, 0.55) if ok else Color(0.95, 0.75, 0.40))
 
 
+## 行文本：名称（id）尺寸。刷怪区数由独立的 `Zones_` 标签显示（见 `_build_level_row`），
+## 不在文本里重复——左栏只有 380px，重复一遍会把名称挤成省略号。
+func _row_label(row: Dictionary) -> String:
+	return "%s（%s）%d×%d" % [
+		str(row.get("name", "")), str(row.get("local_id", "")),
+		int(row.get("w", 0)), int(row.get("h", 0)),
+	]
+
+
+## 悬停提示：文件路径 + 实体构成，方便核对地图实现。
+func _row_tooltip(row: Dictionary) -> String:
+	return "%s\n实体 %d（刷怪区 %d / 传送点 %d）" % [
+		str(row.get("path", "")), int(row.get("entities", 0)),
+		int(row.get("spawn_zones", 0)), int(row.get("teleports", 0)),
+	]
+
+
 func _build_level_row(index: int, row: Dictionary, total: int) -> Control:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -570,15 +589,22 @@ func _build_level_row(index: int, row: Dictionary, total: int) -> Control:
 	line.add_child(thumb)
 
 	var name_label := Label.new()
-	name_label.text = "%s（%s）%d×%d" % [
-		str(row.get("name", "")), str(row.get("local_id", "")),
-		int(row.get("w", 0)), int(row.get("h", 0)),
-	]
+	name_label.text = _row_label(row)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
-	name_label.tooltip_text = str(row.get("path", ""))
+	name_label.tooltip_text = _row_tooltip(row)
 	name_label.gui_input.connect(_on_row_gui_input.bind(index))
 	line.add_child(name_label)
+
+	## 刷怪区数量单独标色：它是关卡强度的主要指标，作者排顺序时要一眼看到。
+	var zones := Label.new()
+	zones.name = "Zones_%s" % str(row.get("local_id", ""))
+	zones.text = "刷怪 %d" % int(row.get("spawn_zones", 0))
+	zones.custom_minimum_size = Vector2(64, 0)
+	var zone_count: int = int(row.get("spawn_zones", 0))
+	zones.add_theme_color_override("font_color",
+		Color(0.55, 0.85, 0.55) if zone_count > 0 else Color(0.62, 0.65, 0.70))
+	line.add_child(zones)
 
 	var up := Button.new()
 	up.text = "↑"

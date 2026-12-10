@@ -138,6 +138,7 @@ func level_rows() -> Array:
 	var out: Array = []
 	for index: int in levels.size():
 		var level: Dictionary = levels[index]
+		var stats: Dictionary = _entity_stats(level.get("doc", {}))
 		out.append({
 			"index": index,
 			"path": str(level.get("path", "")),
@@ -145,7 +146,30 @@ func level_rows() -> Array:
 			"name": str(level.get("name", "")),
 			"w": int(level.get("w", 0)),
 			"h": int(level.get("h", 0)),
+			## 实体统计：作者排关卡顺序时要能看出节奏（刷怪区多 = 强）。
+			"entities": int(stats.get("total", 0)),
+			"spawn_zones": int(stats.get("spawn_zone", 0)),
+			"teleports": int(stats.get("teleport", 0)),
 		})
+	return out
+
+
+## 从地图文档统计实体数（按 type 分类 + 总数）。
+## 只读文档里的 `entities` 数组，不建节点、不查目录，成本与实体数线性相关。
+func _entity_stats(doc_value: Variant) -> Dictionary:
+	var out: Dictionary = {"total": 0, "spawn_zone": 0, "teleport": 0}
+	if not (doc_value is Dictionary):
+		return out
+	var entities: Variant = (doc_value as Dictionary).get("entities", [])
+	if not (entities is Array):
+		return out
+	out["total"] = (entities as Array).size()
+	for item: Variant in (entities as Array):
+		if not (item is Dictionary):
+			continue
+		var type: String = str((item as Dictionary).get("type", ""))
+		if out.has(type):
+			out[type] = int(out[type]) + 1
 	return out
 
 
