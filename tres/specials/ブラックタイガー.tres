@@ -2,10 +2,13 @@
 
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://dssexcro1hto5" path="res://art/Characters/ブラックタイガー.png" id="2"]
+[ext_resource type="AudioStream" uid="uid://c0m5bt0p2rpik" path="res://sound/ロケットランチャー爆発.ogg" id="2_ln0kq"]
 [ext_resource type="AudioStream" uid="uid://b2tex3v4qbavc" path="res://sound/SDK2死ボス2.ogg" id="3"]
-
-[ext_resource type="PackedScene" path="res://object/spider_acid_spit.tscn" id="spider_purple_projectile"]
+[ext_resource type="PackedScene" uid="uid://bmqw2hs5aqshd" path="res://anim/anim_effect_RPG爆炸动画.tscn" id="3_c6stn"]
+[ext_resource type="AudioStream" uid="uid://cwjuklape7gpf" path="res://sound/ロケットランチャー.ogg" id="4_np6ub"]
+[ext_resource type="AudioStream" uid="uid://i7a2gvnqkxjh" path="res://sound/カチャ.ogg" id="5_dbyen"]
 [ext_resource type="PackedScene" path="res://anim/anim_effect_蜘蛛紫毒.tscn" id="spider_purple_impact"]
+[ext_resource type="PackedScene" path="res://object/spider_acid_spit.tscn" id="spider_purple_projectile"]
 
 [resource]
 script = ExtResource("1")
@@ -28,10 +31,10 @@ attack_hit_range = Vector2(80, 50)
 attack_cooldown_frames = 60
 vision_range = 380.0
 death_sound = ExtResource("3")
-instant_kill_immune = true
-boss_tier = true
 spit_enabled = true
+spit_projectile_scene = ExtResource("spider_purple_projectile")
 spit_damage = 56.0
 spit_char_sequence = Array[int]([1, 2])
-spit_projectile_scene = ExtResource("spider_purple_projectile")
 spit_impact_effect = ExtResource("spider_purple_impact")
+instant_kill_immune = true
+boss_tier = true

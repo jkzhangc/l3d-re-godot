@@ -2,11 +2,10 @@
 
 [ext_resource type="Script" path="res://script/character_data.gd" id="1"]
 [ext_resource type="AudioStream" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
+[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット近战1.png" id="3_ksfkw"]
 [ext_resource type="Texture2D" path="res://art/Face/主人公顔.png" id="4_1cj25"]
 [ext_resource type="AudioStream" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
 [ext_resource type="Script" path="res://script/skill_data.gd" id="6_5ul0n"]
-[ext_resource type="Texture2D" path="res://art/misc/キャラ選択アイコン.png" id="6_uwf0o"]
-[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット２.png" id="t_fist"]
 [ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット.png" id="t_walk"]
 [ext_resource type="Resource" path="res://object/weapon_air_cannon.tres" id="w_air"]
 
@@ -34,11 +33,11 @@ weapon_walk_textures = {
 allowed_primary_weapons = Array[String](["air_cannon"])
 allowed_secondary_weapons = Array[String](["fists"])
 weapon_locked = true
-fist_walk_texture = ExtResource("t_fist")
+fist_walk_texture = ExtResource("3_ksfkw")
+shove_walk_texture = ExtResource("3_ksfkw")
 shove_walk_textures = {
-"Fists": ExtResource("t_fist")
+"Fists": ExtResource("3_ksfkw")
 }
-select_portrait = ExtResource("6_uwf0o")
 select_icon_index = 1
 select_icon_direction = 2
 hurt_sound = ExtResource("4_ksfkw")

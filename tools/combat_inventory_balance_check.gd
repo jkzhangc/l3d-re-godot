@@ -191,18 +191,17 @@ func _ready() -> void:
 	shove._create_shove_hitbox()
 	check(sm.current_state_name() == "Shove" and is_instance_valid(shove._hitbox), "real shove started with hitbox")
 	check(p._should_negate_hit(10.0), "raised weapon mukiri negates incoming hit")
-	check(sm.current_state_name() == "Ranged" and not p.is_shove_mode_active(), "successful mukiri interrupts shove and restores raised pose")
-	check(shove._hitbox == null, "successful mukiri synchronously removes shove hitbox")
-	check(not p.can_shove(), "mukiri has priority over same-frame shove input")
+	check(sm.current_state_name() == "Shove" and p.is_shove_mode_active(), "successful mukiri preserves current shove and raised return pose")
+	check(is_instance_valid(shove._hitbox), "successful mukiri preserves live shove hitbox")
+	check(p.can_shove(), "success adds no extra shove lock")
 	var parry_rect: Rect2 = p.sprite.region_rect
-	p.set_attack_char_index(5)
 	p._refresh_sprite()
-	check(p.sprite.region_rect == parry_rect, "state and timer refresh cannot overwrite mukiri animation")
-	for tick: int in range(120):
-		if not p._mukiri_anim_busy: break
-		await get_tree().physics_frame
-	check(not p._mukiri_anim_busy and p.is_weapon_mode_active(), "mukiri finishes without lowering raised weapon busy=%s mode=%s state=%s" % [p._mukiri_anim_busy, p.is_weapon_mode_active(), sm.current_state_name()])
-	# Empty-handed shove must restore Idle before checking the original counter rule.
+	check(p.sprite.region_rect == parry_rect and p.sprite.texture == p._shove_texture, "success uses same shove sprite instead of separate animation")
+	for i: int in range(8):
+		if sm.current_state_name() != "Shove": break
+		shove.process_update(0.5)
+	check(sm.current_state_name() == "Ranged" and p.is_weapon_mode_active(), "shove naturally finishes back to raised weapon")
+	# Temporary shove weapon mode must not suppress the original empty-handed counter.
 	sm.request_state("Idle")
 	p.exit_weapon_mode()
 	p._mukiri_last_attempt_msec = -10000
@@ -211,19 +210,18 @@ func _ready() -> void:
 	sm.request_state("Shove")
 	p._counter_cooldown_until_msec = 0
 	check(p._should_negate_hit(10), "empty-handed shove also allows successful mukiri")
-	check(sm.current_state_name() == "Idle" and not p.is_weapon_mode_active(), "empty-handed mukiri never leaves weapon raised")
+	check(sm.current_state_name() == "Shove" and not p.is_counter_weapon_stance_active(), "empty-handed parry preserves shove and original counter posture")
 	check(p._counter_cooldown_until_msec > Time.get_ticks_msec(), "empty-handed successful mukiri still triggers character counter")
-	for tick: int in range(120):
-		if not p._mukiri_anim_busy: break
-		await get_tree().physics_frame
+	sm.current_state._finish()
 	await get_tree().process_frame
 	cd.mukiri_char_sequence = []
 	p._mukiri_last_attempt_msec = -10000
 	p._try_mukiri_input()
 	p.remember_return_pose_state()
 	sm.request_state("Shove")
-	check(p._should_negate_hit(1) and not p.is_shove_mode_active(), "missing animation still interrupts shove")
-	check(not p.can_shove(), "missing animation still prevents same-frame shove restart")
+	check(p._should_negate_hit(1) and p.is_shove_mode_active(), "missing separate animation still preserves shove")
+	check(p._mukiri_success_frame >= 0, "success feedback works without separate animation resource")
+	sm.current_state._finish()
 	await get_tree().process_frame
 	# Keep existing Heat/life/cinematic/throw guards.
 	for guard: String in ["heat", "death", "swallowed", "finale", "throwable"]:

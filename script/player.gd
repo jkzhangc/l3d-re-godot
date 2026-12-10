@@ -297,8 +297,7 @@ const COUNTER_COOLDOWN_MS: int = SpecialAction.COUNTER_COOLDOWN_MS  ## 反击触
 var _mukiri_window_until_msec: int = 0      ## 见切窗口截止时间
 var _mukiri_last_attempt_msec: int = -10000 ## 上次见切输入时间
 var _counter_cooldown_until_msec: int = 0   ## 反击冷却截止时间
-var _mukiri_success_frame: int = -1        ## 成功当帧禁止推击重入（含无动画角色）
-var _mukiri_anim_busy: bool = false         ## 见切动画播放中（防重入）
+var _mukiri_success_frame: int = -1        ## 最近一次成功反馈帧（含联机表现）
 
 # ── Heat / 削り（原作说明书 §4.6）──
 const HEAT_DURATION: float = SpecialAction.HEAT_DURATION            ## Heat 持续秒数（原作未公开精确值，按体感）
@@ -492,10 +491,10 @@ func _setup_hurt_area() -> Area2D:
 ## 有几率玩家就会在屋顶或者墙里出不来了」。
 ## 【为什么会卡死】Godot 的 CharacterBody2D 去重叠修正会把深重叠的玩家往外推，墙在身后时
 ## 就被推进墙格；而图块碰撞是**整格**的 —— 一旦整格陷进墙里，普通移动再也出不来。
-## 【判据只认地图】图块挡住 / 不在任何图块上（被挤到地图外或"屋顶"）；**不看敌人 body** ——
+## 【判据】完整墙格、地图外，或真实脚底深陷静态机关；**不看敌人 body** ——
 ## 否则被敌人贴脸（body 重叠）就会被误判成卡墙、把人瞬移出去，观感很怪。
 ## 【谁执行】只在本端对位置有权威时：单机全体 / 联机仅 Host。Client 不自救 ——
-## 它的位置由 Host 权威，Host 修好后经 `_network_target_position` 硬校准自动跟随。
+## 它的位置由 Host 权威，Host 修好后通过既有权威目标纠偏跟随。
 const STUCK_CHECK_INTERVAL := 0.5      ## 检查间隔（秒）
 const STUCK_CONFIRM_HITS := 2          ## 连续命中几次才判定（≈1 秒，滤掉瞬时假阳性）
 const STUCK_PROBE_RADIUS := 14.0       ## 与 SpawnSpotResolver.PROBE_RADIUS 同口径（玩家盒 24×27）
@@ -511,7 +510,7 @@ func _rescue_if_stuck(delta: float) -> void:
 	if _stuck_timer < STUCK_CHECK_INTERVAL:
 		return
 	_stuck_timer = 0.0
-	if _is_dying or is_network_dead():
+	if _is_dying or is_network_dead() or network_swallow_locked or get_meta("finale_cinematic", false):
 		_stuck_hits = 0                ## 死亡/倒地不阻挡，位置无意义，别去动
 		return
 	var net: Node = get_node_or_null("/root/Net")
@@ -526,18 +525,22 @@ func _rescue_if_stuck(delta: float) -> void:
 	## 于是走进围栏约 1 秒后被整人瞬移出去。只有占满整格的墙/家具才触发自救。
 	var in_wall: bool = SPOT_RESOLVER.is_tile_blocked(self, here, true)
 	var off_map: bool = not SPOT_RESOLVER.has_tile(self, here)
-	if not (in_wall or off_map):
+	# 油桶容器/机关是节点静态碰撞，不属于 TileMap；旧逻辑完全漏检。
+	var in_prop: bool = not SPOT_RESOLVER.is_static_geometry_free(self, here, 2.0, false)
+	if not (in_wall or off_map or in_prop):
 		_stuck_hits = 0
 		return
 	_stuck_hits += 1
 	if _stuck_hits < STUCK_CONFIRM_HITS:
 		return
 	## 找最近可站点：`require_tile` 保证既不落墙里、也不落地图外的虚空。
-	var fixed: Variant = SPOT_RESOLVER.find_near(self, here, STUCK_PROBE_RADIUS, Callable(), true, true)
+	var fixed: Variant = SPOT_RESOLVER.find_near(self, here, STUCK_PROBE_RADIUS,
+		func(pos: Vector2) -> bool: return SPOT_RESOLVER.is_static_geometry_free(self, pos),
+		true, true)
 	if fixed is Vector2:
 		var target: Vector2 = fixed
 		GAME_LOG.log_event("卡墙自救", "%s 卡在 %s（%s）→ 纠正到 %s" % [
-			name, here.round(), "墙里" if in_wall else "地图外/虚空", target.round()])
+			name, here.round(), "静态机关内" if in_prop else ("墙里" if in_wall else "地图外/虚空"), target.round()])
 		global_position = target
 		velocity = Vector2.ZERO
 		_stuck_hits = 0
@@ -658,34 +661,15 @@ func _try_shove_interrupt() -> void:
 	sm.call("request_state", "Shove")
 
 
-## 见切成功优先于推击：单机走状态 exit 清判定，联机使旧表现/延迟命中 token 失效。
-func is_mukiri_priority_active() -> bool:
-	return _mukiri_anim_busy or _mukiri_success_frame == Engine.get_process_frames()
-
-
-func _interrupt_shove_for_mukiri() -> void:
-	_mukiri_success_frame = Engine.get_process_frames()
-	if network_controlled:
-		if not _shove_mode:
-			return
-		_network_attack_token += 1
-		var map_root: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
-		var world: Node = map_root.find_child("NetworkWorld", true, false) if map_root else null
-		if world != null and world.has_method("cancel_shove_for_mukiri"):
-			world.call("cancel_shove_for_mukiri", self)
-		exit_shove_mode()
-		if _network_shove_was_weapon_mode and not is_carrying_oil_barrel():
-			set_weapon_ready_frame()
-			player_in_weapon_state = true
-		else:
-			exit_weapon_mode()
-			player_in_weapon_state = false
-		unlock_facing()
-		return
-	var sm: Node = get_node_or_null("StateMachine")
-	if sm != null and String(sm.call("current_state_name")) == "Shove":
-		# _finish 会恢复进入推击前的姿态；exit 同步释放命中区，不等待后摇。
-		sm.current_state._finish()
+## 推击会临时进入武器模式；反击资格应看推击前的姿态，而不必打断推击。
+func is_counter_weapon_stance_active() -> bool:
+	if _shove_mode:
+		if network_controlled:
+			return _network_shove_was_weapon_mode
+		var sm: Node = get_node_or_null("StateMachine")
+		if sm != null and String(sm.call("current_state_name")) == "Shove":
+			return not String(sm.current_state._return_state).is_empty()
+	return player_in_weapon_state
 
 
 func _on_animation_timer_timeout() -> void:
@@ -1858,8 +1842,6 @@ func _update_shove_fatigue(delta: float) -> void:
 ## 检查是否可以推击（疲劳冷却检查）
 ## 返回 true 表示可以推击
 func can_shove() -> bool:
-	if is_mukiri_priority_active():
-		return false
 	var cd: CharacterData = current_character
 	if not cd:
 		return true

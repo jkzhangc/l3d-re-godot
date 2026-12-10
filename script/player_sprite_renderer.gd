@@ -59,11 +59,6 @@ func mode_anim_duration(is_walking: bool) -> float:
 ## 按当前模式刷新精灵贴图与帧区，并同步「武器单体动作图」。
 ## 死亡后拒绝一切刷新，防止覆盖 _die() 设置的死亡帧。
 func refresh_sprite() -> void:
-	# 状态机/行走计时器/快照不能覆盖见切的逐帧表现。
-	if _p._mukiri_anim_busy and not _p._is_dying:
-		if _p.weapon_sprite != null:
-			_p.weapon_sprite.visible = false
-		return
 	_refresh_character_sprite()
 	_refresh_weapon_overlay()
 

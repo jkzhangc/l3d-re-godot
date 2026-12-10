@@ -11,6 +11,8 @@
 [ext_resource type="Texture2D" uid="uid://qtoaku7r3r2v" path="res://art/Ui/装備アイコンボウイナイフ.png" id="6_81ti7"]
 [ext_resource type="Texture2D" uid="uid://tbcifsi5nk4r" path="res://art/Weapon/A武器セット５.png" id="8_mwwrp"]
 [ext_resource type="AudioStream" uid="uid://c2wygjvvf8qf8" path="res://sound/チャキッ.ogg" id="9_mwwrp"]
+[ext_resource type="AudioStream" uid="uid://dyx2xgvjy14cy" path="res://sound/(効果音)打撃3.ogg" id="11_dyibq"]
+[ext_resource type="AudioStream" uid="uid://joleh4qofehc" path="res://sound/回避2.ogg" id="12_gtf3f"]
 
 [resource]
 script = ExtResource("1")
@@ -19,8 +21,8 @@ attack_speed = 1.2
 weapon_state_name = "Knife"
 weapon_walk_texture = ExtResource("2")
 is_ranged = false
-critical_rate = 20.0
 weapon_slot = 1
+critical_rate = 20.0
 attack_sound = ExtResource("2_12jfk")
 raise_sound = ExtResource("3_12jfk")
 lower_sound = ExtResource("3_12jfk")

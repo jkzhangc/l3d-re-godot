@@ -384,9 +384,9 @@ position = Vector2(3824, 2352)
 
 [node name="InfiniteHordeMachine" parent="." unique_id=1368175399 instance=ExtResource("4_4qh3q")]
 prepare_duration = 15.0
-spawn_interval = 5.0
 prepare_sound = ExtResource("5_yfvqx")
 alert_sound = ExtResource("6_8xa7s")
+spawn_interval = 5.0
 
 [node name="DirectorConfig" type="Node" parent="." unique_id=618754137]
 script = ExtResource("7_mf5c6")

@@ -17,7 +17,7 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ## 【状态变量为何留在 player】`_sa_crouch_active` / `_sa_crouch_until_msec` / `_sa_crouch_skill` /
 ## `_sa_crouch_drain_accum` / `_network_sa_crouch_hold` / `_sa_auto_mukiri_until_msec` /
 ## `_mukiri_window_until_msec` / `_mukiri_last_attempt_msec` / `_counter_cooldown_until_msec` /
-## `_mukiri_anim_busy` / `_heat_time` / `_awaken_active` / `_awaken_tint_applied` /
+## `_mukiri_success_frame` / `_heat_time / `_awaken_active` / `_awaken_tint_applied` /
 ## `_motion_buffer` / `network_swallow_locked` **全部保留在 player.gd**（network_swallow_locked
 ## 被 NetworkWorld 直读，部分字段供调试/测试观察）—— 只搬「逻辑」不搬「状态」。
 ## 本服务经 `_p.<字段名>` 直接读写（GDScript 下划线仅约定，跨对象可访问）。
@@ -549,7 +549,6 @@ func _should_negate_hit(damage: float) -> bool:
 		return true
 	# 感覚向上（完全见切 → 自动反击，即原作"见切是反击的触发器"）；Heat 中禁止见切
 	if now < _p._sa_auto_mukiri_until_msec and not is_heat_active():
-		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
 		print("[SA] 感覚向上：见切成功（无伤）")
 		_play_mukiri_anim()
 		_announce_network_sa_event("mukiri")
@@ -559,10 +558,9 @@ func _should_negate_hit(damage: float) -> bool:
 	# 见切输入窗口（推击键，0.3s）；Heat 中禁止见切
 	if now < _p._mukiri_window_until_msec and not is_heat_active():
 		_p._mukiri_window_until_msec = 0
-		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
 		print("[见切] 成功（无伤）")
 		_play_mukiri_anim()
-		# 联机（C2）：见切成功动画广播（Client 远端玩家播同款见切行走图序列）。
+		# 联机：只广播见切成功反馈，不打断本端或远端正在执行的推击。
 		_announce_network_sa_event("mukiri")
 		if damage > 0.0:
 			_try_counter()
@@ -570,54 +568,22 @@ func _should_negate_hit(damage: float) -> bool:
 	return false
 
 
-## 见切成功动画：切换到见切行走图并按角色索引序列播放（配置方式同举枪动画）。
-## 素材 = CharacterData.mukiri_walk_texture（空则回退推击图/反撃套）。
+## 见切是推击附带的防御效果：保留动作、命中帧与后摇，只叠加成功闪光。
+## 保留同名入口供 NetworkWorld 的表现 RPC 使用，不再播放独立见切动作。
 func _play_mukiri_anim() -> void:
-	# 即使角色未配置见切动画，也必须中断推击并阻止同帧重开。
-	_p._interrupt_shove_for_mukiri()
-	if _p._mukiri_anim_busy or _p._is_dying or _p.sprite == null:
+	if _p._is_dying or not _p.is_inside_tree():
 		return
-	var tex: Texture2D = null
-	var seq: Array[int] = []
-	var durations: Array[float] = []
-	if _p.current_character:
-		tex = _p.current_character.mukiri_walk_texture
-		if not tex:
-			tex = _p.current_character.shove_walk_texture
-		seq = _p.current_character.mukiri_char_sequence
-		durations = _p.current_character.mukiri_frame_durations
-	if not tex or seq.is_empty():
-		return
-	_p._mukiri_anim_busy = true
-	for i: int in seq.size():
-		var char_idx: int = seq[i]
-		_p.sprite.texture = tex
-		_p.sprite.region_enabled = true
-		## 文件名带 `$` 前缀时按单角色表取帧（帧尺寸 = 图/3×4），见 vx_walk_sheet.gd
-		_p.sprite.region_rect = WALK.region_rect(tex, char_idx,
-			Sprite.DIR_ROWS[_p._facing], Sprite.STAND_FRAME)
-		var fd: float = durations[i] if i < durations.size() else 0.08
-		var tree := _p.get_tree()
-		if not tree:
-			return
-		await tree.create_timer(fd).timeout
-		if not is_instance_valid(_p):
-			return
-		if not _p.is_inside_tree() or _p._is_dying:
-			_p._mukiri_anim_busy = false
-			return
-	_p._mukiri_anim_busy = false
-	_p._refresh_sprite()
+	_p._mukiri_success_frame = Engine.get_process_frames()
+	_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
 
 
 ## 见切输入：按「推击键」登记 0.3s 判定窗口，举着武器也能使用。
 ## Heat 中见切使用不可（原作 system.html ◆ヒート：「見切り使用不可(カウンター不可)」）——
 ## 输入直接吞掉并给反馈，不再登记无效窗口（无效化判定侧本就有 is_heat_active 门）。
 func _try_mukiri_input() -> void:
-	# 仅解除旧的举枪限制；死亡、投掷、吞入、演出和成功动作期间仍不接收新窗口。
+	# 仅解除旧的举枪限制；死亡、投掷、吞入和演出期间仍不接收新窗口。
 	if _p._is_dying or _p.current_hp <= 0.0 or _p._throwable_mode \
-			or _p.network_swallow_locked or _p.get_meta("finale_cinematic", false) \
-			or _p.is_mukiri_priority_active():
+			or _p.network_swallow_locked or _p.get_meta("finale_cinematic", false):
 		return
 	var now: int = Time.get_ticks_msec()
 	if is_heat_active():
@@ -646,7 +612,7 @@ func _try_counter() -> void:
 	if ctype == "none":
 		return
 	# 原作（system.html ◆カウンター）：反击只在**非架势**（未举枪）时触发；构势中见切只免伤
-	if _p.player_in_weapon_state:
+	if _p.is_counter_weapon_stance_active():
 		print("[反击] 构势中不触发反击（原作：カウンター=構えていない時のみ）")
 		return
 	_p._counter_cooldown_until_msec = now + COUNTER_COOLDOWN_MS

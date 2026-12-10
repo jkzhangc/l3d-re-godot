@@ -4,11 +4,14 @@
 [ext_resource type="AudioStream" uid="uid://joleh4qofehc" path="res://sound/回避2.ogg" id="1_4erks"]
 [ext_resource type="Texture2D" uid="uid://r04meep8xkd2" path="res://art/Characters/のび太セットフライパン.png" id="2"]
 [ext_resource type="Script" uid="uid://e36o8evyh620" path="res://script/bullet_data.gd" id="2_4erks"]
+[ext_resource type="AudioStream" uid="uid://cuftrogi86cvv" path="res://sound/リロード.ogg" id="3_vxvar"]
 [ext_resource type="AudioStream" uid="uid://vxkhm8bygwd7" path="res://sound/フライパン3.ogg" id="5"]
 [ext_resource type="PackedScene" uid="uid://kcg3fphs4qer" path="res://anim/anim_effect_hit.tscn" id="6"]
 [ext_resource type="AudioStream" uid="uid://i7a2gvnqkxjh" path="res://sound/カチャ.ogg" id="6_4erks"]
 [ext_resource type="Texture2D" uid="uid://c1g3g6xpc5v2c" path="res://art/Ui/装備アイコンフライパン.png" id="7"]
 [ext_resource type="Texture2D" uid="uid://xorgyc5g8lc8" path="res://art/Weapon/[2K-VX]-A武器セット１４.png" id="7_yijck"]
+[ext_resource type="AudioStream" uid="uid://c2wygjvvf8qf8" path="res://sound/チャキッ.ogg" id="9_mtjyu"]
+[ext_resource type="AudioStream" uid="uid://dyx2xgvjy14cy" path="res://sound/(効果音)打撃3.ogg" id="11_32xhd"]
 
 [resource]
 script = ExtResource("1")
@@ -38,5 +41,4 @@ sell_price = 80
 max_stack = 1
 pickup_texture = ExtResource("7_yijck")
 pickup_char_idx = 4
-pickup_direction = 0
 pickup_step_frames = Array[int]([0])

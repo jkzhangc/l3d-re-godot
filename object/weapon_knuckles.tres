@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://kcg3fphs4qer" path="res://anim/anim_effect_hit.tscn" id="8"]
 [ext_resource type="AudioStream" uid="uid://c2wygjvvf8qf8" path="res://sound/チャキッ.ogg" id="8_f0lhb"]
 [ext_resource type="Texture2D" uid="uid://eq0lr1r3ix6w" path="res://art/Weapon/[2K-VX]-A武器セット１３.png" id="8_kjkmx"]
+[ext_resource type="AudioStream" uid="uid://joleh4qofehc" path="res://sound/回避2.ogg" id="10_f0lhb"]
 [ext_resource type="Texture2D" uid="uid://dit06cxwuy6mn" path="res://art/Characters/のび太セット近战.png" id="11_f0lhb"]
 
 [resource]
@@ -20,8 +21,8 @@ weapon_walk_texture = ExtResource("11_f0lhb")
 weapon_raise_char_sequence = Array[int]([1])
 weapon_raise_frame_durations = Array[float]([0.12])
 is_ranged = false
-critical_rate = 25.0
 weapon_slot = 1
+critical_rate = 25.0
 attack_sound = ExtResource("5")
 empty_fire_sound = ExtResource("7")
 raise_sound = ExtResource("7")

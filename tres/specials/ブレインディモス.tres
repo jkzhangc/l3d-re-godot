@@ -8,6 +8,10 @@
 [ext_resource type="AudioStream" uid="uid://b47lh3nfcklw2" path="res://sound/切り裂く.ogg" id="4_rnn5q"]
 [ext_resource type="AudioStream" uid="uid://mjo0xbjv686j" path="res://sound/酸発射.ogg" id="4_spit"]
 [ext_resource type="PackedScene" uid="uid://b826u628r1jyb" path="res://anim/anim_effect_酸.tscn" id="5_impact"]
+[ext_resource type="AudioStream" uid="uid://c0m5bt0p2rpik" path="res://sound/ロケットランチャー爆発.ogg" id="6_shqb7"]
+[ext_resource type="PackedScene" uid="uid://bmqw2hs5aqshd" path="res://anim/anim_effect_RPG爆炸动画.tscn" id="7_gngbi"]
+[ext_resource type="AudioStream" uid="uid://cwjuklape7gpf" path="res://sound/ロケットランチャー.ogg" id="8_uqqhg"]
+[ext_resource type="AudioStream" uid="uid://i7a2gvnqkxjh" path="res://sound/カチャ.ogg" id="9_uwg5g"]
 
 [resource]
 script = ExtResource("1")
@@ -32,9 +36,6 @@ hit_target_sound = ExtResource("4_rnn5q")
 hit_target_sound_pitch = 1.0
 death_sound = ExtResource("1_itnaw")
 spit_enabled = true
-spit_trigger_min_dist = 96.0
-spit_trigger_max_dist = 200.0
-spit_projectile_range = 256.0
 spit_windup_seconds = 0.1
 spit_projectile_speed = 600.0
 spit_damage = 20.0

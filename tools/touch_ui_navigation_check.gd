@@ -423,7 +423,7 @@ func _check_frontend() -> void:
 	await _frames(5)
 	await _stick(Vector2.DOWN, false)
 	await get_tree().create_timer(0.12, true).timeout
-	_check(guide._scroll_y > 0.0, "controls guide held joystick scrolls")
+	_check(guide._selected_section > 0 or guide._scroll_y > 0.0, "controls guide joystick navigates accordion or scrolls expanded body")
 	var joy: Control = _tc.get_node("Joystick")
 	await _touch(7, joy.get_global_rect().get_center() + Vector2(0, 95), false)
 	guide.queue_free()

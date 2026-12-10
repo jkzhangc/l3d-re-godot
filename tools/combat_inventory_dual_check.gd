@@ -120,8 +120,8 @@ func start_parry_on_host() -> void:
 	check(p._mukiri_window_until_msec > Time.get_ticks_msec(), "Host shove opens mukiri while carrying")
 	var hp: float = p.current_hp
 	p.take_damage(10.0, 0.0, Vector2.UP)
-	check(p.current_hp == hp and not p.is_shove_mode_active(), "Host success cancels shove without damage")
-	check(not world._is_host_combat_busy(1, true), "Host successful mukiri clears interrupted shove recovery")
+	check(p.current_hp == hp and p.is_shove_mode_active(), "Host success preserves shove without damage")
+	check(world._is_host_combat_busy(1, true), "Host parry keeps normal shove recovery timing")
 	await get_tree().physics_frame
 	start_client_parry.rpc_id(client_id)
 @rpc("authority", "call_remote", "reliable")
@@ -148,23 +148,23 @@ func verify_parry_on_host() -> void:
 	var token: int = p._network_attack_token
 	p.take_damage(10.0, 0.0, Vector2.UP)
 	check(p.current_hp == hp, "Client mukiri request negates Host damage")
-	check(not p.is_shove_mode_active() and p._network_attack_token != token, "successful Client parry cancels old shove generation")
-	check(not world._is_host_combat_busy(client_id, true), "Client successful mukiri clears Host recovery lock")
+	check(p.is_shove_mode_active() and p._network_attack_token == token, "successful Client parry preserves same shove generation")
+	check(world._is_host_combat_busy(client_id, true), "Client parry keeps normal Host shove recovery")
 	world._broadcast_reliable_world_snapshot()
 	await get_tree().create_timer(0.5).timeout
-	check(world.shove_hits == 0, "interrupted Host and Client shoves never execute delayed damage")
-	# Positive control: the same delayed production shove does execute without a parry.
+	check(world.shove_hits == 2, "successful Host and Client parries retain both delayed shove hits")
+	# Positive control: ordinary shoves keep the same delayed-hit contract.
 	var wd: WeaponData = world._players[client_id].state.get_active_weapon()
 	p.play_network_shove_presentation(wd)
 	world._schedule_host_shove_hit(p, wd, p.get_facing_vector())
 	await get_tree().create_timer(maxf(0.3, wd.get_shove_hit_delay() + 0.2)).timeout
-	check(world.shove_hits == 1, "uncancelled delayed shove positive control executes")
+	check(world.shove_hits == 3, "ordinary delayed shove positive control still executes")
 	inspect_client_parry.rpc_id(client_id)
 @rpc("authority", "call_remote", "reliable")
 func inspect_client_parry() -> void:
 	await get_tree().create_timer(0.1).timeout
 	for entry: Dictionary in world._players.values():
-		check(not entry.node.is_shove_mode_active(), "Client observes mukiri interrupt without stale shove")
+		check(not entry.node.is_shove_mode_active(), "Client observes shove naturally completed without stale pose")
 	check(world._players[Net.get_my_peer_id()].node._mukiri_success_frame >= 0, "mukiri presentation reaches requesting Client")
 	death_on_host.rpc_id(1)
 @rpc("any_peer", "call_remote", "reliable")
