@@ -1412,7 +1412,7 @@ func _run_network_weapon_transition(token: int, wd: WeaponData, raising: bool) -
 ## 远程和近战共用此入口，命中时机则按对应 WeaponData 的配置播放效果。
 ## `stage`：近战段数（1 = 第一击，2 = 第二击/两连击）。远程传默认 1 即可。
 ## ⚠ 段数必须由 Host 给（客户端不能自己判断连击），见 NetworkWorld 的连击窗口。
-func play_network_attack_presentation(wd: WeaponData, stage: int = 1) -> void:
+func play_network_attack_presentation(wd: WeaponData, stage: int = 1, on_fire: Callable = Callable()) -> void:
 	if not wd or is_carrying_oil_barrel():
 		return
 	_network_attack_token += 1
@@ -1422,7 +1422,7 @@ func play_network_attack_presentation(wd: WeaponData, stage: int = 1) -> void:
 	## 联机攻击表现同样吃「武器攻击行走图」（2026-10-26）：单机/联机外观必须一致。
 	set_weapon_attack_pose(true)
 	set_melee_attack_stage(stage)
-	call_deferred("_run_network_attack_presentation", token, wd, stage)
+	call_deferred("_run_network_attack_presentation", token, wd, stage, on_fire)
 
 
 ## 保留旧名称，避免外部调用点在逐步迁移期间失效。
@@ -1525,7 +1525,7 @@ func _run_network_reload_presentation(token: int, wd: WeaponData, loaded_count: 
 		player_in_weapon_state = false
 
 
-func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int = 1) -> void:
+func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on_fire: Callable) -> void:
 	# 这个协程可能在 await 的下一帧遇到场景切换。不能缓存 SceneTree：节点离树后，
 	# 缓存的 tree 虽非 null，却不能再安全地用于 current_scene / create_timer。
 	var second: bool = (not wd.is_ranged) and stage == 2 and wd.has_melee_attack2()
@@ -1542,7 +1542,7 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int = 1
 		## 联机表现此前只传 char_idx → `_current_weapon_seq_idx` 恒为 -1 →
 		## `get_melee_weapon_sprite_col()` 返回 -1 → 武器叠层永远隐藏（两端一致）。
 		set_attack_char_index(sequence[index], index)
-		if index == impact_index:
+		if index == impact_index and (not on_fire.is_valid() or bool(on_fire.call())):
 			if wd.is_ranged:
 				SCREEN_SHAKE.weapon_fired(self, wd)
 			var scene_tree := get_tree()

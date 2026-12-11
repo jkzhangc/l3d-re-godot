@@ -18,11 +18,13 @@ class TestWorld extends "res://script/network_world.gd":
 		pass
 class Enemy extends CharacterBody2D:
 	var hits: int = 0
+	var last_damage: float = 0.0
 	func _ready() -> void:
 		add_to_group("enemy")
-	func take_damage(_damage: float, _kb: float, _dir: Vector2, _head: bool,
+	func take_damage(damage: float, _kb: float, _dir: Vector2, _head: bool,
 			_stun: float, _hitstun: float, _source: int, _element: int) -> void:
 		hits += 1
+		last_damage = damage
 var _world: TestWorld
 var _player: CharacterBody2D
 var _enemy: Enemy
@@ -96,14 +98,75 @@ func _ready() -> void:
 	await get_tree().create_timer(0.35).timeout
 	_check(_enemy.hits == 0, "picking up a barrel cancels queued host melee damage")
 	_player.apply_oil_barrel_carry(false)
+	_check(_checks == 27, "all 27 original melee assertions reached")
+	_player._adrenaline_until_msec = Time.get_ticks_msec() + 10000
+	_enemy.position = _world._melee_center(_player, _weapon, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_world._perform_host_melee_attack(_player, _weapon, false, true)
+	_check(is_equal_approx(_enemy.last_damage, 2.0 * _weapon.get_effective_damage() * _weapon.get_melee_attack2_damage_mult()),
+		"adrenaline doubles authority melee damage and preserves combo multiplier")
+	_enemy.position = Vector2(-4000, -4000)
+	await get_tree().physics_frame
+	await _check_ranged_fire()
 	_world.queue_free()
 	_player.queue_free()
 	_enemy.queue_free()
 	await get_tree().process_frame
 	Players.clear_seats()
-	_check(_checks == 27, "all 27 behavior assertions reached")
 	print("HOST_MELEE_RESULT checks=%d failures=%d" % [_checks, _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
+
+func _check_ranged_fire() -> void:
+	var gun := preload("res://object/weapon_shotgun.tres").duplicate() as WeaponData
+	gun.attack_char_sequence = [0, 1, 2]
+	gun.attack_frame_durations = [0.2, 0.15, 0.15]
+	gun.fire_at_sequence_idx = 1
+	gun.attack_sound = null
+	_state.equipment["primary"] = gun
+	_state.set_magazine_ammo(gun.item_id, 2)
+	_world._players[2] = {"node": _player, "state": _state}
+	Net.is_host = true
+	_player.enter_weapon_mode(gun)
+	var first_bullet: int = _world._next_bullet_id
+	_world._try_host_attack(2)
+	await get_tree().create_timer(0.08).timeout
+	_check(_world._next_bullet_id == first_bullet and _state.get_magazine_ammo(gun.item_id) == 2,
+		"ranged windup does not spawn or consume ammo")
+	await get_tree().create_timer(0.15).timeout
+	_check(_world._next_bullet_id == first_bullet + gun.bullet_list.size() and _state.get_magazine_ammo(gun.item_id) == 1,
+		"fire frame spawns the volley and deducts exactly one round")
+	var bullet: Node2D = _world._bullets.get(first_bullet)
+	_check(is_instance_valid(bullet) and is_equal_approx(bullet.damage, 2.0 * gun.bullet_list[0].get_effective_damage(gun.attack_power)),
+		"adrenaline doubles the actual authority projectile damage")
+	_world._last_attack_msec.clear()
+	_player.enter_weapon_mode(gun)
+	_world._try_host_attack(2)
+	_player.apply_oil_barrel_carry(true)
+	await get_tree().create_timer(0.25).timeout
+	_check(_world._next_bullet_id == first_bullet + gun.bullet_list.size() and _state.get_magazine_ammo(gun.item_id) == 1,
+		"interrupted windup neither fires nor consumes ammo")
+	_player.apply_oil_barrel_carry(false)
+	var lock_bullet := gun.bullet_list[0].duplicate() as BulletData
+	lock_bullet.lock_on_enabled = true
+	gun.bullet_list = [lock_bullet]
+	_enemy.position = _player.global_position + _player.get_facing_vector() * 40.0
+	_world._last_attack_msec.clear()
+	_player.enter_weapon_mode(gun)
+	var previous_token: int = _player._network_attack_token
+	_world._try_host_attack(2)
+	_check(_player._network_attack_token > previous_token, "lock-on begins while a target is available")
+	_enemy.position = Vector2(-4000, -4000)
+	await get_tree().create_timer(0.25).timeout
+	_check(_state.get_magazine_ammo(gun.item_id) == 1 and _world._next_bullet_id == first_bullet + preload("res://object/weapon_shotgun.tres").bullet_list.size(),
+		"losing all lock-on targets before the fire frame preserves ammo")
+	for live_bullet: Node in _world._bullets.values():
+		if is_instance_valid(live_bullet):
+			live_bullet.queue_free()
+	_world._bullets.clear()
+	await get_tree().create_timer(0.6).timeout
+	Net.is_host = false
+
 
 func _empty_window(stage: int, duration: float) -> void:
 	_world.queries.clear()

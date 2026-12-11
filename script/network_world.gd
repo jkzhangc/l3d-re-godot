@@ -2401,24 +2401,11 @@ func _try_host_attack(peer_id: int, claimed_position: Variant = null) -> void:
 				Global.play_player_sfx(wd.empty_fire_sound, node)
 				_send_to_ready_clients(&"empty_fire_presentation", [peer_id, wd.item_id])
 			return
-		if uses_magazine:
-			state.set_magazine_ammo(wd.item_id, current - 1)
-		_sync_state_from_node(peer_id, node, bool(entry.get("moving", false)), bool(entry.get("walking", false)))
-		node.play_network_attack_presentation(wd)
-		## 无弹夹武器传 -1（与近战同口径：客户端不要写弹夹）。
-		_send_to_ready_clients(&"attack_presentation", [peer_id, wd.item_id, (current - 1) if uses_magazine else -1, 1])
-		var bullet_index := 0
-		for bd: BulletData in wd.bullet_list:
-			## 锁定打击子弹不飞行：Host 选目标 + 结算，Client 只复刻准星与爆点表现。
-			if bd.lock_on_enabled:
-				_spawn_host_lock_on(node, wd, bd, bullet_index)
-			else:
-				_spawn_host_bullet(peer_id, node, wd, bd, bullet_index)
-			bullet_index += 1
-		if wd.gunshot_range > 0.0:
-			_alert_host_enemies(node, wd.gunshot_range)
-		print("[NetworkWorld] HOST_FIRE peer=%d ammo=%d bullets=%d" % [
-			peer_id, (current - 1) if uses_magazine else -1, wd.bullet_list.size()])
+		if wd.fire_at_sequence_idx < 0 or wd.fire_at_sequence_idx >= wd.attack_char_sequence.size():
+			return
+		# 先广播起手，弹药由现有快照在权威开火后收敛。
+		_send_to_ready_clients(&"attack_presentation", [peer_id, wd.item_id, -1, 1])
+		node.play_network_attack_presentation(wd, 1, _fire_host_ranged.bind(peer_id, node, state, wd))
 		return
 
 	var is_headshot := wd.critical_rate > 0.0 and randf() * 100.0 < wd.critical_rate
@@ -2429,6 +2416,36 @@ func _try_host_attack(peer_id: int, claimed_position: Variant = null) -> void:
 	if combo_stage == 1:
 		_arm_host_melee_combo(peer_id, wd, now)
 	print("[NetworkWorld] HOST_MELEE peer=%d weapon=%s stage=%d" % [peer_id, wd.item_id, combo_stage])
+
+
+## 由权威角色在开火动画帧调用。取消动作时表现协程不会调用这里。
+func _fire_host_ranged(peer_id: int, node: CharacterBody2D, state: PlayerState, wd: WeaponData) -> bool:
+	if not is_inside_tree() or not net.is_host or _host_finale_actions_blocked():
+		return false
+	var entry: Dictionary = _players.get(peer_id, {})
+	if _player_node(entry) != node or entry.get("state") != state or state.get_active_weapon() != wd \
+			or node.current_hp <= 0.0 or node._is_dying or node.is_carrying_oil_barrel() or node.network_swallow_locked:
+		return false
+	var fired := false
+	for bullet_index: int in range(wd.bullet_list.size()):
+		var bd: BulletData = wd.bullet_list[bullet_index]
+		var spawned: bool
+		if bd.lock_on_enabled:
+			spawned = _spawn_host_lock_on(node, wd, bd, bullet_index)
+		else:
+			spawned = _spawn_host_bullet(peer_id, node, wd, bd, bullet_index)
+		fired = fired or spawned
+	if not fired:
+		return false
+	var ammo := -1
+	if wd.magazine_capacity > 0:
+		ammo = maxi(0, state.get_magazine_ammo(wd.item_id) - 1)
+		state.set_magazine_ammo(wd.item_id, ammo)
+	_sync_state_from_node(peer_id, node, bool(entry.get("moving", false)), bool(entry.get("walking", false)))
+	if wd.gunshot_range > 0.0:
+		_alert_host_enemies(node, wd.gunshot_range)
+	print("[NetworkWorld] HOST_FIRE peer=%d ammo=%d bullets=%d" % [peer_id, ammo, wd.bullet_list.size()])
+	return true
 
 
 ## ── 近战两连击（Host 权威）──
@@ -2596,6 +2613,7 @@ func _perform_host_melee_attack(node: CharacterBody2D, wd: WeaponData, is_headsh
 		var melee_damage: float = wd.get_effective_damage() * (wd.critical_damage if is_headshot else 1.0)
 		if second:
 			melee_damage *= wd.get_melee_attack2_damage_mult()
+		melee_damage *= node.get_attack_damage_mult()
 		enemy.take_damage(melee_damage, 0.0, node.get_facing_vector(), is_headshot, 0.0, wd.hitstun_duration, 0, wd.element)
 		print("[NetworkWorld] HOST_MELEE_HIT enemy=%s damage=%d headshot=%s stage=%d" % [enemy.name, int(melee_damage), is_headshot, 2 if second else 1])
 		hit_count += 1
@@ -2625,7 +2643,7 @@ func _notify_host_melee_props(node: CharacterBody2D, wd: WeaponData,
 			prop.call("on_melee_hit", wd.item_id)
 
 
-func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int) -> void:
+func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int) -> bool:
 	var bullet_id := _next_bullet_id
 	_next_bullet_id += 1
 	## 每次开火各 roll 一次随机扰动（与单机同一入口；Client 镜像弹拿 Host 的最终值）。
@@ -2644,11 +2662,12 @@ func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, 
 		+ direction.orthogonal() * float(variation["lateral"])
 	var bullet := BULLET_SCENE.instantiate() as Node2D
 	if not bullet:
-		return
+		return false
 	# 参数统一由 BulletData.build_setup_params 给出（与单机 PlayerPistolAttackState 同一入口）。
 	# 2026-09-24 实测修复：旧实现手写字典漏了 explosion_* 一整族 —— Host 权威弹的
 	# _explosion_radius 恒为 0，联机里弓弩/榴弹炮/RPG 全都既不炸也不结算范围伤害。
 	var shoot_damage: float = bd.get_effective_damage(wd.attack_power)
+	shoot_damage *= shooter.get_attack_damage_mult()
 	var shoot_awaken: bool = bool(shooter.call("is_awaken_active")) if shooter.has_method("is_awaken_active") else false
 	if shoot_awaken and shooter.has_method("get_awaken_damage_mult"):
 		# 覚醒「集中射撃」伤害 ×1.5（C1 补缺：旧实现联机只带了 instant_kill 标志，
@@ -2677,6 +2696,7 @@ func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, 
 	## 速度/射程也要带过去：随机扰动后两端必须用同一组数值，否则镜像弹会飞得不一样长。
 	_send_to_ready_clients(&"spawn_bullet", [bullet_id, peer_id, start_position, direction,
 		wd.item_id, bullet_index, float(setup_params["speed"]), float(setup_params["max_range"])])
+	return true
 
 
 ## Host 权威弹爆炸 → 广播爆心（Client 播同一套爆炸特效/音效）。
@@ -2717,13 +2737,14 @@ func _host_has_lock_on_target(shooter: CharacterBody2D, wd: WeaponData) -> bool:
 ## Host 生成权威锁定打击，并把**锁定点**广播给 Client。
 ## 伤害计算与 `_spawn_host_bullet` 同口径（含覚醒倍率）；Client 只播准星与爆炸表现，
 ## 不产生伤害、不做碰撞 —— 与联机子弹的"Host 权威"铁律一致。
-func _spawn_host_lock_on(shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int) -> void:
+func _spawn_host_lock_on(shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int) -> bool:
 	var targets: Array[Node2D] = LOCK_ON_STRIKE.collect_targets(
 		get_tree(), shooter.global_position, shooter.get_facing_vector(),
 		bd.get_lock_on_radius(wd), bd.lock_on_max_targets, bd.lock_on_cone_degrees)
 	if targets.is_empty():
-		return
+		return false
 	var damage: float = bd.get_effective_damage(wd.attack_power)
+	damage *= shooter.get_attack_damage_mult()
 	var awaken: bool = bool(shooter.call("is_awaken_active")) if shooter.has_method("is_awaken_active") else false
 	if awaken and shooter.has_method("get_awaken_damage_mult"):
 		damage *= float(shooter.call("get_awaken_damage_mult"))
@@ -2732,12 +2753,13 @@ func _spawn_host_lock_on(shooter: CharacterBody2D, wd: WeaponData, bd: BulletDat
 	var scene: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
 	if scene == null:
 		strike.queue_free()
-		return
+		return false
 	scene.add_child(strike)
 	## 锁定点在 _ready 里快照完成 → **加进场景树之后**再取，保证两端爆炸点逐点一致。
 	_send_to_ready_clients(&"lock_on_strike", [
 		PackedVector2Array(strike.get_marker_positions()), wd.item_id, bullet_index])
 	print("[NetworkWorld] HOST_LOCK_ON weapon=%s targets=%d" % [wd.item_id, targets.size()])
+	return true
 
 
 ## Client 收到 Host 确认的锁定点 → 复刻准星 + 延时爆炸表现（纯表现，零伤害）。

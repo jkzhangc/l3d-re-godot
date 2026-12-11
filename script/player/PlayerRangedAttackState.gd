@@ -79,6 +79,7 @@ func enter() -> void:
 
 	# 设置攻击动画第一帧
 	_set_attack_frame(_seq_idx)
+	_try_fire_at_current_frame()
 
 func exit() -> void:
 	character.player_in_weapon_state = false
@@ -138,10 +139,13 @@ func process_update(delta: float) -> void:
 		_timer = _wd.get_attack_frame_duration(_seq_idx)
 		_set_attack_frame(_seq_idx)
 
-		# 发射时机检查
-		if not _fired and _seq_idx == _wd.fire_at_sequence_idx:
-			_fire_bullet()
-			_fired = true
+		_try_fire_at_current_frame()
+
+
+func _try_fire_at_current_frame() -> void:
+	if not _fired and _seq_idx < _wd.attack_char_sequence.size() and _seq_idx == _wd.fire_at_sequence_idx:
+		_fired = true
+		_fire_bullet()
 
 
 func physics_update(delta: float) -> void:
@@ -318,6 +322,7 @@ func _restart_attack() -> void:
 	## 连发 / 缓冲补发的每一轮都要重新记快照，否则削り 之后会一直"免费续一发"。
 	_ammo_at_attack_start = get_player_state().get_magazine_ammo(_wd.item_id)
 	_set_attack_frame(_seq_idx)
+	_try_fire_at_current_frame()
 
 
 ## ★自动换弹（2026-09-30 用户需求）：弹夹空 + 还有备弹（无限备弹武器恒成立）
