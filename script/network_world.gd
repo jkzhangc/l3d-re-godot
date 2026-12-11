@@ -2437,6 +2437,7 @@ func _fire_host_ranged(peer_id: int, node: CharacterBody2D, state: PlayerState, 
 		fired = fired or spawned
 	if not fired:
 		return false
+	_send_to_ready_clients(&"ranged_shot_presentation", [peer_id, wd.item_id, node.facing])
 	var ammo := -1
 	if wd.magazine_capacity > 0:
 		ammo = maxi(0, state.get_magazine_ammo(wd.item_id) - 1)
@@ -4100,6 +4101,17 @@ func submit_input(direction: Vector2, walking: bool) -> void:
 		return
 	_set_input(sender, direction, walking)
 	_remote_input_age[sender] = 0.0
+
+
+## 一次权威齐射只确认一次，散弹的多个弹丸不会重复播放枪声。
+@rpc("authority", "call_remote", "reliable")
+func ranged_shot_presentation(peer_id: int, weapon_id: String, shot_facing: int) -> void:
+	if net.is_host or _scene_transitioning:
+		return
+	var node := _player_node(_players.get(peer_id, {}))
+	var wd := _get_network_weapon_data_by_id(weapon_id)
+	if is_instance_valid(node) and wd != null and wd.is_ranged:
+		node.play_network_ranged_shot(wd, shot_facing)
 
 
 @rpc("authority", "call_remote", "reliable")

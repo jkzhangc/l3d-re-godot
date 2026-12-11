@@ -331,7 +331,7 @@ func _check_sources() -> void:
 	_check(gate_body.contains("ERR_UNAVAILABLE"), "源码：门禁拒绝返回 ERR_UNAVAILABLE")
 	_check(gate_body.contains("mod_gate_reason"), "源码：门禁写入 mod_gate_reason")
 
-	_check(net_src.contains("l3d_main_v6_mods"), "源码：协议版本已升到 v6_mods")
+	_check(net_src.contains("l3d_main_v7_ranged_shot"), "源码：协议版本已升到 v7_ranged_shot")
 	var hello_body: String = _func_body(net_src, "hello")
 	var ack_body: String = _func_body(net_src, "hello_ack")
 	_check(hello_body.contains("_reject_mod_mismatch"), "源码：Host 握手比对模组配置")

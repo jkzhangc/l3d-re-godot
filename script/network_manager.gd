@@ -49,7 +49,7 @@ signal upnp_mapping_failed(reason: String)
 ## v5（2026-11-02）：`sync_safehouse_dialogue` 增加第 3 页说话人 char_c。
 ## v6（2026-12-09）：hello/hello_ack 增加 `mod_info`（指纹/顺序/gameplay 标记/API 版本），
 ## 任一端不一致即拒绝进入；这是入口门禁之后的第二道协议级校验。
-const PROTOCOL_VERSION := "l3d_main_v6_mods"
+const PROTOCOL_VERSION := "l3d_main_v7_ranged_shot"
 const DEFAULT_PORT := 27015
 const MAX_CLIENTS := 4
 ## ENet channel 0 保留 reliable；1=玩家热状态，2=敌人/世界热状态。

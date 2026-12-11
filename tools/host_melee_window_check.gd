@@ -6,6 +6,10 @@ const PLAYER = preload("res://object/player.tscn")
 const CHARACTER = preload("res://object/character_nobita.tres")
 class TestWorld extends "res://script/network_world.gd":
 	var queries: Array[int] = []
+	var shot_confirmations: Array[Array] = []
+	func _send_to_ready_clients(method: StringName, args: Array = []) -> void:
+		if method == &"ranged_shot_presentation":
+			shot_confirmations.append(args)
 	func _ready() -> void:
 		set_process(false)
 		set_physics_process(false)
@@ -136,6 +140,8 @@ func _check_ranged_fire() -> void:
 	await get_tree().create_timer(0.15).timeout
 	_check(_world._next_bullet_id == first_bullet + gun.bullet_list.size() and _state.get_magazine_ammo(gun.item_id) == 1,
 		"fire frame spawns the volley and deducts exactly one round")
+	_check(_world.shot_confirmations == [[2, gun.item_id, _player.facing]],
+		"shotgun volley sends exactly one authority presentation confirmation")
 	var bullet: Node2D = _world._bullets.get(first_bullet)
 	_check(is_instance_valid(bullet) and is_equal_approx(bullet.damage, 2.0 * gun.bullet_list[0].get_effective_damage(gun.attack_power)),
 		"adrenaline doubles the actual authority projectile damage")
@@ -160,6 +166,8 @@ func _check_ranged_fire() -> void:
 	await get_tree().create_timer(0.25).timeout
 	_check(_state.get_magazine_ammo(gun.item_id) == 1 and _world._next_bullet_id == first_bullet + preload("res://object/weapon_shotgun.tres").bullet_list.size(),
 		"losing all lock-on targets before the fire frame preserves ammo")
+	_check(_world.shot_confirmations.size() == 1,
+		"neither interrupted fire nor lost lock-on sends a presentation confirmation")
 	for live_bullet: Node in _world._bullets.values():
 		if is_instance_valid(live_bullet):
 			live_bullet.queue_free()

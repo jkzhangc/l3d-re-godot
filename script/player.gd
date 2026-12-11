@@ -1542,27 +1542,11 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 		## 联机表现此前只传 char_idx → `_current_weapon_seq_idx` 恒为 -1 →
 		## `get_melee_weapon_sprite_col()` 返回 -1 → 武器叠层永远隐藏（两端一致）。
 		set_attack_char_index(sequence[index], index)
-		if index == impact_index and (not on_fire.is_valid() or bool(on_fire.call())):
-			if wd.is_ranged:
-				SCREEN_SHAKE.weapon_fired(self, wd)
-			var scene_tree := get_tree()
-			if not scene_tree:
-				return
-			var scene: Node = MAP_SCENE_QUERY.get_map_root(scene_tree)
-			if wd.attack_sound:
-				## 枪声/挥击音挂在本玩家节点上并做距离衰减（2026-10-20）：
-				## 联机时其他玩家开火由本机表现协程播放，旧实现挂 current_scene（非定位）
-				## 导致「远处队友开枪和贴脸一样响」。单机/本机玩家仍恒满音量。
-				## 响度按武器的 `attack_sound_volume_db` 配平（2026-11-04：冲锋枪/步枪那条
-				## m4a1 素材比别的响 6~10dB，会把其他音效盖住）。
-				_play_network_sfx(wd.attack_sound, wd.attack_sound_volume_db)
-			var effect_scene := wd.get_attack_effect_anim(facing)
-			if effect_scene and scene:
-				## 特效偏移（2026-09-23 迁移）：改由武器数据按角色提供，与子弹偏移同构。
-				## 未配置条目的角色 → 回退武器级 attack_effect_offset_override。
-				var offset := wd.get_attack_effect_offset(current_character, facing, wd.attack_effect_offset_override)
-				var follow: Node2D = self if wd.attack_effect_follow else null
-				VXAnimSprite.play_scene(effect_scene, global_position, scene, 10.0, follow, offset)
+		if index == impact_index:
+			if not wd.is_ranged:
+				_play_network_attack_effects(wd, facing)
+			elif on_fire.is_valid() and bool(on_fire.call()):
+				play_network_ranged_shot(wd, facing)
 		var duration := wd.get_attack_frame_duration(index) if wd.is_ranged else (
 			wd.get_melee_attack2_frame_duration(index) if second else wd.get_melee_attack_frame_duration(index))
 		if not is_inside_tree():
@@ -1596,6 +1580,24 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 		set_melee_attack_stage(1)
 		set_weapon_ready_frame()
 		player_in_weapon_state = false
+
+
+## Client 只在收到 Host 的实际发射确认后调用，前摇动画不播放枪口表现。
+func play_network_ranged_shot(wd: WeaponData, shot_facing: int) -> void:
+	SCREEN_SHAKE.weapon_fired(self, wd)
+	_play_network_attack_effects(wd, shot_facing)
+
+
+func _play_network_attack_effects(wd: WeaponData, attack_facing: int) -> void:
+	# 本机玩家恒满音量，队友的枪声和挥击音按距离衰减。
+	if wd.attack_sound:
+		_play_network_sfx(wd.attack_sound, wd.attack_sound_volume_db)
+	var scene: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
+	var effect_scene := wd.get_attack_effect_anim(attack_facing)
+	if effect_scene and scene:
+		var offset := wd.get_attack_effect_offset(current_character, attack_facing, wd.attack_effect_offset_override)
+		var follow: Node2D = self if wd.attack_effect_follow else null
+		VXAnimSprite.play_scene(effect_scene, global_position, scene, 10.0, follow, offset)
 
 
 func get_weapon_data() -> WeaponData:
