@@ -2194,6 +2194,10 @@ func _is_occupied_by_enemy(global_pos: Vector2) -> bool:
 			continue
 		if global_pos.distance_to(e.global_position) < MIN_SEP:
 			return true
+		# 同批后续敌人落地前，前一只还在起跳点。演出节点存活期间预留落点。
+		var entry := e.get_node_or_null("EntryPerformance") as ENTRY_PERFORMER
+		if entry != null and global_pos.distance_to(entry.to) < MIN_SEP:
+			return true
 	return false
 
 

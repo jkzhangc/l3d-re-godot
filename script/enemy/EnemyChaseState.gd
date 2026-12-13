@@ -780,10 +780,13 @@ func _push_apart_from_other_enemies(enemy: Node2D, delta: float, move_dir: Vecto
 					continue
 				var other_pos: Vector2 = (other as Node2D).global_position
 				var dist_sq: float = my_pos.distance_squared_to(other_pos)
-				if dist_sq >= radius_sq or dist_sq <= 0.0001:
+				if dist_sq >= radius_sq:
 					continue
 				var dist: float = sqrt(dist_sq)
-				var radial: Vector2 = (other_pos - my_pos) / dist
+				# 完全重合时也要分离。按实例顺序给双方相反的侧向，避免同速追击永久叠身。
+				var radial := side if my_id < other.get_instance_id() else -side
+				if dist > 0.01:
+					radial = (other_pos - my_pos) / dist
 				var push_dir: Vector2
 				if has_move_dir:
 					## 身后的人不算挡路（让路是后面那个自己的事），否则队列前后会互相抖。
@@ -812,7 +815,15 @@ func _push_apart_from_other_enemies(enemy: Node2D, delta: float, move_dir: Vecto
 	if push_sum.length() > max_step_push:
 		push_sum = push_sum.normalized() * max_step_push
 	if enemy is CharacterBody2D:
-		enemy.move_and_collide(push_sum)
+		# 软分离不能再触发整群同伴的硬碰撞恢复。保留玩家及静态层，
+		# 贴身时去掉朝目标的分量，让前排沿侧面散开或被后排让出空间。
+		var target: CharacterBody2D = enemy._player_ref
+		if is_instance_valid(target) and target.collision_layer & 4:
+			var toward := target.global_position - my_pos
+			if toward.length_squared() < radius_sq:
+				var normal := toward.normalized()
+				push_sum -= normal * maxf(0.0, push_sum.dot(normal))
+		enemy.move_against_world_and_players(push_sum)
 	else:
 		enemy.global_position += push_sum
 

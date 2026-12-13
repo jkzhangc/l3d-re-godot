@@ -5680,13 +5680,15 @@ func _apply_lag_compensated_position(peer_id: int, node: CharacterBody2D, claime
 		return
 	if offset_length > LAG_COMPENSATION_MAX_DISTANCE:
 		offset = offset / offset_length * LAG_COMPENSATION_MAX_DISTANCE
-	node.global_position += offset
+	var before := node.global_position
+	node.apply_world_correction(offset)
 	var entry: Dictionary = _players.get(peer_id, {})
 	var state := entry.get("state") as PlayerState
 	if state:
 		state.position = node.global_position
 	if _is_net_test_session():
-		print("[NetworkWorld] LAG_COMPENSATION peer=%d applied=(%.1f, %.1f) len=%.1f" % [peer_id, offset.x, offset.y, offset_length])
+		var applied := node.global_position - before
+		print("[NetworkWorld] LAG_COMPENSATION peer=%d applied=(%.1f, %.1f) len=%.1f" % [peer_id, applied.x, applied.y, applied.length()])
 
 
 func _try_host_pickup(peer_id: int, pickup_id: int, claimed_position: Variant = null) -> void:

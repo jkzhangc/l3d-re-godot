@@ -96,7 +96,7 @@ func physics_update(delta: float) -> void:
 			var to_target: Vector2 = target.global_position - enemy_node.global_position
 			if to_target.length() > 1.0:
 				var dir: Vector2 = to_target.normalized()
-				enemy_node.move_and_collide(dir * _dash_speed * delta)
+				enemy_node.move_against_world_and_players(dir * _dash_speed * delta)
 				enemy_node.update_facing_from_direction(dir)
 				_chain_push_nearby_enemies(enemy_node, dir * _dash_speed)
 		if _dash_left <= 0.0:
@@ -109,7 +109,7 @@ func physics_update(delta: float) -> void:
 ## 普通击退的一帧：速度逐帧衰减位移 + 连锁推挤（闪避的侧移段也复用它）。
 func _apply_knockback_step(enemy: Node2D, delta: float) -> void:
 	if _knockback_velocity.length() > 1.0:
-		enemy.move_and_collide(_knockback_velocity * delta)
+		enemy.move_against_world_and_players(_knockback_velocity * delta)
 		_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, DECELERATION * delta)
 		_chain_push_nearby_enemies(enemy, _knockback_velocity)
 	else:

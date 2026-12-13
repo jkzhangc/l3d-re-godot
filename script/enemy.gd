@@ -998,9 +998,21 @@ func startle_witch(reason: String = "") -> bool:
 
 ## 带蹭墙辅助的移动入口 —— 使用 `move_and_slide()` 的敌人状态应改调本方法。
 func move_with_corner_assist() -> void:
+	# 同点落地时，硬碰撞恢复能让整组静止敌人每帧同向滑出一个身位。
+	# 与追逐一致，仅在自身移动期间忽略同伴，保留墙体、物体及玩家。
+	var saved_mask := collision_mask
+	collision_mask = saved_mask & ~EnemyChaseState.ENEMY_LAYER_BIT
 	CornerAssist.move_with_assist(self, velocity,
 		corner_assist_enabled, corner_assist_speed, corner_assist_max_shift,
 		corner_assist_step, corner_assist_follow_input, corner_assist_world_mask)
+	collision_mask = saved_mask
+
+
+func move_against_world_and_players(motion: Vector2) -> void:
+	var saved_mask := collision_mask
+	collision_mask = saved_mask & ~EnemyChaseState.ENEMY_LAYER_BIT
+	move_and_collide(motion)
+	collision_mask = saved_mask
 
 
 ## 蹭墙修正的"手动版"：供 EnemyChaseState 这类自己用 `move_and_collide()` 走位、
@@ -1017,8 +1029,10 @@ func apply_corner_nudge(move_dir: Vector2, motion: Vector2) -> Vector2:
 		return Vector2.ZERO
 	var max_step: float = maxf(corner_assist_speed, 0.0) * get_physics_process_delta_time()
 	var applied: Vector2 = nudge.normalized() * minf(nudge.length(), max_step)
-	global_position += applied
-	return applied
+	# 同伴可以让位，但侧移不能直接写进玩家或静态物体。
+	var before := global_position
+	move_against_world_and_players(applied)
+	return global_position - before
 
 
 func _process(delta: float) -> void:

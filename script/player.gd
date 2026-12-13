@@ -460,9 +460,74 @@ func move_with_corner_assist() -> void:
 	if network_swallow_locked:
 		velocity = Vector2.ZERO
 		return
-	CornerAssist.move_with_assist(self, velocity,
+	if not CornerAssist.can_simulate_body(self):
+		return
+	var origin := global_position
+	var nudged := CornerAssist.move_with_assist(self, velocity,
 		corner_assist_enabled, corner_assist_speed, corner_assist_max_shift,
 		corner_assist_step, corner_assist_follow_input, corner_assist_world_mask)
+	# 蹭墙是先侧移再前进。分段检查，避免把合法绕角误判成斜穿墙。
+	var finish := global_position
+	if nudged:
+		var pivot := finish - get_position_delta()
+		_guard_world_motion(origin, pivot)
+		if not global_position.is_equal_approx(pivot):
+			return
+		origin = pivot
+	_guard_world_motion(origin, finish)
+
+
+# 只保存本次连续移动的安全点。出生、换图、复活及权威硬校准不沿用旧坐标。
+var _world_query := PhysicsShapeQueryParameters2D.new()
+var _safe_origin := Vector2.INF
+var _guard_end := Vector2.INF
+var _guard_parent: int = 0
+const RECOVERY_DISTANCE_SQ := 8.0 * 8.0  # 仅允许局部脱离，避免跨图回退
+
+
+func _reset_world_guard() -> void:
+	_safe_origin = Vector2.INF
+	_guard_end = Vector2.INF
+
+
+func apply_world_correction(offset: Vector2) -> void:
+	if CornerAssist.can_simulate_body(self) and not network_swallow_locked and offset.is_finite():
+		_guard_world_motion(global_position, global_position + offset)
+
+
+func _world_free_at(point: Vector2) -> bool:
+	var shape_node: CollisionShape2D = $CollisionShape2D
+	_world_query.shape = shape_node.shape
+	_world_query.transform = Transform2D(global_transform.x, global_transform.y, point) * shape_node.transform
+	_world_query.collision_mask = 3  # 图块和物体，不计玩家、敌人、受击区
+	_world_query.motion = Vector2.ZERO
+	return get_world_2d().direct_space_state.intersect_shape(_world_query, 1).is_empty() and SPOT_RESOLVER.has_tile(self, point)
+
+
+func _guard_world_motion(origin: Vector2, finish: Vector2) -> void:
+	var parent_id := get_parent().get_instance_id()
+	if parent_id != _guard_parent or origin.distance_squared_to(_guard_end) > RECOVERY_DISTANCE_SQ:
+		_safe_origin = Vector2.INF
+	_guard_parent = parent_id
+	_guard_end = origin
+	if origin == finish:
+		if global_position != origin:
+			global_position = origin
+		return
+	if not _world_free_at(origin):
+		# 动态障碍突然关闭时允许物理恢复脱离，禁止把非法起点记为安全点。
+		if _safe_origin.is_finite() and _world_free_at(_safe_origin):
+			global_position = _safe_origin
+		else:
+			global_position = finish if _world_free_at(finish) and origin.distance_squared_to(finish) <= RECOVERY_DISTANCE_SQ else origin
+		_guard_end = global_position
+		return
+	_safe_origin = origin
+	_world_query.motion = finish - origin
+	var safe_fraction := get_world_2d().direct_space_state.cast_motion(_world_query)[0]
+	var candidate := origin.lerp(finish, safe_fraction)
+	global_position = candidate if _world_free_at(candidate) else origin
+	_guard_end = global_position
 
 
 func _setup_hurt_area() -> Area2D:
@@ -526,13 +591,19 @@ func _rescue_if_stuck(delta: float) -> void:
 	var in_wall: bool = SPOT_RESOLVER.is_tile_blocked(self, here, true)
 	var off_map: bool = not SPOT_RESOLVER.has_tile(self, here)
 	# 油桶容器/机关是节点静态碰撞，不属于 TileMap；旧逻辑完全漏检。
-	var in_prop: bool = not SPOT_RESOLVER.is_static_geometry_free(self, here, 2.0, false)
+	var in_prop: bool = not SPOT_RESOLVER.is_static_geometry_free(self, here, 2.0, true)
 	if not (in_wall or off_map or in_prop):
 		_stuck_hits = 0
 		return
 	_stuck_hits += 1
 	if _stuck_hits < STUCK_CONFIRM_HITS:
 		return
+	if _guard_parent == get_parent().get_instance_id() and _safe_origin.is_finite() and here.distance_squared_to(_guard_end) <= RECOVERY_DISTANCE_SQ:
+		if _world_free_at(_safe_origin) and not SPOT_RESOLVER.is_tile_blocked(self, _safe_origin, true):
+			global_position = _safe_origin
+			velocity = Vector2.ZERO
+			_stuck_hits = 0
+			return
 	## 找最近可站点：`require_tile` 保证既不落墙里、也不落地图外的虚空。
 	var fixed: Variant = SPOT_RESOLVER.find_near(self, here, STUCK_PROBE_RADIUS,
 		func(pos: Vector2) -> bool: return SPOT_RESOLVER.is_static_geometry_free(self, pos),
@@ -581,6 +652,7 @@ func _process(delta: float) -> void:
 			var dead_band: float = maxf(NETWORK_CORRECTION_DEAD_ZONE, expected_lag)
 			if error_length > NETWORK_CORRECTION_SNAP_DISTANCE:
 				# 大偏差（丢包/传送/切图残留）才硬校准
+				_reset_world_guard()
 				global_position = _network_target_position
 				_network_has_target = false
 			elif error_length <= dead_band:
@@ -591,7 +663,7 @@ func _process(delta: float) -> void:
 				var moving_now := not velocity.is_zero_approx()
 				var rate := NETWORK_CORRECTION_MOVE_RATE if moving_now else NETWORK_CORRECTION_IDLE_RATE
 				var excess := error_length - dead_band
-				global_position += error.normalized() * excess * (1.0 - exp(-rate * delta))
+				apply_world_correction(error.normalized() * excess * (1.0 - exp(-rate * delta)))
 		elif not network_local_prediction and not _is_dying and _network_has_target:
 			# 位置仍由原缓冲插值；仅跟随实际镜头节拍，不能在两种回调里重复采样。
 			if not _uses_physics_network_presentation():
@@ -695,6 +767,7 @@ func configure_network_entity(entity_id: int, owner_peer_id: int) -> void:
 
 ## 写入可靠 spawn / world snapshot 的初始表现数据。
 func apply_network_spawn_state(character: CharacterData, hp: float, new_position: Vector2, new_facing: int, snap: bool = true) -> void:
+	_reset_world_guard()
 	if character:
 		current_character = character
 		_apply_current_character_data(current_character)
@@ -721,6 +794,7 @@ func reset_network_prediction_sync() -> void:
 ## 常规表现路径（apply_network_presentation / authority_target）都是**平滑插值**，
 ## 跨半张地图的调试瞬移会变成"一路滑过去"；调试键要的就是"立刻到"，所以单独开这个口子。
 func debug_hard_teleport(new_position: Vector2) -> void:
+	_reset_world_guard()
 	global_position = new_position
 	_network_target_position = new_position
 	_network_has_target = false
