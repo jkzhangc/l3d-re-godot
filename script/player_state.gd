@@ -119,6 +119,8 @@ func _init() -> void:
 ## 注意：cd 应当已经是 duplicate() 出来的独立副本，否则多个座位会共享同一实例。
 ## source_path 传 duplicate() 之前那份 .tres 的路径（副本自己的 resource_path 是空的）。
 func init_from_character(cd: CharacterData, source_path: String = "") -> void:
+	temporary_form = null
+	form_seconds_left = 0.0
 	character = cd
 	if not source_path.is_empty():
 		character_path = source_path
@@ -211,10 +213,36 @@ func get_character_name() -> String:
 ##
 ## 【为什么 get_equipped_weapon 不跟着改】装备槽必须保持「空就是空」——
 ## HUD 空槽图标、拾取落点、存档序列化、联机快照都按真实装备判定。
+var temporary_form: CharacterData
+var form_seconds_left := 0.0
+var _weapon_source: WeaponData
+var _weapon_owner: CharacterData
+var _enhanced_weapon: WeaponData
+
+
+func get_combat_weapon(slot: String) -> WeaponData:
+	var equipped := get_equipped_weapon(slot)
+	var cd := temporary_form if temporary_form else character
+	if not equipped and slot == "secondary" and cd:
+		return cd.innate_secondary
+	return equipped
+
+
 func get_active_weapon() -> WeaponData:
-	var wd: WeaponData = equipment.get(active_weapon_slot) as WeaponData
+	var wd := get_combat_weapon(active_weapon_slot)
 	if wd == null:
 		return FISTS_WEAPON
+	var owner := temporary_form if temporary_form else character
+	if owner and not owner.enhanced_weapon_id.is_empty() and wd.item_id == owner.enhanced_weapon_id:
+		if _weapon_owner != owner or _weapon_source != wd:
+			_weapon_source = wd
+			_weapon_owner = owner
+			_enhanced_weapon = wd.duplicate() as WeaponData
+			_enhanced_weapon.attack_power = roundi(wd.attack_power * owner.weapon_power_scale)
+			_enhanced_weapon.attack_frame_durations = wd.attack_frame_durations.duplicate()
+			for i in _enhanced_weapon.attack_frame_durations.size():
+				_enhanced_weapon.attack_frame_durations[i] *= owner.weapon_time_scale
+		return _enhanced_weapon
 	return wd
 
 
@@ -532,6 +560,8 @@ func clone() -> PlayerState:
 ## 深拷贝本座位状态，用于角色切换、存档快照和联机会话缓存；不复制场景节点。
 	var c: PlayerState = PlayerState.new()
 	c.character = character
+	c.temporary_form = temporary_form
+	c.form_seconds_left = form_seconds_left
 	c.character_path = character_path
 	c.current_hp = current_hp
 	c.current_tp = current_tp
@@ -615,6 +645,8 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 ## 用纯数据恢复状态。网络端只能把 Host 已确认的快照用于显示，不能用 Client 上行数据覆写 Host。
 	var cpath: String = d.get("character_path", "")
+	temporary_form = null
+	form_seconds_left = 0.0
 	character = null
 	character_path = cpath
 	if not cpath.is_empty() and ResourceLoader.exists(cpath):

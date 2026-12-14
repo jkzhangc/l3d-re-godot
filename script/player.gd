@@ -386,6 +386,7 @@ func _ready() -> void:
 	if not network_controlled:
 		Players.register_entity(self)
 		_apply_character_data()
+		resume_seat_form(Players.get_state_for_entity(self))
 	else:
 		_apply_current_character_data(current_character)
 		_disable_network_state_machine()
@@ -684,6 +685,10 @@ func _process(delta: float) -> void:
 		if not in_ready:
 			buffer_fire_input()
 	_update_sa_state(delta)
+	if not _weapon_mode and current_character and current_character.can_awaken_unarmed() \
+			and Input.is_action_just_pressed("覚醒键") and not get_meta("finale_cinematic", false) \
+			and not network_swallow_locked:
+		try_activate_awaken()
 	_sanitize_facing_lock()
 	_try_shove_interrupt()
 
@@ -918,7 +923,7 @@ const NETWORK_RESYNC_SNAP_DISTANCE := 96.0
 
 
 func apply_network_resync_state(resync_character: CharacterData, new_position: Vector2, new_facing: int) -> void:
-	if resync_character and current_character != resync_character:
+	if resync_character and current_character != resync_character and _special_action.form_remaining <= 0.0:
 		current_character = resync_character
 		_apply_current_character_data(current_character)
 		_refresh_sprite()
@@ -1956,6 +1961,10 @@ func _init_hp() -> void:
 
 
 ## 从 CharacterData 资源读取外观/动画/HP 参数
+func resume_seat_form(state: PlayerState) -> bool:
+	return _special_action.resume_form(state)
+
+
 func _apply_character_data() -> void:
 	# 始终从本实体对应座位同步角色数据（切换角色时必须更新 current_character）
 	var state: PlayerState = Players.get_state_for_entity(self)
@@ -1994,6 +2003,7 @@ func _apply_current_character_data(cd: CharacterData) -> void:
 
 ## 角色切换后刷新外观/HP/装备/状态（由 CharacterSwitchManager 调用）
 func refresh_after_switch() -> void:
+	_special_action.end_form(false)
 	# 觉醒是角色专属能力：切人即解除（新角色可能没有觉醒）
 	_deactivate_awaken()
 	_apply_character_data()
@@ -2131,6 +2141,8 @@ func take_damage(damage: float, _knockback_force: float, direction: Vector2, _is
 
 	# 必须放在无敌/见切与所有普通减免之后，最终 HP 结算之前；只随机一次，
 	# 不让武器伤、爆头倍率或防御把友伤放大或减成零。ガッツ仍按原规则保命。
+	if current_character and damage > 0.0:
+		damage *= current_character.incoming_damage_scale
 	damage = HitResolver.resolve_player_damage_for_mode(damage, source_owner, self,
 		online, friendly_enabled, source_is_player_origin)
 	## 鎮痛剤（原作 強化アイテム）：期间伤害归零 —— 但**不能 return**，
@@ -2492,6 +2504,7 @@ func is_painkiller_active() -> bool:
 const BUFF_LABELS: Dictionary = {
 	"yasuo_soul": "安雄魂",
 	"awaken": "觉醒·集中射击",
+	"form": "觉醒·变身",
 	"painkiller": "镇痛剂",
 	"adrenaline": "肾上腺素",
 	"burning": "燃烧",
@@ -2534,6 +2547,10 @@ func _local_buffs() -> Array[Dictionary]:
 		out.append(_make_buff("yasuo_soul", soul, _soul_stacks))
 	if _awaken_active:
 		out.append(_make_buff("awaken", -1.0))
+	if _special_action.form_remaining > 0.0:
+		var form_buff := _make_buff("form", _special_action.form_remaining)
+		form_buff["label"] = current_character.character_name
+		out.append(form_buff)
 	var now: int = Time.get_ticks_msec()
 	var pk: float = float(_painkiller_until_msec - now) / 1000.0
 	if pk > 0.0:

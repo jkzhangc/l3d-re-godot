@@ -39,6 +39,8 @@ class_name CharacterData extends Resource
 @export var base_attack: int = 15
 ## 基础防御力
 @export var base_defense: int = 5
+## 受伤倍率，0.5 表示承受一半伤害。
+@export_range(0.0, 5.0, 0.05) var incoming_damage_scale: float = 1.0
 ## 基础移动速度倍率（1.0 = 标准）
 @export var base_speed: float = 1.0
 @export var critical_rate: float = 0.05    ## 暴击率 (0~1)
@@ -48,6 +50,8 @@ class_name CharacterData extends Resource
 ## 角色出生自带的主武器。未配置时 PlayerState 统一发放手枪，
 ## 保证单机与联机每个角色出场都有一把可举起的武器。
 @export var initial_weapon: WeaponData = null
+## 空副槽时由当前形态提供，不参与掉落或装备存档。
+@export var innate_secondary: WeaponData
 
 @export_group("成长率")
 ## 每级 HP 成长
@@ -192,7 +196,24 @@ class_name CharacterData extends Resource
 ## 觉醒类型。none = 该角色没有觉醒（原作我方四人只有のび太有）。
 ## concentrated_fire = 集中射撃（のび太）：发动中 TP 缓慢消耗，射击威力上升，
 ## 子弹附带即死・怯み（对 tank_enemies 组 Boss 无效 → 伤害 ×1.5 + 怯み）。
-@export_enum("none", "concentrated_fire") var awaken_type: String = "none"
+@export_enum("none", "concentrated_fire", "form") var awaken_type: String = "none"
+## 目标角色独立配置外观与 skills。沿用座位血量、TP 和背包。
+@export var awaken_form: CharacterData
+@export var form_allow_unarmed: bool = false
+
+
+func can_awaken_unarmed() -> bool:
+	return awaken_type == "form" and form_allow_unarmed and awaken_form != null
+
+
+@export_range(0, 999) var form_tp_cost: int = 35
+@export_range(0.1, 600.0) var form_duration: float = 40.0
+@export var lock_solo_switch: bool = false
+## 非空时需队内有指定角色并在最高难度通关战役。
+@export var unlock_party_id: String = ""
+@export var enhanced_weapon_id: String = ""
+@export_range(0.1, 10.0) var weapon_power_scale: float = 1.0
+@export_range(0.1, 10.0) var weapon_time_scale: float = 1.0
 
 # ═══════════════════════════════════════
 # 运行时 HP（不保存到 .tres，由存档系统管理）

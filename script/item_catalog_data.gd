@@ -48,6 +48,7 @@ const ENTRIES: Array[Dictionary] = [
 	{"id": "knife_01", "name": "小刀", "group": "副武器 / 近战", "path": "res://object/weapon_knife.tres"},
 	{"id": "knuckles", "name": "指虎", "group": "副武器 / 近战", "path": "res://object/weapon_knuckles.tres"},
 	{"id": "pipe", "name": "铁管", "group": "副武器 / 近战", "path": "res://object/weapon_pipe.tres"},
+	{"id": "reversal_cleaver", "name": "菜刀", "group": "副武器 / 近战", "path": "res://object/weapon_reversal_cleaver.tres"},
 	{"id": "shovel", "name": "铁锹", "group": "副武器 / 近战", "path": "res://object/weapon_shovel.tres"},
 	{"id": "sledgehammer", "name": "大锤", "group": "副武器 / 近战", "path": "res://object/weapon_sledgehammer.tres"},
 	{"id": "uchigatana", "name": "打刀", "group": "副武器 / 近战", "path": "res://object/weapon_uchigatana.tres"},

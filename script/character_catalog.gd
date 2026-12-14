@@ -27,6 +27,7 @@ const _CORE_CHARACTER_RESOURCES := [
 	preload("res://object/character_shizuka.tres"),
 	preload("res://object/character_anyu.tres"),
 	preload("res://object/character_doraemon.tres"),
+	preload("res://object/character_doraemon_reversal.tres"),
 ]
 
 
@@ -73,6 +74,8 @@ static func load_available_characters() -> Array[CharacterData]:
 
 
 static func _is_character_visible(character: CharacterData) -> bool:
+	if not character.unlock_party_id.is_empty() and not Global.play_stats.get("expert_party", []).has(character.unlock_party_id):
+		return false
 	return not character.debug_only or (OS.is_debug_build() and Global.debug_enabled)
 
 

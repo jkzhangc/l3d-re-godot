@@ -9,11 +9,17 @@
 [ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット.png" id="t_walk"]
 [ext_resource type="Resource" path="res://object/weapon_air_cannon.tres" id="w_air"]
 
+[ext_resource type="Resource" path="res://object/character_doraemon_reversal.tres" id="form"]
+
 [resource]
 script = ExtResource("1")
 character_name = "哆啦A梦"
 character_id = "doraemon"
-debug_only = true
+awaken_type = "form"
+awaken_form = ExtResource("form")
+form_allow_unarmed = true
+form_tp_cost = 35
+form_duration = 40.0
 max_hp = 200
 max_mp = 30
 base_attack = 12

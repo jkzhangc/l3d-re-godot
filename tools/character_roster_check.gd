@@ -27,17 +27,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var debug_before: bool = Global.debug_enabled
 	Global.debug_enabled = false
-	_check("非调试目录隐藏未完成角色", "res://object/character_doraemon.tres" in CATALOG.get_available_character_paths(), false)
+	_check("正式目录开放普通哆啦A梦", "res://object/character_doraemon.tres" in CATALOG.get_available_character_paths(), true)
 	Global.debug_enabled = true
 	var chars: Array[CharacterData] = CATALOG.load_available_characters()
-	_check("角色数量", chars.size(), 5 + int(OS.is_debug_build()))
+	_check("角色数量", chars.size(), 6 + int("doraemon" in Global.play_stats.get("expert_party", [])))
 	Global.debug_enabled = debug_before
 
 	var ids: Array[String] = []
 	for cd: CharacterData in chars:
 		ids.append(cd.character_id)
 	_check("含安雄 yasuo", ids.has("yasuo"), true)
-	_check("调试构建含哆啦A梦 doraemon", ids.has("doraemon"), OS.is_debug_build())
+	_check("含哆啦A梦 doraemon", ids.has("doraemon"), true)
 	print("  · 名册: %s" % str(ids))
 
 	print("=== 1) 每个角色都有行走图 ===")

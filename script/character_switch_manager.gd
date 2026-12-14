@@ -280,6 +280,8 @@ func _try_switch(target_index: int) -> void:
 	if player and "is_heat_active" in player and player.is_heat_active():
 		print("[状态] Heat 中切人不可！")
 		return
+	if not _is_online_session() and player and player.current_character and player.current_character.lock_solo_switch:
+		return
 	if player and player.has_method("is_sa_active") and bool(player.call("is_sa_active")):
 		print("[状态] SA 技能使用中，不能切换角色！")
 		return

@@ -74,6 +74,11 @@ const WALK := preload("res://script/vx_walk_sheet.gd")
 var _p: Node = null
 ## 覚醒 TP 扣费的小数累加器：5 TP/s 在 60fps 下每帧只有 0.083 点，
 ## `int(round(...))` 会恒为 0 → TP 永远不掉（2026-10-30 用户实测）。
+var form_remaining: float:
+	get:
+		return _form_seat.form_seconds_left if _form_seat else 0.0
+var _form_seat: PlayerState
+var _base_character: CharacterData
 var _awaken_tp_accum: float = 0.0
 
 
@@ -346,6 +351,13 @@ func _activate_awaken_core() -> bool:
 	if _p.current_character == null or _p.current_character.awaken_type == "none":
 		return false
 	var state: PlayerState = Players.get_state_for_entity(_p)
+	var source: CharacterData = _p.current_character
+	if source.awaken_type == "form":
+		if not state or state.current_tp < source.form_tp_cost or not _start_form(state):
+			return false
+		state.change_tp(-source.form_tp_cost)
+		Global.play_player_sfx(AWAKEN_ACTIVATE_SOUND, _p)
+		return true
 	if state == null or state.current_tp <= 0:
 		print("[覚醒] TP 不足，无法发动")
 		return false
@@ -359,6 +371,54 @@ func _activate_awaken_core() -> bool:
 	print("[覚醒] 集中射撃発動！TP 每秒 -%d、射撃威力 ×%.1f、即死・怯み（Boss 免疫即死）" % [
 		int(AWAKEN_TP_DRAIN_PER_SEC), AWAKEN_DAMAGE_MULT])
 	return true
+
+
+func _start_form(state: PlayerState) -> bool:
+	var source: CharacterData = _p.current_character
+	if _form_seat or not state or not source.awaken_form or source.form_duration <= 0:
+		return false
+	_base_character = source
+	_form_seat = state
+	state.form_seconds_left = source.form_duration
+	state.temporary_form = source.awaken_form.duplicate() as CharacterData
+	_apply_form(state.temporary_form, state)
+	return true
+
+
+## 切图后绑定原座位，不重放音效、不扣费、不重置倒计时。
+func resume_form(state: PlayerState) -> bool:
+	if not state or not state.temporary_form or not state.character:
+		return false
+	_form_seat = state
+	_base_character = state.character
+	_apply_form(state.temporary_form, state)
+	return true
+
+
+func _apply_form(cd: CharacterData, state: PlayerState) -> void:
+	_p.current_character = cd
+	_p._apply_current_character_data(cd)
+	_p.max_hp = float(state.character.get_effective_max_hp()) if state.character else _p.max_hp
+	if _p._weapon_mode:
+		var next_weapon := state.get_active_weapon()
+		if _p._weapon_data and _p._weapon_data.item_id != next_weapon.item_id:
+			_p.rebind_weapon_after_equip(next_weapon)
+		else:
+			_p._weapon_data = next_weapon
+	_p._refresh_sprite()
+
+
+func end_form(refresh: bool = true) -> void:
+	if not _form_seat:
+		return
+	_form_seat.temporary_form = null
+	_form_seat.form_seconds_left = 0.0
+	if refresh:
+		_apply_form(_base_character, _form_seat)
+	_form_seat = null
+	_base_character = null
+	if refresh and _p.network_controlled and Net.is_host:
+		_announce_awaken_end()
 
 
 func is_awaken_active() -> bool:
@@ -386,6 +446,11 @@ func get_awaken_damage_mult() -> float:
 
 ## 每帧：发动中 TP 缓慢消耗；TP 耗尽 / 死亡 / 切人 → 解除。
 func _update_awaken(delta: float) -> void:
+	if _form_seat:
+		_form_seat.form_seconds_left = maxf(0.0, form_remaining - delta)
+		if _p._is_dying or (form_remaining <= 0 and (not _p.network_controlled or Net.is_host)):
+			end_form()
+		return
 	if not _p._awaken_active:
 		return
 	var state: PlayerState = Players.get_state_for_entity(_p)
@@ -422,6 +487,10 @@ func _deactivate_awaken() -> void:
 	if _p.sprite and _p._awaken_tint_applied:
 		_p.sprite.modulate = _p.status_tint_color()
 		_p._awaken_tint_applied = false
+	_announce_awaken_end()
+
+
+func _announce_awaken_end() -> void:
 	# 联机（C1）：Host 权威实体上任何解除路径（TP 耗尽/死亡/放下武器）统一出口广播；
 	# 单机/Client 端 find_child 找不到 NetworkWorld → no-op。
 	var tree: SceneTree = _p.get_tree()
@@ -438,6 +507,13 @@ func _deactivate_awaken() -> void:
 ## 其余 Client 的远端玩家同款；后续 TP 扣费由本实体 _process 的
 ## network_controlled 分支内 _update_awaken 各自域独立推进（同速同规则）。
 func apply_network_awaken_state(active: bool) -> void:
+	if _form_seat:
+		if not active:
+			end_form()
+		return
+	if active and _p.current_character and _p.current_character.awaken_type == "form":
+		_start_form(Players.get_state_for_entity(_p))
+		return
 	if active:
 		if _p._awaken_active:
 			return

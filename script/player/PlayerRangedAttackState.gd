@@ -315,6 +315,7 @@ func _magazine_empty() -> bool:
 
 
 func _restart_attack() -> void:
+	_wd = _get_weapon()
 	_seq_idx = 0
 	_timer = _wd.get_attack_frame_duration(_seq_idx)
 	_fired = false

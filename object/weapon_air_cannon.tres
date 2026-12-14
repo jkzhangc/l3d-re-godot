@@ -55,7 +55,8 @@ attack_effect_anim_left = ExtResource("2_knbcl")
 attack_effect_anim_right = ExtResource("3_00mwv")
 attack_effect_offset_override = Vector2(0, -18)
 bullet_spawn_offsets = {
-"doraemon": SubResource("Resource_4o8gt")
+"doraemon": SubResource("Resource_4o8gt"),
+"doraemon_reversal": SubResource("Resource_4o8gt")
 }
 attack_frame_durations = Array[float]([0.08, 0.12, 0.08, 0.5])
 bullet_list = Array[ExtResource("2")]([SubResource("Resource_jc0il")])

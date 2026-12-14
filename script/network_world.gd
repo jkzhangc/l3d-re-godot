@@ -834,6 +834,7 @@ func _client_initialize_world() -> void:
 	local_node.reset_network_prediction_sync()
 	local_node.exit_weapon_mode()
 	Players.register_entity(local_node, seat_index)
+	local_node.resume_seat_form(state)
 	_attach_player_nameplate(local_node, local_id, seat_index)
 	_players[local_id] = {
 		"node": local_node,
@@ -1420,7 +1421,7 @@ func _capture_awaken_input() -> void:
 		# 轻量预校验（本地 node 的武器模式由表现接口维护）减少无效请求；TP 由 Host 权威校验。
 		var entry: Dictionary = _players.get(int(net.my_peer_id), {})
 		var node := _player_node(entry)
-		if is_instance_valid(node) and node.is_weapon_mode_active():
+		if is_instance_valid(node) and (node.is_weapon_mode_active() or (node.current_character and node.current_character.can_awaken_unarmed())):
 			awaken_request.rpc_id(1)
 
 
@@ -1743,6 +1744,8 @@ func _register_host_player(peer_id: int, node: CharacterBody2D, is_preplaced: bo
 	_attach_player_nameplate(node, peer_id, seat_index)
 	# Host 也走同一套表现初始化，保证新实体的角色、HP 和朝向与 PlayerState 一致。
 	node.apply_network_spawn_state(state.character, state.current_hp, node.global_position, state.facing, true)
+	if node.resume_seat_form(state):
+		_awaken_active_peers[peer_id] = true
 	# 角色绑定必须先于任何举枪渲染，避免新建镜像以「无角色」查武器图。
 	if _is_network_regression_loadout():
 		_configure_network_loadout(state, node)
@@ -3374,10 +3377,8 @@ func _try_host_awaken(peer_id: int) -> void:
 	var state := entry.get("state") as PlayerState
 	if not is_instance_valid(node) or not state or node.current_hp <= 0.0:
 		return
-	if not node.is_weapon_mode_active():
-		return
 	var cd: CharacterData = node.get("current_character") as CharacterData
-	if cd == null:
+	if cd == null or (not node.is_weapon_mode_active() and not cd.can_awaken_unarmed()):
 		return
 	## 安雄魂（2026-11-09）与覚醒共用这颗键：安雄的 awaken_type 是 none，但可发动魂。
 	var soul: bool = cd.yasuo_soul
@@ -4801,6 +4802,8 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 		if character:
 			state.character = character
 			state.character_path = str(public_state.get("character_path", ""))
+		if created:
+			node.resume_seat_form(state)
 		if apply_dynamic:
 			state.current_hp = float(public_state.get("hp", state.current_hp))
 			## buff 快照随公开状态下发（2026-11-09）：中途加入/重连时一次拿全。
@@ -4926,6 +4929,7 @@ func _ensure_client_player(peer_id: int, public_state: Dictionary, snap: bool,
 				resync_position_applied = true
 			elif not created:
 				node.apply_network_spawn_state(character, float(public_state.get("hp", node.current_hp)), spawn_position, int(public_state.get("facing", 0)), true)
+				node.resume_seat_form(state)
 		var is_dead := bool(public_state.get("dead", false))
 		node.apply_network_health_state(float(public_state.get("hp", node.current_hp)), is_dead, not snap)
 		# 倒地状态 reconcile：downed 只可能伴随 dead=true（躺地表现已由

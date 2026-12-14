@@ -72,6 +72,9 @@ func process_update(delta: float) -> void:
 					character.set_weapon_frame(_seq_idx)
 
 		Phase.READY:
+			if Input.is_action_just_pressed("覚醒键") and character.current_character and character.current_character.can_awaken_unarmed():
+				if character.try_activate_awaken():
+					return
 			# （旧「按住技能键搓招」已移除：技能键动作删除，主动技 = SA 键 C，见 player._update_sa_state）
 
 			# --- 固定朝向输入处理 ---

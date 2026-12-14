@@ -80,6 +80,7 @@ func _apply_network_death_state() -> void:
 	# Host 权威状态决定 —— 倒地时 NetworkWorld 会在下一帧通过
 	# set_network_downed(true) 重新打开移动碰撞并染红；真死亡则维持本状态。
 	# 本函数自己不做任何生死裁决，也不能在 deferred 关闭之外再碰碰撞体。
+	_p._special_action.end_form()
 	_p._is_dying = true
 	_p._death_phase = 3
 	_p._moving = false
@@ -182,6 +183,7 @@ func _die() -> void:
 	if _try_switch_on_death():
 		return
 	print("[玩家] 死亡！")
+	_p._special_action.end_form()
 	_p._is_dying = true
 	_p._death_phase = 0
 

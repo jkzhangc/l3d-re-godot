@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="CharacterData" format=3]
+
+[ext_resource type="Script" path="res://script/character_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
+[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット近战_逆袭状态.png" id="3_ksfkw"]
+[ext_resource type="Texture2D" path="res://art/Face/主人公顔.png" id="4_1cj25"]
+[ext_resource type="AudioStream" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
+[ext_resource type="Script" path="res://script/skill_data.gd" id="6_5ul0n"]
+[ext_resource type="Texture2D" path="res://art/Characters/[2K-VX]-ドラえもんセット_player.png" id="t_walk"]
+[ext_resource type="Resource" path="res://object/weapon_air_cannon.tres" id="w_air"]
+
+[ext_resource type="Resource" path="res://object/weapon_reversal_cleaver.tres" id="cleaver"]
+[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット刃物.png" id="blade"]
+
+[resource]
+script = ExtResource("1")
+innate_secondary = ExtResource("cleaver")
+character_name = "哆啦A梦·逆袭形态"
+character_id = "doraemon_reversal"
+unlock_party_id = "doraemon"
+lock_solo_switch = true
+enhanced_weapon_id = "air_cannon"
+weapon_power_scale = 1.5
+weapon_time_scale = 0.65
+max_hp = 200
+max_mp = 30
+base_attack = 12
+base_defense = 4
+incoming_damage_scale = 0.5
+initial_weapon = ExtResource("w_air")
+mp_growth = 3
+portrait = ExtResource("4_1cj25")
+portrait_index = 2
+walk_texture = ExtResource("t_walk")
+run_texture = ExtResource("t_walk")
+run_char_index = 0
+death_texture = ExtResource("t_walk")
+death_char_index = 5
+weapon_walk_textures = {
+"AirCannon": ExtResource("t_walk"),
+"Cleaver": ExtResource("blade")
+}
+allowed_primary_weapons = Array[String](["air_cannon"])
+allowed_secondary_weapons = Array[String](["reversal_cleaver"])
+weapon_locked = true
+fist_walk_texture = ExtResource("3_ksfkw")
+shove_walk_texture = ExtResource("3_ksfkw")
+shove_walk_textures = {
+"Fists": ExtResource("3_ksfkw")
+}
+select_icon_index = 1
+select_icon_direction = 2
+hurt_sound = ExtResource("4_ksfkw")
+death_sound = ExtResource("1_web4i")

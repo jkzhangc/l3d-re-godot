@@ -384,6 +384,7 @@ const WEAPON_ID_ZH: Dictionary = {
 	"knife_01": "小刀",
 	## 2026-11-17：哆啦A梦专属武器（锁定不可换）
 	"air_cannon": "空气炮",
+	"reversal_cleaver": "菜刀",
 	"fists": "拳",
 }
 
@@ -447,6 +448,10 @@ func _localize_keys(text: String) -> String:
 ## 这里只交代「觉醒 = 无」以及那颗键的去向，别再显示成「——」。
 func _get_awaken_text(cd: CharacterData) -> String:
 	match String(cd.get("awaken_type")):
+		"form":
+			if cd.awaken_form:
+				return "觉醒：%s（%d TP，%s 秒）" % [cd.awaken_form.character_name, cd.form_tp_cost, String.num(cd.form_duration).trim_suffix(".0")]
+			return ""
 		"concentrated_fire":
 			var cast: String = ""
 			if Global.has_key_hint(&"覚醒键"):

@@ -12,7 +12,8 @@
 2. 去重：规范名与现有素材（art/Characters、未使用素材，剥 !$ 标记比较）相同，
    或目录内互相重复 → 只保留一个，跳过其余。
 3. 去背景：四角+边中点采样背景色 → 与边缘连通且颜色距离 ≤ 容差的像素置透明
-   （flood fill，主体内部同色像素不受影响）；已是透明背景的图直接复制。
+   （flood fill）；高饱和纯色底额外清除封闭区域里与底色完全一致的残点。
+   --repair DIR 原地复查已透明行走图，可先加 --dry 预览。
 4. 输出到 <输入目录>/已处理透明/，生成 _strip_report.txt 处理报告。
 """
 import sys
@@ -24,7 +25,7 @@ from collections import Counter, deque
 import numpy as np
 from PIL import Image
 
-ROOT = Path(r"D:\!bird's-eye-view-arpg-test-\l3d-re-godot")
+ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "需要去掉背景的行走图"
 OUT = SRC / "已处理透明"
 EXIST_DIRS = [ROOT / "art" / "Characters", ROOT / "未使用素材"]
@@ -69,6 +70,44 @@ def sample_bg(arr: np.ndarray):
     return (top[0] * 24 + 12, top[1] * 24 + 12, top[2] * 24 + 12), True
 
 
+def clear_key_islands(arr: np.ndarray):
+    """仅信任占据多数边缘的透明彩色键，避免误删黑色轮廓、白色高光。"""
+    edges = np.concatenate((arr[0], arr[-1], arr[:, 0], arr[:, -1]))
+    key = arr[0, 0].copy()
+    if key[3] or int(np.ptp(key[:3])) < 90:
+        return None, 0
+    if np.count_nonzero(np.all(edges == key, axis=1)) < len(edges) * 0.75:
+        return None, 0
+    mask = (arr[:, :, 3] == 255)
+    for i in range(3):
+        mask &= arr[:, :, i] == key[i]
+    count = int(mask.sum())
+    arr[mask, 3] = 0
+    return tuple(map(int, key[:3])), count
+
+
+def repair_directory(folder: Path, dry: bool, roster_only: bool = False):
+    referenced = set()
+    if roster_only:
+        for resource in (ROOT / "object").glob("character_*.tres"):
+            referenced.update(re.findall(r'res://art/Characters/([^"/]+\.png)', resource.read_text(encoding="utf-8")))
+    files = pixels = 0
+    for path in sorted(folder.glob("*.png")):
+        if path.stem.endswith("_n") or (roster_only and path.name not in referenced):
+            continue
+        with Image.open(path) as img:
+            arr = np.array(img.convert("RGBA"))
+        key, count = clear_key_islands(arr)
+        if not count:
+            continue
+        print(path.name, key, count)
+        files += 1
+        pixels += count
+        if not dry:
+            Image.fromarray(arr).save(path)
+    print(f"files={files} pixels={pixels}")
+
+
 def strip_bg(path: Path):
     """去背景。返回 (输出数组, 背景色, 是否原本已透明)。"""
     img = Image.open(path).convert("RGBA")
@@ -78,7 +117,8 @@ def strip_bg(path: Path):
     else:
         corner = arr[0:3, 0:3, 3]
         if corner.mean() < 8:
-            return arr, None, True  # 已是透明背景
+            key, count = clear_key_islands(arr)
+            return arr, key, not count
     bg, ok = sample_bg(arr)
     rgb = arr[:, :, :3].astype(int)
     dist = np.sqrt(((rgb - np.array(bg)) ** 2).sum(axis=2))
@@ -102,6 +142,7 @@ def strip_bg(path: Path):
                 reach[ny, nx] = True; dq.append((ny, nx))
     arr = arr.copy()
     arr[reach, 3] = 0
+    clear_key_islands(arr)
     return arr, bg, False
 
 
@@ -109,7 +150,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--tol", type=int, default=TOL)
+    ap.add_argument("--repair", type=Path, help="复查目录下已透明 PNG，原地清理残留纯色")
+    ap.add_argument("--roster-only", action="store_true", help="仅修复角色资源引用的行走图")
     args = ap.parse_args()
+    if args.repair:
+        repair_directory(args.repair, args.dry, args.roster_only)
+        return
     tol = args.tol
 
     existing = set()

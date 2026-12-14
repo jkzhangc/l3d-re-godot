@@ -85,6 +85,7 @@ const NETWORK_BOWGUN: WeaponData = preload("res://object/weapon_bowgun.tres")
 const NETWORK_LAUNCHER_ACID: WeaponData = preload("res://object/weapon_launcher_acid.tres")
 const NETWORK_LAUNCHER_ICE: WeaponData = preload("res://object/weapon_launcher_ice.tres")
 const NETWORK_LAUNCHER_THUNDER: WeaponData = preload("res://object/weapon_launcher_thunder.tres")
+const NETWORK_CLEAVER: WeaponData = preload("res://object/weapon_reversal_cleaver.tres")
 const NETWORK_FRYSPAN: WeaponData = preload("res://object/weapon_frypan.tres")
 const NETWORK_BAT: WeaponData = preload("res://object/weapon_metal_bat.tres")
 const NETWORK_AT_RIFLE: WeaponData = preload("res://object/weapon_at_rifle_01.tres")
@@ -134,6 +135,7 @@ const NETWORK_WEAPONS: Dictionary = {
 	"launcher_ice_01": NETWORK_LAUNCHER_ICE,
 	"launcher_thunder_01": NETWORK_LAUNCHER_THUNDER,
 	"frypan_01": NETWORK_FRYSPAN,
+	"reversal_cleaver": NETWORK_CLEAVER,
 	"bat_01": NETWORK_BAT,
 	"at_rifle_01": NETWORK_AT_RIFLE,
 	"launcher_02": NETWORK_LAUNCHER_02,

@@ -588,6 +588,10 @@ func _reject_character_selection(peer_id: int, reason: String, notify_requester:
 		player_character_selection_rejected.emit(reason)
 
 
+func invalidate_character_whitelist() -> void:
+	_allowed_character_paths.clear()
+
+
 func _ensure_character_whitelist() -> void:
 	if not _allowed_character_paths.is_empty():
 		return

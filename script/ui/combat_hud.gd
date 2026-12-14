@@ -409,8 +409,8 @@ func _update_spray() -> void:
 
 func _update_weapons() -> void:
 	var state: PlayerState = Players.get_active_state()
-	var primary: WeaponData = state.get_equipped_weapon("primary")
-	var secondary: WeaponData = state.get_equipped_weapon("secondary")
+	var primary: WeaponData = state.get_combat_weapon("primary")
+	var secondary: WeaponData = state.get_combat_weapon("secondary")
 	## 图标脏检查：只有"当前武器对象变化"才重赋 texture/size（武器引用不变 → 图标必不变）。
 	if primary_icon and (_force_refresh or primary != _last_primary_weapon):
 		_last_primary_weapon = primary
@@ -919,7 +919,7 @@ func _collect_action_hints() -> Array:
 		if not combined.is_empty():
 			## 空槽举起的是拳头（2026-11-17）→ 文案跟着叫「放下拳」。
 			var holding_fist: bool = state != null \
-				and state.get_equipped_weapon(String(state.active_weapon_slot)) == null
+				and state.get_combat_weapon(String(state.active_weapon_slot)) == null
 			out.append([combined, "放下拳" if holding_fist else "放下武器"])
 		_push_hint(out, &"确定键", "攻击")
 		if _active_weapon_needs_reload(state):
@@ -935,7 +935,7 @@ func _collect_action_hints() -> Array:
 		return out
 	var slot: String = _preferred_weapon_slot(state)
 	## 该槽位没武器 → 举起来的是拳头（2026-11-17），提示别写成「举起武器」。
-	var unarmed: bool = state == null or state.get_equipped_weapon(slot) == null
+	var unarmed: bool = state == null or state.get_combat_weapon(slot) == null
 	if slot == "secondary":
 		_push_hint(out, &"副武器键", "空手 · 举拳" if unarmed else "举起第 2 格武器")
 	elif slot == "primary":
@@ -963,7 +963,9 @@ func _push_skill_hints(out: Array, state: PlayerState, include_awaken: bool) -> 
 		var skill_name: String = sa_skill.skill_name.strip_edges()
 		var sa_text: String = ("SA · %s" % skill_name) if not skill_name.is_empty() else "SA 技能"
 		_push_hint(out, &"SA键", sa_text)
-	if include_awaken:
+	if state.temporary_form:
+		return
+	if include_awaken or character.can_awaken_unarmed():
 		if String(character.awaken_type) != "none":
 			_push_hint(out, &"覚醒键", "觉醒技能")
 		elif character.yasuo_soul:
@@ -1029,9 +1031,9 @@ func _action_key_text(action: StringName) -> String:
 func _preferred_weapon_slot(state: PlayerState) -> String:
 	if state == null:
 		return ""
-	if state.get_equipped_weapon("primary") != null:
+	if state.get_combat_weapon("primary") != null:
 		return "primary"
-	if state.get_equipped_weapon("secondary") != null:
+	if state.get_combat_weapon("secondary") != null:
 		return "secondary"
 	return "primary"
 

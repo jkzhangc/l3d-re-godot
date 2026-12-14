@@ -190,6 +190,18 @@ func begin_run() -> void:
 		tc.call("reset")
 
 
+func record_expert_party() -> void:
+	if selected_campaign == null or selected_difficulty != difficulty_multipliers.keys().max():
+		return
+	var ids: Array = play_stats.get("expert_party", [])
+	for i in Players.seat_count():
+		var seat := Players.get_seat(i)
+		if seat and seat.character and not ids.has(seat.character.character_id):
+			ids.append(seat.character.character_id)
+	play_stats["expert_party"] = ids
+	Net.invalidate_character_whitelist()
+
+
 ## 本局结束（ED 通关 = cleared=true；回标题中途放弃 = false）。
 ## 幂等：同一局重复调用只记一次。
 func finish_run(cleared: bool) -> void:
@@ -219,6 +231,7 @@ func finish_run(cleared: bool) -> void:
 	_ensure_play_stats()
 	play_stats["runs"] = int(play_stats["runs"]) + 1
 	if cleared:
+		record_expert_party()
 		play_stats["clears"] = int(play_stats["clears"]) + 1
 	play_stats["seconds"] = int(play_stats["seconds"]) + int(round(seconds))
 	play_stats["kills"] = int(play_stats["kills"]) + kills
