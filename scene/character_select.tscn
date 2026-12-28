@@ -75,9 +75,11 @@ color_sheet_path_override = "res://art/System/Text color, 20 types (each 16 x 16
 
 [node name="InfoWindow" type="Control" parent="." unique_id=1538146603]
 anchors_preset = 0
-offset_left = 60.0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -580.0
 offset_top = 648.0
-offset_right = 1220.0
+offset_right = 580.0
 offset_bottom = 920.0
 mouse_filter = 2
 

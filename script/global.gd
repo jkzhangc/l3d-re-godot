@@ -21,6 +21,8 @@ const MAP_KEY_QUERY = preload("res://script/map/map_key.gd")
 ##   跨文件按名字引用会在 headless / 导出时报 Parse Error —— 见 MEMORY「class_name 不跨文件」）。
 const FontService := preload("res://script/font_service.gd")
 const AudioService := preload("res://script/audio_service.gd")
+const PlayerPreferences := preload("res://script/player_preferences.gd")
+var preferences := PlayerPreferences.new()
 const TouchLayoutService := preload("res://script/touch_layout_service.gd")
 ## 模组引导（2026-12-09）：不新增 autoload，由本单例在 `_ready` 末尾惰性引导一次，
 ## 语义等价"启动期只初始化一次的节点"。无头工具（--script）自动跳过，见 mod_bootstrap。
@@ -1225,7 +1227,7 @@ func _ready() -> void:
 	## BGS 总线路由兜底（2026-11-22）：BGS 总线运行时才有，编辑器选不到 →
 	## 任何名为 `BGS` / 在 `bgs` 组的播放器一入树就挂到 BGS 总线（早于 autoplay）。
 	get_tree().node_added.connect(_on_node_added_route_bgs)
-	## 移动平台：横屏 + 全屏（4:3 画布居中留黑边）；桌面端直接早退，行为不变。
+	## 在触摸层实例化前设置画布。
 	_setup_platform_display()
 	## 触摸操作层（2026-09-29 改为全局创建）：见 _setup_touch_controls 的注释。
 	_setup_touch_controls()
@@ -1436,117 +1438,19 @@ func _reset_session_state() -> void:
 	print("[Global] 会话状态已清空（座位表 / checkpoint / 任务旗标 / 金币）")
 
 
-## ── 画面适配（2026-09-28 移动端需求 / 2026-09-29 改为运行时自适应）──
-## 基准画布 1280×960（4:3）。缩放口径由 `stretch/mode=viewport` ＋ `aspect=keep` 决定：
-## 「按较紧的一边缩放，另一方向留黑边」（用户选定「4:3 + 黑边」策略）。
-## 手机端额外锁横屏 + 全屏；桌面端不加任何窗口操作。
-const BASE_VIEWPORT_SIZE: Vector2 = Vector2(1280, 960)
+## 固定设计画布，由 Godot keep 做等比缩放，避免低分辨率裁切和整数倍黑边。
+const BASE_VIEWPORT_SIZE := Vector2(PlayerPreferences.WIDE)
 
-## ── 逻辑画布横向扩展上限（2026-09-29 手机端「按键放两侧」需求）──
-## 手机屏普遍 16:9~20:9，而基准画布是 4:3 → 左右黑边能吃掉 40% 屏宽。
-## 而黑边在 viewport **之外**（实测 viewport / canvas_items 两种 stretch 模式都放不进 UI），
-## 所以改成把**逻辑画布按屏幕比例横向加宽**（上限 16:9）：视野变宽后，摇杆与按键就能摆到
-## 屏幕两侧的空位上，中间视野干净。
-## ⚠ 副作用：视野宽度随设备变 → 「屏外刷怪」判定必须钉死，见 `FrontSpawner.LOGIC_VIEW_HALF`。
-const MAX_LOGICAL_ASPECT: float = 16.0 / 9.0
-
-## ★为什么缩放口径必须**运行时**按分辨率算，而不是写死在 project.godot：
-## `stretch/scale_mode="integer"` 只能放大、**不能缩小** —— 可用倍率 < 1 时 Godot 把它钳到 1，
-## 画布就按 1280×960 原尺寸**左上角对齐**，右/下溢出的部分被窗口直接**裁掉**。
-## 玩家实测（1280×720 的 720p 手机）：底部 240px 内容消失、「开始游戏」下面那个按钮只剩半截、
-## 圆形按钮贴边残缺 —— 用户报的「比例不对」就是它。
-## 各机型分辨率/屏幕比例千差万别，写死任何单一 `scale_mode` 都会在某一类机器上出错。
 func _setup_platform_display() -> void:
 	if is_mobile_platform():
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
-		var win: Window = get_window()
-		if win != null:
-			win.mode = Window.MODE_FULLSCREEN
-		print("[Global] 移动平台：横屏 + 全屏（4:3 画布居中，多余方向留黑边）")
-	_setup_adaptive_stretch()
+		get_window().mode = Window.MODE_FULLSCREEN
+	get_window().content_scale_stretch = pick_content_scale_stretch(get_window().size, is_mobile_platform())
+	preferences.apply(get_window(), is_mobile_platform(), not OS.get_cmdline_args().has("--position") and not OS.get_cmdline_args().has("--resolution"))
 
 
-## 挂上「窗口尺寸变化 → 重算缩放口径」的钩子，并立刻判一次。
-## ⚠ Android 全屏 / 旋转后真实分辨率是在**稍后**才写进 `Window.size` 的，
-## 所以首帧判一次之外，再延后一帧补判一次（否则会按旧尺寸定错口径）。
-func _setup_adaptive_stretch() -> void:
-	var win: Window = get_window()
-	if win == null:
-		return
-	if not win.size_changed.is_connected(_on_window_resized):
-		win.size_changed.connect(_on_window_resized)
-	_on_window_resized()
-	call_deferred("_on_window_resized")
-
-
-## 窗口尺寸/朝向变化：先按屏幕比例定逻辑画布宽度，再定缩放口径（顺序不能反 ——
-## 缩放口径要按**扩展后**的画布算）。
-func _on_window_resized() -> void:
-	_refresh_logical_canvas()
-	_refresh_content_scale_stretch()
-	## ★临时诊断（2026-09-30）：手机端「画面上下没拉伸好 + 触摸位置对不上」还在定位，
-	## 先把窗口与画布的真实数值打出来。定位完删掉。
-	var w: Window = get_window()
-	if w != null:
-		print("[诊断-布局] win=%s logical=%s stretch=%d aspect=%d final=%s visible=%s" % [
-			w.size, w.content_scale_size, w.content_scale_stretch,
-			w.content_scale_aspect, w.get_final_transform(),
-			get_viewport().get_visible_rect() if get_viewport() != null else Rect2()])
-
-
-## 移动端：把逻辑画布按屏幕比例横向加宽（上限 `MAX_LOGICAL_ASPECT`）。
-## 桌面端不动（仍是 1280×960），保证桌面行为零变化。
-## 注意：`content_scale_size` 同时也决定了 UI（含触摸层）的坐标空间 ——
-## 所以触摸层里靠右的按钮必须用 **右锚点** 定位，否则会跟着画布加宽而偏左。
-## ⚠⚠ 2026-09-30 **暂时停用「横向加宽逻辑画布」** ⚠⚠
-## 现象：加宽之后手机端出现两件顽疾 —— ① 触摸位置与按钮视觉位置对不上（摇杆/按钮都要
-## 在旁边的空白处点）② 画面上下方向拉伸异常。两者都在加宽之前不存在。
-## 高度怀疑是**运行时改 `content_scale_size` 让 Godot 的输入坐标变换与画布尺寸脱节**
-##（画布尺寸变了但触摸变换矩阵没跟着更新），而 `_to_logical()` 那类"手动补变换"反而更糟
-##（实测：加宽前按钮判定是对的，说明 Godot 本来就转过了）。
-## → 先退回「固定 4:3 + 左右黑边」这个**已知可玩**的状态，把触摸确认干净，再谈两侧放按键。
-## 这里显式设回 base size，避免上一次运行残留的加宽值继续生效。
-func _refresh_logical_canvas() -> void:
-	var win: Window = get_window()
-	if win == null:
-		return
-	var base: Vector2i = Vector2i(BASE_VIEWPORT_SIZE)
-	if win.content_scale_size != base:
-		win.content_scale_size = base
-		print("[Global] 逻辑画布回到基准 %s" % base)
-
-
-## 按当前窗口尺寸选「整数缩放 / 分数缩放」。这是**唯一的缩放口径入口**。
-## 规则（fit = min(宽/1280, 高/960)，与 aspect=keep 同口径）：
-##   ① fit < 1  → **只能分数缩放**：整数缩放做不到 1 倍以下，硬用会溢出裁切（见上）；
-##   ② 移动端   → **一律分数缩放**：手机屏幕比例几乎不可能是 4:3，fit 永远不是整数，
-##                此刻整数缩放只会把画面压到屏幕中间一小块（1080p 机只占 55% 宽）。
-##                手机屏小、像素密度高，1.125 倍这种分数缩放肉眼几乎无差 → 优先**填满屏幕**；
-##   ③ 其余（桌面且 fit ≥ 1）→ **整数缩放**：与改动前行为完全一致（默认窗口 1280×960 时 fit=1.0）。
-func _refresh_content_scale_stretch() -> void:
-	var win: Window = get_window()
-	if win == null:
-		return
-	var ws: Vector2 = Vector2(win.size)
-	## 窗口还没定尺寸时（headless / 启动瞬间，实测为 64×64）不要拍板，否则会白切一次。
-	if ws.x < 256.0 or ws.y < 192.0:
-		return
-	var want: int = pick_content_scale_stretch(ws, is_mobile_platform())
-	if win.content_scale_stretch == want:
-		return
-	win.content_scale_stretch = want
-	print("[Global] 自适应缩放：窗口 %s → %s（可用倍率 %.4f）" % [
-		ws, "整数" if want == Window.CONTENT_SCALE_STRETCH_INTEGER else "分数",
-		minf(ws.x / BASE_VIEWPORT_SIZE.x, ws.y / BASE_VIEWPORT_SIZE.y)])
-
-
-## ★缩放口径的**唯一决策**（纯函数，不碰窗口 → 可在无窗口环境下被用例逐分辨率验证）。
-## `fit` = 较紧一边的可用倍率，与 `aspect=keep` 同口径。
-static func pick_content_scale_stretch(win_size: Vector2, mobile: bool) -> int:
-	var fit: float = minf(win_size.x / BASE_VIEWPORT_SIZE.x, win_size.y / BASE_VIEWPORT_SIZE.y)
-	if fit < 1.0 or mobile:
-		return Window.CONTENT_SCALE_STRETCH_FRACTIONAL
-	return Window.CONTENT_SCALE_STRETCH_INTEGER
+static func pick_content_scale_stretch(_win_size: Vector2, _mobile: bool) -> int:
+	return Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 
 ## 是否移动平台（Android / iOS）。**触摸按钮与画面适配都以它为准**：
@@ -1595,6 +1499,8 @@ const KEY_HINT_TABLE: Dictionary = {
 
 ## 取某动作的按键提示名（平台感知）。未登记的动作原样返回动作名（不炸）。
 func key_hint(action: StringName) -> String:
+	if not is_mobile_platform() and preferences.keymap.has(String(action)):
+		return preferences.key_name(action)
 	var row: Array = KEY_HINT_TABLE.get(action, [])
 	if row.is_empty():
 		return String(action)
@@ -2182,6 +2088,8 @@ func _apply_config_file(path: String) -> void:
 		master_server_url = cfg_url
 	last_room_name = str(cfg.get("last_room_name", last_room_name))
 	player_name = str(cfg.get("player_name", player_name))
+	preferences.restore(cfg.get("preferences"))
+	menu_item_centered = bool(cfg.get("menu_item_centered", menu_item_centered))
 	_apply_touch_layout(cfg.get("touch_layout", null))
 	_apply_touch_hidden(cfg.get("touch_hidden", null))
 
@@ -2218,6 +2126,8 @@ func save_config() -> void:
 		"master_server_url": master_server_url,
 		"last_room_name": last_room_name,
 		"player_name": player_name,
+		"preferences": preferences.to_dict(),
+		"menu_item_centered": menu_item_centered,
 		"touch_layout": _touch_layout_to_json(),
 		"touch_hidden": touch_hidden.duplicate()
 	}

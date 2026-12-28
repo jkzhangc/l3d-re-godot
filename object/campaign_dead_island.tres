@@ -13,3 +13,4 @@ description = "在《夜行猎手》之后，本该由救援直升机将幸存�
 而且，看起来这座岛似乎已经变成了死者的乐园。  
 以GⅡ无人岛（监狱岛）为舞台的战斗就这样拉开了帷幕。"
 level_scenes = Array[String](["res://scene/maps/死亡岛-第一关-开头安全屋.tscn", "res://scene/maps/死亡岛-第一关-监狱外.tscn", "res://scene/maps/死亡岛-第一关-结束安全屋.tscn", "res://scene/maps/死亡岛-第二关-监狱内.tscn", "res://scene/maps/死亡岛-第二关-结束安全屋.tscn", "res://scene/maps/死亡岛-第三关-监狱深处.tscn", "res://scene/maps/死亡岛-第三关-监狱后院入口.tscn", "res://scene/maps/死亡岛-第三关-监狱后院.tscn", "res://scene/maps/死亡岛-第三关-结束安全屋.tscn", "res://scene/maps/死亡岛-第四关-港口.tscn"])
+title_views = Array[Vector3i]([Vector3i(1, 2752, 5408), Vector3i(9, 1984, 1088)])

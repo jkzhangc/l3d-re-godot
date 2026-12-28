@@ -9,3 +9,4 @@ campaign_name = "突袭"
 campaign_index = 1
 description = "穿越被感染的城市街道，在丧尸浪潮中求生。"
 level_scenes = Array[String](["res://scene/maps/突袭-第一关-开头安全屋-户外.tscn", "res://scene/maps/突袭-第一关-街道.tscn", "res://scene/maps/突袭-第一关-结尾安全屋-室内.tscn", "res://scene/maps/突袭-第二关-学校门口.tscn", "res://scene/maps/突袭-第二关-学校内部.tscn"])
+title_views = Array[Vector3i]([Vector3i(1, 2176, 2560), Vector3i(1, 3712, 4288), Vector3i(3, 2752, 448)])

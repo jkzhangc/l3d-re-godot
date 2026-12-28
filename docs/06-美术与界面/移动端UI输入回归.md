@@ -8,7 +8,8 @@
 - 原生 Control 菜单（联机大厅）在自身 `_input()` 中调用 `native_menu_input.gd`，**仅**把 `InputEventAction` 转成原生导航事件，包含按下/释放。不要全局双发 `ui_*`，否则其他自绘菜单可能双步。
 - 不吞未知输入，尤其原始 `InputEventScreenTouch/ScreenDrag`；触摸层需要收到它们才能生成虚拟动作。
 - 地图内模态菜单在打开/关闭/直接释放时成对登记 `push_menu_overlay/pop_menu_overlay`。只提升 CanvasLayer 不会切换菜单按钮模式。
-- 不改移动画布分辨率或触摸坐标变换，不改变单人暂停/冻结、联机不暂停队友的规则。
+- 标题、设置、成就和联机通过 `direct_touch_ui` 默认直接点按。此用例显式启用摇杆模式，直接点按另见 `tools/widescreen_check.tscn`。
+- 手机切换比例在下次启动生效。运行中不改移动画布分辨率或触摸坐标变换，不改变单人暂停/冻结、联机不暂停队友的规则。
 
 ## 自动回归
 

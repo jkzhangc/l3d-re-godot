@@ -2117,11 +2117,7 @@ func _spot_probe_node(decor_layer: Node) -> Node2D:
 ## 于是「锚点 = 跑在前面的那位」时，一个离锚点 500px（通过筛选）、却离**另一名玩家**
 ## 只有 120px 的点会被直接采用 → 怪刷在另一名玩家脸上（主机/客户端两个方向都会发生）。
 ##
-## 注：`spawn_min_dist` 取 400 恰好等于可视矩形角点距离 √(320²+240²)=400，
-## 所以"只比欧氏距离"对**单人、且以被比较者为中心**的视野是够用的 ——
-## 漏洞不在"欧氏 vs 矩形"，而在**比较对象**：
-##   · 锚点可能是任何一个玩家（pick_spawn_anchor 偏好落单/走得远/移动中者）；
-##   · 另一名玩家的视野从头到尾没参与判定。
+## spawn_min_dist 仅保证与玩家本体的距离。屏外边界需由相机、缩放、比例与队伍视野共同计算。
 ## FrontSpawner 缺失属病态配置：放行并只告警一次（宁可维持旧行为，也不要整图停刷）。
 var _spawn_gate_missing_warned: bool = false
 
@@ -2705,9 +2701,10 @@ func _apply_config(cfg: DirectorConfig) -> void:
 		fs.set("batch_peak", cfg.front_batch_peak)
 		fs.set("interval_min_peak", cfg.front_interval_min_peak)
 		fs.set("front_half_angle", cfg.front_half_angle)
-		fs.set("min_dist", cfg.front_min_dist)
-		fs.set("max_dist", cfg.front_max_dist)
-		fs.set("offscreen_margin", cfg.front_offscreen_margin)
+		fs.set("min_offset", cfg.front_min_offset)
+		fs.set("max_offset", cfg.front_max_offset)
+		fs.set("wander_max_offset", cfg.wander_max_offset)
+		fs.set("offscreen_margin", maxf(0.0, cfg.front_offscreen_margin))
 		fs.set("advance_step", cfg.front_advance_step)
 		fs.set("interval_min", cfg.front_interval_min)
 		fs.set("spawn_when_idle", cfg.front_spawn_when_idle)
@@ -3095,9 +3092,21 @@ func _get_valid_spawn_points(player: Node2D, _decor_layer: Node) -> Array:
 
 func _get_nearby_spawn_points(player: Node2D, spawn_points: Array) -> Array:
 	var nearby: Array = []
-	var max_distance := maxf(PREFERRED_SPAWN_MAX_DISTANCE, spawn_min_dist + 240.0)
+	var fs := get_node_or_null("FrontSpawner")
+	var views: Array[Rect2] = []
+	if fs:
+		views = fs._player_view_rects(player)
 	for sp: Node2D in spawn_points:
-		if is_instance_valid(sp) and player.global_position.distance_to(sp.global_position) <= max_distance:
+		if not is_instance_valid(sp):
+			continue
+		var delta := sp.global_position - player.global_position
+		var max_distance := maxf(PREFERRED_SPAWN_MAX_DISTANCE, spawn_min_dist + 240.0)
+		if fs:
+			var band: Vector2 = fs.distance_band(player.global_position, delta.normalized(), views, fs.wander_max_offset)
+			if delta.length() < band.x:
+				continue
+			max_distance = band.y
+		if delta.length() <= max_distance:
 			nearby.append(sp)
 	if nearby.size() > 1:
 		_sort_spawn_points_by_priority(nearby)
@@ -4173,6 +4182,8 @@ func _find_walkable_near_player(player: Node2D) -> Vector2:
 		var pos_front: Vector2 = fs.pick_ahead_position(player)
 		if pos_front != Vector2.ZERO:
 			return pos_front
+	if fs:
+		return fs.pick_open_position(player, spawn_min_dist)
 	for _attempt: int in range(36):
 		var angle: float = randf() * TAU
 		var dist: float = randf_range(spawn_min_dist, spawn_min_dist + 320.0)

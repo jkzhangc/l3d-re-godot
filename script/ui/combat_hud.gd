@@ -442,7 +442,10 @@ func _ensure_backpack_label() -> void:
 		return
 	_backpack_label = Label.new()
 	_backpack_label.name = "BackpackLabel"
-	_backpack_label.position = Vector2(760, 28)
+	_backpack_label.anchor_left = 1.0
+	_backpack_label.anchor_right = 1.0
+	_backpack_label.offset_left = -520.0
+	_backpack_label.offset_top = 28.0
 	_backpack_label.size = Vector2(160, 36)
 	_backpack_label.z_index = 3
 	_backpack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

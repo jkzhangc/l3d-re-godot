@@ -94,7 +94,19 @@ var _layer_check_accum: float = 0.0
 const DRAG_THRESHOLD: float = 12.0
 
 
+var _hidden_for_ui := false
+var _selecting_team := false
+
+func supports_layout_edit() -> bool:
+	return visible or _hidden_for_ui
+
+
 func _process(delta: float) -> void:
+	if self == Global.touch_controls() and supports_layout_edit():
+		var direct := Global.preferences.direct_touch and get_tree().has_group(&"direct_touch_ui") and not _layout_edit
+		if direct != _hidden_for_ui:
+			_hidden_for_ui = direct
+			visible = not direct
 	## 首帧采集布局基线（此时 tscn 的锚点布局已生效）。
 	## ⚠ 必须赶在**任何偏移被应用之前**采 —— 否则基线会带上旧偏移，自定义值越拖越远。
 	if not _layout_ready:
@@ -218,7 +230,11 @@ func _apply_mode(scene_key_override: String = "") -> void:
 	## 菜单里压在结算页(100)之上；关卡里平时留在黑幕(90)/结算页之下，
 	## 但**只要有更高层的可见 UI（暂停菜单 / 安全屋台词）冒出来就抬上去**（见 _effective_layer）。
 	layer = _effective_layer()
-	_propagate(self, _menu_mode, scene_key_override if not scene_key_override.is_empty() else _current_scene_key(cs))
+	var key := scene_key_override if not scene_key_override.is_empty() else _current_scene_key(cs)
+	_selecting_team = key == "character_select_menu"
+	_propagate(self, _menu_mode, key)
+	if _layout_ready:
+		apply_saved_layout()
 
 
 ## 当前该不该按「菜单模式」走 = 「当前场景不是关卡」**或**「有存活的菜单式叠加层」。
@@ -279,7 +295,7 @@ func _invalidate_layout_cache() -> void:
 
 func _canvas_size() -> Vector2:
 	var vp: Viewport = get_viewport()
-	return vp.get_visible_rect().size if vp != null else Vector2(1280.0, 960.0)
+	return vp.get_visible_rect().size if vp != null else Global.BASE_VIEWPORT_SIZE
 
 
 ## 采集基线 offset（tscn 原始值）。**只在首帧调一次** —— 之后 offset 已被自定义值覆盖。
@@ -322,7 +338,24 @@ func apply_saved_layout() -> void:
 		var n: String = String(e.name)
 		var base: Vector2 = _layout_bases.get(n, Vector2(e.offset_left, e.offset_top))
 		var ratio: Vector2 = g.call("touch_layout_offset", n)
-		_set_element_offset(e, base + Vector2(ratio.x * cs.x, ratio.y * cs.y))
+		var prefs = g.preferences
+		# 选角页底部是角色说明。默认控件让出文字区域，手调位置优先。
+		if not _layout_edit and _menu_mode and ratio == Vector2.ZERO:
+			match n:
+				"BtnAttack": base = Vector2(-222, 419 if _selecting_team else 650)
+				"BtnStart": base = Vector2(-220, 188)
+				"BtnCancel": base = Vector2(cs.x - 174, 28)
+				"Joystick":
+					if _selecting_team:
+						base.y = 292 - cs.y
+		var factor: float = (prefs.stick_size if n == "Joystick" else prefs.button_size) / 100.0
+		e.scale = Vector2.ONE * factor
+		if not _layout_edit:
+			e.modulate.a = prefs.opacity / 100.0
+		# 左右锚点保持在对应屏幕边缘，偏移量仍按原比例保存。渲染与判定共用全局矩形。
+		var anchor := Vector2(e.anchor_left, e.anchor_top) * cs
+		var target := anchor + base + ratio * cs + (e.size - e.size * factor) * 0.5
+		_set_element_offset(e, target.clamp(Vector2.ZERO, (cs - e.size * factor).max(Vector2.ZERO)) - anchor)
 
 
 func is_layout_edit() -> bool:
@@ -381,6 +414,10 @@ func enter_layout_edit() -> bool:
 	## 先把玩家的隐藏设置同步到各元素（编辑态仍显示，只是换成红框 + 半透明）。
 	apply_saved_hidden()
 	_layout_edit = true
+	apply_saved_layout()
+	if _hidden_for_ui:
+		visible = true
+		_hidden_for_ui = false
 	_show_all_for_edit()
 	_set_elements_layout_edit(true)
 	_build_edit_bar()
@@ -407,6 +444,7 @@ func exit_layout_edit(saved: bool) -> void:
 	## 少了这一步：保存后按钮不变、下次启动才突然消失；恢复默认后数据已清空、按钮却仍然隐藏。
 	apply_saved_hidden()
 	_apply_mode()
+	apply_saved_layout()
 	layout_edit_finished.emit(saved)
 	print("[TouchControls] 退出触摸布局编辑模式（saved=%s）" % saved)
 
@@ -430,15 +468,17 @@ func _build_edit_bar() -> void:
 	add_child(bar)
 	_edit_bar = bar
 
-	## ★摆在**左侧中部**（2026-09-30）：
-	## 左上角 (40,40)-(450,170) 是 SystemPad（菜单 / 取消 / 丢弃）—— 放那儿会压住它们；
-	## 底部中央又会压住右下动作区（BtnSA / BtnPush）。而左侧中部这条带子
-	##（x 40~580, y 230~352）在现有布局里是空的：SystemPad 到 y=170、摇杆从 y=610、
-	## BtnWalk 从 y=470、物品区在 x≥720。仍留 40px 边距避开圆角 / 刘海。
+	## 战斗布局左上预留给工具条，编辑时避免与默认按键重叠。
+	var heading := Label.new()
+	heading.text = "触控布局"
+	heading.position = Vector2(40, 72)
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Global.apply_ui_font(heading, 48)
+	bar.add_child(heading)
 	var tip := Label.new()
 	tip.text = EDIT_TIP_DEFAULT
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	tip.add_theme_font_size_override("font_size", 24)
+	Global.apply_ui_font(tip, 24)
 	tip.add_theme_color_override("font_color", Color(1, 1, 1))
 	tip.add_theme_color_override("font_shadow_color", Color(0, 0, 0))
 	tip.add_theme_constant_override("shadow_offset_x", 2)
@@ -570,11 +610,12 @@ func _end_drag() -> void:
 			var base: Vector2 = _layout_bases.get(_drag_name, _drag_start_offset)
 			var cs: Vector2 = _canvas_size()
 			if e != null and cs.x > 1.0 and cs.y > 1.0:
-				var off: Vector2 = Vector2(e.offset_left, e.offset_top)
+				var off: Vector2 = Vector2(e.offset_left, e.offset_top) - (e.size - e.size * e.scale) * 0.5
 				var ratio := Vector2((off.x - base.x) / cs.x, (off.y - base.y) / cs.y)
 				var g: Node = get_node_or_null("/root/Global")
 				if g != null and g.has_method("set_touch_layout_offset"):
 					g.call("set_touch_layout_offset", _drag_name, ratio, false)
+					apply_saved_layout()
 	_drag_name = ""
 	_drag_touch = -2
 	_drag_moved = false

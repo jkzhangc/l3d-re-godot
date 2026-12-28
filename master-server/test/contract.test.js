@@ -147,9 +147,14 @@ describe('POST /api/rooms/:id/heartbeat —— 心跳', () => {
     const { id } = created.body.room;
     const { hostToken } = created.body;
 
-    const r = await request('POST', `/api/rooms/${id}/heartbeat`, { hostToken, currentPlayers: 3 });
+    const r = await request('POST', `/api/rooms/${id}/heartbeat`, { hostToken, currentPlayers: 3, chapterLabel: ' 新战役 ', difficulty: 2 });
     assert.equal(r.status, 200);
     assert.equal(r.body.ttl, 60);
+    const list = await request('GET', '/api/rooms?protocol=l3d_main_v2_combat_rpc');
+    const room = list.body.rooms.find((x) => x.id === id);
+    assert.equal(room.chapterLabel, '新战役');
+    assert.equal(room.difficulty, 2);
+    assert.equal(room.currentPlayers, 3);
   });
 
   it('错误 token → 403（不应触发注册自愈）', async () => {

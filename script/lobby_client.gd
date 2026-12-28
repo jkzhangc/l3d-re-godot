@@ -104,8 +104,12 @@ func register_room(payload: Dictionary) -> void:
 	_enqueue("register_room", HTTPClient.METHOD_POST, "/api/rooms", payload)
 
 ## 心跳保活。`current_players` < 0 表示不改人数。
-func heartbeat(room_id: String, host_token: String, current_players: int = -1) -> void:
+func heartbeat(room_id: String, host_token: String, current_players: int = -1, chapter: String = "", difficulty: int = -1) -> void:
 	var body := {"hostToken": host_token}
+	if not chapter.is_empty():
+		body["chapterLabel"] = chapter
+	if difficulty >= 0:
+		body["difficulty"] = difficulty
 	if current_players >= 0:
 		body["currentPlayers"] = current_players
 	_enqueue("heartbeat", HTTPClient.METHOD_POST, "/api/rooms/%s/heartbeat" % room_id, body)

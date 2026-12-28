@@ -85,6 +85,9 @@ var _bg_offset: float = 0.0
 
 
 func _ready() -> void:
+	$HintJoin.text = "%s  加入 / 移除队伍" % ("确定" if Global.is_mobile_platform() else Global.key_hint(&"确定键"))
+	$HintEnter.text = "%s  出发" % Global.key_hint(&"开始游戏键")
+	$HintBack.text = "%s  返回" % Global.key_hint(&"取消键")
 	_load_characters()
 	_build_background()
 	_build_icon_grid()

@@ -7,6 +7,7 @@
 [ext_resource type="Resource" uid="uid://bpt55tvcf1xj" path="res://object/weapon_rifle.tres" id="6_mkn31"]
 [ext_resource type="Script" uid="uid://bt25yy0w1k47q" path="res://script/director/drop_pool_data.gd" id="6_rx6vf"]
 [ext_resource type="Resource" uid="uid://mc8nxvk7coa8" path="res://object/weapon_smg.tres" id="7_mkn31"]
+[ext_resource type="Texture2D" uid="uid://c3widaku3fe70" path="res://art/Characters/Char-个说L.png" id="7_worcn"]
 [ext_resource type="Resource" uid="uid://b2dwgd3813nqv" path="res://object/weapon_knife.tres" id="8_uqcpj"]
 [ext_resource type="Resource" uid="uid://36ggmf5skvjg" path="res://object/item_first_aid_spray.tres" id="9_35qmq"]
 [ext_resource type="Resource" uid="uid://sedjpfqlx8eb" path="res://object/weapon_sniper.tres" id="9_kh35d"]
@@ -33,7 +34,7 @@
 [ext_resource type="Resource" uid="uid://dpvwesq5my6dx" path="res://tres/specials/タイラントT002.tres" id="21_y2uxk"]
 [ext_resource type="Resource" uid="uid://bulbhyls2xeo8" path="res://object/weapon_rocket_launcher.tres" id="24_qj87a"]
 [ext_resource type="Resource" uid="uid://1kco17h3mitp" path="res://object/weapon_fire_axe.tres" id="25_fvt21"]
-[ext_resource type="Resource" path="res://object/weapon_fire_extinguisher.tres" id="27_f5g15"]
+[ext_resource type="Resource" uid="uid://biv53diq10ci6" path="res://object/weapon_fire_extinguisher.tres" id="27_f5g15"]
 [ext_resource type="PackedScene" path="res://object/no_spawn_layer.tscn" id="30_543jk"]
 [ext_resource type="Resource" uid="uid://deb1w2kxs4bll" path="res://tres/specials/ハンターγ.tres" id="90_90_gm"]
 [ext_resource type="Resource" uid="uid://nbk5ma46gfcc" path="res://tres/specials/ブレインディモス.tres" id="91_demos"]
@@ -159,21 +160,27 @@ script = ExtResource("100_devswitch")
 
 [node name="TrainingDummyA" parent="DecorLayer" unique_id=598231721 instance=ExtResource("101_tdummy")]
 position = Vector2(848, 656)
+body_texture = ExtResource("7_worcn")
 
 [node name="TrainingDummyB" parent="DecorLayer" unique_id=1126206599 instance=ExtResource("101_tdummy")]
 position = Vector2(880, 656)
+body_texture = ExtResource("7_worcn")
 
 [node name="TrainingDummyC" parent="DecorLayer" unique_id=152547431 instance=ExtResource("101_tdummy")]
 position = Vector2(912, 656)
+body_texture = ExtResource("7_worcn")
 
 [node name="TrainingDummyA2" parent="DecorLayer" unique_id=742616562 instance=ExtResource("101_tdummy")]
 position = Vector2(752, 816)
+body_texture = ExtResource("7_worcn")
 
 [node name="TrainingDummyB2" parent="DecorLayer" unique_id=377116989 instance=ExtResource("101_tdummy")]
 position = Vector2(880, 816)
+body_texture = ExtResource("7_worcn")
 
 [node name="TrainingDummyC2" parent="DecorLayer" unique_id=1876952663 instance=ExtResource("101_tdummy")]
 position = Vector2(1008, 816)
+body_texture = ExtResource("7_worcn")
 
 [node name="UpperLayer" type="TileMapLayer" parent="." unique_id=1244166178]
 y_sort_enabled = true
@@ -270,7 +277,7 @@ cooldown_min = 20.0
 cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 horde_total_max = 20
-front_max_dist = 500.0
+front_max_offset = 116.0
 zombie_pool = Array[ExtResource("11_y2uxk")]([ExtResource("12_5fbns"), ExtResource("13_oj32u"), ExtResource("14_vpsco"), ExtResource("15_8depf"), ExtResource("16_723xh")])
 special_pool = Array[ExtResource("17_flfka")]([ExtResource("18_t3ys5"), ExtResource("19_4shf0"), ExtResource("20_543jk"), ExtResource("90_90_gm"), ExtResource("91_demos")])
 special_first_delay_min = 5.0

@@ -78,9 +78,11 @@ mouse_filter = 2
 texture = ExtResource("4_q34ws")
 
 [node name="SupportIcon" type="TextureRect" parent="." unique_id=1700000004]
-offset_left = 744.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -536.0
 offset_top = 56.0
-offset_right = 840.0
+offset_right = -440.0
 offset_bottom = 128.0
 scale = Vector2(2, 2)
 mouse_filter = 2
@@ -89,9 +91,11 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="ThrowableIcon" type="TextureRect" parent="." unique_id=1700000003]
-offset_left = 792.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -488.0
 offset_top = -8.0
-offset_right = 888.0
+offset_right = -392.0
 offset_bottom = 64.0
 scale = Vector2(2, 2)
 mouse_filter = 2
@@ -101,9 +105,11 @@ stretch_mode = 5
 
 [node name="ThrowableCountLabel" type="Label" parent="." unique_id=1700000005]
 z_index = 2
-offset_left = 823.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -457.0
 offset_top = 71.0
-offset_right = 975.0
+offset_right = -305.0
 offset_bottom = 123.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 2
@@ -112,17 +118,21 @@ theme_override_font_sizes/font_size = 36
 text = "×15"
 
 [node name="SecondaryWeaponIcon" type="TextureRect" parent="." unique_id=1922084394]
-offset_left = 936.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -344.0
 offset_top = 96.0
-offset_right = 1096.0
+offset_right = -184.0
 offset_bottom = 188.0
 scale = Vector2(2, 2)
 mouse_filter = 2
 texture = ExtResource("5_5nspm")
 
 [node name="PrimaryWeaponIcon" type="TextureRect" parent="." unique_id=1987563237]
-offset_left = 1024.0
-offset_right = 1184.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -256.0
+offset_right = -96.0
 offset_bottom = 92.0
 scale = Vector2(2, 2)
 mouse_filter = 2
@@ -130,9 +140,11 @@ texture = ExtResource("5_5nspm")
 
 [node name="PrimaryAmmoLabel" type="Label" parent="." unique_id=1700000001]
 z_index = 2
-offset_left = 1082.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -198.0
 offset_top = 127.0
-offset_right = 1234.0
+offset_right = -46.0
 offset_bottom = 179.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 2
@@ -142,9 +154,11 @@ text = "12/96"
 
 [node name="SecondaryAmmoLabel" type="Label" parent="." unique_id=1700000002]
 z_index = 2
-offset_left = 1009.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -271.0
 offset_top = 227.0
-offset_right = 1141.0
+offset_right = -139.0
 offset_bottom = 279.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 2

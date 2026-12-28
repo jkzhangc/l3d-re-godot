@@ -30,8 +30,8 @@ func _run() -> void:
 	Global._run_recorded = true
 	var original_seen: String = Global.changelog_seen_version
 	var versions: Array[Dictionary] = TITLE_SCRIPT.get_changelog_versions()
-	_check(versions.size() == 5, "all five versions kept")
-	_check(versions[0]["version"] == "v0.47", "newest version first")
+	_check(versions.size() == 7, "all seven versions kept")
+	_check(versions[0]["version"] == "v0.49", "newest version first")
 	var reconstructed: String = ""
 	for version: Dictionary in versions:
 		reconstructed += str(version["body"])

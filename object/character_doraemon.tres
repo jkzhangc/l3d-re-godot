@@ -1,25 +1,19 @@
 [gd_resource type="Resource" script_class="CharacterData" format=3 uid="uid://dr4bms7eoqf7i"]
 
-[ext_resource type="Script" path="res://script/character_data.gd" id="1"]
-[ext_resource type="AudioStream" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
-[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット近战1.png" id="3_ksfkw"]
-[ext_resource type="Texture2D" path="res://art/Face/主人公顔.png" id="4_1cj25"]
-[ext_resource type="AudioStream" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
-[ext_resource type="Script" path="res://script/skill_data.gd" id="6_5ul0n"]
-[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット.png" id="t_walk"]
-[ext_resource type="Resource" path="res://object/weapon_air_cannon.tres" id="w_air"]
-
-[ext_resource type="Resource" path="res://object/character_doraemon_reversal.tres" id="form"]
+[ext_resource type="Script" uid="uid://b67yvyyt02jmw" path="res://script/character_data.gd" id="1"]
+[ext_resource type="AudioStream" uid="uid://cbflje5wb2dk5" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
+[ext_resource type="Texture2D" uid="uid://bf5suokd0nd6k" path="res://art/Characters/ドラえもんセット近战1.png" id="3_ksfkw"]
+[ext_resource type="Texture2D" uid="uid://dfg4otovkga7k" path="res://art/Face/主人公顔.png" id="4_1cj25"]
+[ext_resource type="AudioStream" uid="uid://wx6osswdy728" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
+[ext_resource type="Script" uid="uid://cx2uh27f5clbv" path="res://script/skill_data.gd" id="6_5ul0n"]
+[ext_resource type="Resource" uid="uid://bytbyvcvba4jn" path="res://object/character_doraemon_reversal.tres" id="form"]
+[ext_resource type="Texture2D" uid="uid://dwmfo633yahwu" path="res://art/Characters/ドラえもんセット.png" id="t_walk"]
+[ext_resource type="Resource" uid="uid://dl30n6gl3onm8" path="res://object/weapon_air_cannon.tres" id="w_air"]
 
 [resource]
 script = ExtResource("1")
 character_name = "哆啦A梦"
 character_id = "doraemon"
-awaken_type = "form"
-awaken_form = ExtResource("form")
-form_allow_unarmed = true
-form_tp_cost = 35
-form_duration = 40.0
 max_hp = 200
 max_mp = 30
 base_attack = 12
@@ -48,3 +42,6 @@ select_icon_index = 1
 select_icon_direction = 2
 hurt_sound = ExtResource("4_ksfkw")
 death_sound = ExtResource("1_web4i")
+awaken_type = "form"
+awaken_form = ExtResource("form")
+form_allow_unarmed = true

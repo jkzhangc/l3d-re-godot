@@ -49,7 +49,7 @@ signal upnp_mapping_failed(reason: String)
 ## v5（2026-11-02）：`sync_safehouse_dialogue` 增加第 3 页说话人 char_c。
 ## v6（2026-12-09）：hello/hello_ack 增加 `mod_info`（指纹/顺序/gameplay 标记/API 版本），
 ## 任一端不一致即拒绝进入；这是入口门禁之后的第二道协议级校验。
-const PROTOCOL_VERSION := "l3d_main_v7_ranged_shot"
+const PROTOCOL_VERSION := "l3d_main_v8_lobby"
 const DEFAULT_PORT := 27015
 const MAX_CLIENTS := 4
 ## ENet channel 0 保留 reliable；1=玩家热状态，2=敌人/世界热状态。
@@ -206,13 +206,14 @@ func _check_mod_gate(action: String) -> Error:
 
 ## 创建 Host（服务器也是本地玩家）。成功后立即建立本机玩家名单和默认角色记录；
 ## 远端玩家仍须通过 hello 握手才会出现在会话表中。
-func host_game(port: int = DEFAULT_PORT) -> Error:
+func host_game(port: int = DEFAULT_PORT, capacity: int = MAX_CLIENTS) -> Error:
 	var gate_err: Error = _check_mod_gate("host")
 	if gate_err != OK:
 		return gate_err
 	leave()
 	var peer := _create_peer() as ENetMultiplayerPeer
-	var err := peer.create_server(port, MAX_CLIENTS, ENET_CHANNEL_COUNT)
+	room_capacity = clampi(capacity, 2, MAX_CLIENTS)
+	var err := peer.create_server(port, room_capacity - 1, ENET_CHANNEL_COUNT)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
@@ -265,6 +266,12 @@ func leave() -> void:
 	active_scene_path = ""
 	active_arrival_id = ""
 	active_arrival_position = null
+	room_capacity = MAX_CLIENTS
+	room_details.clear()
+	ready_peers.clear()
+	_chat_time.clear()
+	_room_revision = 0
+	lobby_locked = false
 	_player_names.clear()
 	_player_character_paths.clear()
 	_pending_scene_ready.clear()
@@ -502,12 +509,19 @@ func hello(version: String, name: String, mod_info: Dictionary = {}) -> void:
 	if _reject_mod_mismatch(sender, mod_info):
 		multiplayer.disconnect_peer(sender)
 		return
+	if _player_names.has(sender):
+		return
+	if not _lobby_open() or _player_names.size() >= room_capacity:
+		multiplayer.disconnect_peer(sender)
+		return
 	_player_names[sender] = _sanitize_name(name)
 	print("[Net] HANDSHAKE_OK peer=%d name=%s" % [sender, _player_names[sender]])
 	hello_ack.rpc_id(sender, PROTOCOL_VERSION, _player_names.duplicate(), _player_character_paths.duplicate(), _friendly_fire_enabled, _hazard_hurts_players_enabled, _mod_handshake_info())
 	player_list.rpc(_player_names.duplicate())
 	player_character_list.rpc(_player_character_paths.duplicate())
 	player_list_changed.emit()
+	_publish_lobby()
+	_relay_line("", get_player_name(sender) + " 加入了房间")
 	handshake_completed.emit()
 
 ## Host → Client 的握手确认。完整名单和角色路径表是大厅 UI 的只读投影；
@@ -565,18 +579,21 @@ func character_selection_rejected(reason: String) -> void:
 
 
 func _apply_host_character_selection(peer_id: int, character_path: String, notify_requester: bool) -> bool:
-	if not is_host or not _player_names.has(peer_id):
+	if not is_host or not _lobby_open() or not _player_names.has(peer_id):
 		return false
 	_ensure_character_whitelist()
 	if not _allowed_character_paths.has(character_path):
 		_reject_character_selection(peer_id, "角色无效或当前不可用", notify_requester)
 		return false
 	## 允许多个 peer 选择同一个白名单角色；仍由 Host 写入并广播完整角色表。
+	ready_peers.erase(peer_id)
 	_player_character_paths[peer_id] = character_path
 	print("[Net] CHARACTER_SELECTED peer=%d character=%s" % [peer_id, character_path])
 	player_character_list_changed.emit()
 	if has_network() and not multiplayer.get_peers().is_empty():
 		player_character_list.rpc(_player_character_paths.duplicate())
+	_publish_lobby()
+	_relay_line("", get_player_name(peer_id) + " 选择了 " + get_character_display_name(character_path))
 	return true
 
 
@@ -884,7 +901,12 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	if not is_host:
 		return
+	var former_name := str(_player_names.get(peer_id, ""))
+	ready_peers.erase(peer_id)
+	_chat_time.erase(peer_id)
 	_player_names.erase(peer_id)
+	if not former_name.is_empty():
+		_relay_line.call_deferred("", former_name + " 离开了房间")
 	_player_character_paths.erase(peer_id)
 	_pending_scene_ready.erase(peer_id)
 	_pending_scene_transition_acks.erase(peer_id)
@@ -898,14 +920,118 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 
 func _broadcast_player_list_after_peer_left() -> void:
+	_publish_lobby()
 	if not is_host or not has_network() or multiplayer.get_peers().is_empty():
 		return
 	player_list.rpc(_player_names.duplicate())
 	player_character_list.rpc(_player_character_paths.duplicate())
 
 
+## 大厅状态只由房主写入。版本号使换图前发出的准备请求不能确认新战役。
+signal lobby_changed
+signal lobby_line(sender: String, message: String)
+var room_capacity := MAX_CLIENTS
+var room_details := {}
+var ready_peers := {}
+var lobby_locked := false
+var _room_revision := 0
+var _chat_time := {}
+
+func configure_lobby(room: String, scene: String, label: String) -> void:
+	if not is_host or not _lobby_open():
+		return
+	var data := {"name":room.strip_edges().left(32), "scene":scene, "chapter":label,
+		"difficulty":Global.selected_difficulty, "modifiers":Global.horde_modifiers_snapshot(),
+		"friendly":friendly_fire_enabled, "hazard":hazard_hurts_players_enabled}
+	if room_details == data:
+		return
+	room_details = data
+	_room_revision += 1
+	ready_peers.clear()
+	_publish_lobby()
+	_relay_line("", "房间设置已更新  ·  " + label + "，请确认准备")
+
+func _lobby_open() -> bool:
+	return is_online_session() and active_scene_path.is_empty() and not lobby_locked
+
+func _publish_lobby() -> void:
+	if not is_host or not _lobby_open():
+		return
+	if not multiplayer.get_peers().is_empty():
+		lobby_snapshot.rpc(room_details, room_capacity, ready_peers, _room_revision)
+	lobby_changed.emit()
+
+@rpc("authority", "call_remote", "reliable")
+func lobby_snapshot(data: Dictionary, capacity: int, ready: Dictionary, revision: int) -> void:
+	if not _lobby_open() or is_host or multiplayer.get_remote_sender_id() != 1:
+		return
+	room_details = data.duplicate(true)
+	room_capacity = capacity
+	ready_peers = ready.duplicate()
+	_room_revision = revision
+	lobby_changed.emit()
+
+func all_guests_ready() -> bool:
+	if not are_all_players_character_selected():
+		return false
+	for id in _player_names:
+		if id != 1 and not ready_peers.get(id, false):
+			return false
+	return true
+
+func set_local_ready(value: bool) -> void:
+	if _lobby_open() and not is_host and not get_player_character_path(get_my_peer_id()).is_empty():
+		request_lobby_ready.rpc_id(1, value, _room_revision)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_lobby_ready(value: bool, revision: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host or not _lobby_open() or id <= 1 or revision != _room_revision:
+		return
+	if not _player_names.has(id) or get_player_character_path(id).is_empty() or ready_peers.get(id, false) == value:
+		return
+	ready_peers[id] = value
+	_publish_lobby()
+	_relay_line("", get_player_name(id) + (" 已准备" if value else " 取消了准备"))
+
+func chat(text: String) -> void:
+	if not _lobby_open():
+		return
+	if is_host:
+		_accept_chat(1, text)
+	else:
+		request_chat.rpc_id(1, text.left(160))
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_chat(text: String) -> void:
+	if is_host:
+		_accept_chat(multiplayer.get_remote_sender_id(), text)
+
+func _accept_chat(id: int, text: String) -> void:
+	if not _lobby_open() or not _player_names.has(id):
+		return
+	var body := text.left(160).replace("\n", " ").replace("\r", " ").strip_edges()
+	var now := Time.get_ticks_msec()
+	if body.is_empty() or now - int(_chat_time.get(id, -500)) < 350:
+		return
+	_chat_time[id] = now
+	_relay_line(get_player_name(id), body)
+
+func _relay_line(sender: String, body: String) -> void:
+	if not is_host or not _lobby_open():
+		return
+	lobby_line.emit(sender, body)
+	if not multiplayer.get_peers().is_empty():
+		receive_chat.rpc(sender, body)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_chat(sender: String, body: String) -> void:
+	if _lobby_open() and not is_host and multiplayer.get_remote_sender_id() == 1:
+		lobby_line.emit(sender, body)
+
+
 func _sanitize_name(value: String) -> String:
-	var result := value.strip_edges()
+	var result := value.replace("\n", " ").replace("\r", " ").strip_edges()
 	if result.is_empty():
 		return "玩家"
 	return result.left(16)

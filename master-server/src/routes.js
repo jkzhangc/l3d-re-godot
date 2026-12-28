@@ -74,7 +74,7 @@ export function createRouter(opts = {}) {
     if (!hb.allowed) return tooMany(res, hb.retryAfterSec);
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const result = store.heartbeat(roomId, body.hostToken, body.currentPlayers);
+    const result = store.heartbeat(roomId, body.hostToken, body.currentPlayers, body.chapterLabel, body.difficulty);
     if (!result.ok) {
       // not_found → 404：客户端据此触发「注册自愈」（§4.7）。
       // bad_token → 403：凭据错误，客户端不应自愈（重注册也拿不到这个房间）。

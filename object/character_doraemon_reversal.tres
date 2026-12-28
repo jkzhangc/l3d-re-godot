@@ -1,33 +1,27 @@
-[gd_resource type="Resource" script_class="CharacterData" format=3]
+[gd_resource type="Resource" script_class="CharacterData" format=3 uid="uid://bytbyvcvba4jn"]
 
-[ext_resource type="Script" path="res://script/character_data.gd" id="1"]
-[ext_resource type="AudioStream" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
-[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット近战_逆袭状态.png" id="3_ksfkw"]
-[ext_resource type="Texture2D" path="res://art/Face/主人公顔.png" id="4_1cj25"]
-[ext_resource type="AudioStream" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
-[ext_resource type="Script" path="res://script/skill_data.gd" id="6_5ul0n"]
-[ext_resource type="Texture2D" path="res://art/Characters/[2K-VX]-ドラえもんセット_player.png" id="t_walk"]
-[ext_resource type="Resource" path="res://object/weapon_air_cannon.tres" id="w_air"]
-
+[ext_resource type="Script" uid="uid://b67yvyyt02jmw" path="res://script/character_data.gd" id="1"]
+[ext_resource type="AudioStream" uid="uid://cbflje5wb2dk5" path="res://sound/ドラえもん(悲鳴).ogg" id="1_web4i"]
+[ext_resource type="Texture2D" uid="uid://b1kwkpgqg6ubl" path="res://art/Characters/ドラえもんセット近战_逆袭状态.png" id="3_ksfkw"]
+[ext_resource type="Texture2D" uid="uid://dfg4otovkga7k" path="res://art/Face/主人公顔.png" id="4_1cj25"]
+[ext_resource type="AudioStream" uid="uid://wx6osswdy728" path="res://sound/ドラえもん「悲鳴」.ogg" id="4_ksfkw"]
+[ext_resource type="Script" uid="uid://cx2uh27f5clbv" path="res://script/skill_data.gd" id="6_5ul0n"]
+[ext_resource type="Texture2D" uid="uid://y8avkikrrtgn" path="res://art/Characters/ドラえもんセット刃物.png" id="blade"]
 [ext_resource type="Resource" path="res://object/weapon_reversal_cleaver.tres" id="cleaver"]
-[ext_resource type="Texture2D" path="res://art/Characters/ドラえもんセット刃物.png" id="blade"]
+[ext_resource type="Texture2D" uid="uid://u1n75envrwjs" path="res://art/Characters/[2K-VX]-ドラえもんセット_player.png" id="t_walk"]
+[ext_resource type="Resource" uid="uid://dl30n6gl3onm8" path="res://object/weapon_air_cannon.tres" id="w_air"]
 
 [resource]
 script = ExtResource("1")
-innate_secondary = ExtResource("cleaver")
 character_name = "哆啦A梦·逆袭形态"
 character_id = "doraemon_reversal"
-unlock_party_id = "doraemon"
-lock_solo_switch = true
-enhanced_weapon_id = "air_cannon"
-weapon_power_scale = 1.5
-weapon_time_scale = 0.65
 max_hp = 200
 max_mp = 30
 base_attack = 12
 base_defense = 4
 incoming_damage_scale = 0.5
 initial_weapon = ExtResource("w_air")
+innate_secondary = ExtResource("cleaver")
 mp_growth = 3
 portrait = ExtResource("4_1cj25")
 portrait_index = 2
@@ -52,3 +46,8 @@ select_icon_index = 1
 select_icon_direction = 2
 hurt_sound = ExtResource("4_ksfkw")
 death_sound = ExtResource("1_web4i")
+lock_solo_switch = true
+unlock_party_id = "doraemon"
+enhanced_weapon_id = "air_cannon"
+weapon_power_scale = 1.5
+weapon_time_scale = 0.65

@@ -331,7 +331,7 @@ func _check_sources() -> void:
 	_check(gate_body.contains("ERR_UNAVAILABLE"), "源码：门禁拒绝返回 ERR_UNAVAILABLE")
 	_check(gate_body.contains("mod_gate_reason"), "源码：门禁写入 mod_gate_reason")
 
-	_check(net_src.contains("l3d_main_v7_ranged_shot"), "源码：协议版本已升到 v7_ranged_shot")
+	_check(net_src.contains("l3d_main_v8_lobby"), "源码：协议版本已升到 v8_lobby")
 	var hello_body: String = _func_body(net_src, "hello")
 	var ack_body: String = _func_body(net_src, "hello_ack")
 	_check(hello_body.contains("_reject_mod_mismatch"), "源码：Host 握手比对模组配置")
@@ -343,7 +343,7 @@ func _check_sources() -> void:
 	var lobby_src: String = FileAccess.get_file_as_string(LOBBY_SRC)
 	_check(not lobby_src.is_empty(), "源码：大厅脚本可读")
 	_check(_func_body(lobby_src, "_net_error_text").contains("mod_gate_reason"), "源码：大厅优先显示门禁原因")
-	_check(_count_occurrences(lobby_src, "_net_error_text(err)") >= 4, "源码：开房/加入失败文案都走门禁原因")
+	_check(_count_occurrences(lobby_src, "_net_error_text(err)") == 3 and lobby_src.contains("_create_from_draft(data.character)"), "源码：开房/加入失败文案都走门禁原因")
 	_check(lobby_src.contains("mod_mismatch.connect"), "源码：大厅订阅握手不一致事件")
 	_check(_func_body(lobby_src, "_on_mod_mismatch").contains("差异字段"), "源码：大厅展示字段级差异")
 

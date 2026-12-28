@@ -16,6 +16,9 @@ class_name CampaignData extends Resource
 @export var campaign_index: int = 0
 @export_multiline var description: String = "" ## 战役描述
 @export var level_scenes: Array[String] = []   ## 关卡场景路径列表，按顺序
+## 标题取景列表。X 是 level_scenes 的下标（从 0 开始），Y、Z 为镜头中心的世界像素 X、Y。
+@export var title_views: Array[Vector3i] = []
+@export_range(0, 24) var title_walkers: int = 10
 @export var campaign_icon: Texture2D           ## 战役选择界面图标（可选）
 
 

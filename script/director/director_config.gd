@@ -223,13 +223,11 @@ class_name DirectorConfig extends Node
 @export var front_interval_min_peak: float = 1.2
 ## 前方扇区半角（度）：90 = 只刷正前方一条线，60 = 正前方 ±60°。
 @export var front_half_angle: float = 60.0
-## 生成距离下限（像素）。同时还要满足"屏幕外"，实际下限取两者较大值。
-@export var front_min_dist: float = 360.0
-## 生成距离上限（像素）。太大 = 敌人要跑很久才到；太小 = 容易一眼看见。
-## 2026-09-15 校准：摄像机 2× 放大后实际可视仅 640×480（半宽 320），屏外下限≈384px；
-## 上限 560 ≈ 出屏后半个多屏宽，怪刷完很快就能接敌。旧值 900 是 zoom 1× 时代的直觉，
-## 会导致怪全刷在 1~2 个屏宽外、普通丧尸（视野 200px）长时间不激活 → 玩家一路空场。
-@export var front_max_dist: float = 560.0
+## 从视野外扩安全区的边缘起算，沿每条采样射线额外走的世界像素。
+@export_range(0, 1000, 1) var front_min_offset: float = 0.0
+@export_range(0, 2000, 1) var front_max_offset: float = 176.0
+## 游荡者全周铺点的带宽上限，同样从安全区边缘起算。
+@export_range(0, 2000, 1) var wander_max_offset: float = 476.0
 ## 至少离开相机可视边缘这么多像素才算"屏幕外"。嫌"眼睁睁看着刷新"就调大。
 @export var front_offscreen_margin: float = 64.0
 ## 玩家累计前进这么多像素才允许补下一批 —— 走得快就补得快（修"走得快时前方空窗"）。

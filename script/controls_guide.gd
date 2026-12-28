@@ -160,7 +160,7 @@ func _build_window() -> void:
 	_parse_and_build(GUIDE_TXT_PATH)
 
 	var hint_text: String = "摇杆上下：选择 / 滚动　确认：展开 / 收起　取消：返回" if _is_mobile \
-		else "↑↓ 选择 / 滚动　Z 展开 / 收起　← 收起　→ 展开　X / Esc 返回"
+		else "↑↓ 选择 / 滚动　%s 展开 / 收起　← 收起　→ 展开　%s / Esc 返回" % [Global.key_hint(&"确定键"), Global.key_hint(&"取消键")]
 	var hint := _make_label(hint_text, 24, _text_color_index, _text_color_row, false)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.position = Vector2(28, window_size.y - 68)
@@ -295,13 +295,23 @@ func _ensure_selected_visible() -> void:
 
 ## 把普通行里**内联**的键名替换成本平台的说法（例：`按 [Z] 看下一句` → `按 [攻击] 看下一句`）。
 ## 只认 `[X]` 形式 —— txt 里的裸键名已统一写成方括号，避免误伤普通文字。
+func _desktop_cap(key: String) -> String:
+	for action: StringName in Global.KEY_HINT_TABLE:
+		if Global.KEY_HINT_TABLE[action][0] == key:
+			return Global.key_hint(action)
+	return key
+
+
 func _localize_inline(text: String) -> String:
-	if not _is_mobile:
-		return text
-	var out: String = text
-	for key: String in MOBILE_KEY_ALIAS.keys():
-		out = out.replace("[%s]" % key, "[%s]" % str(MOBILE_KEY_ALIAS[key]))
-	return out
+	var parts := text.split("[")
+	for i in range(1, parts.size()):
+		var end := parts[i].find("]")
+		if end < 0:
+			continue
+		var key := parts[i].left(end)
+		var caption := str(MOBILE_KEY_ALIAS.get(key, key)) if _is_mobile else _desktop_cap(key)
+		parts[i] = caption + parts[i].substr(end)
+	return "[".join(parts)
 
 
 func _content_width() -> float:
@@ -356,6 +366,8 @@ func _build_keycap_row(key_text: String, desc: String) -> HBoxContainer:
 			continue
 		if _is_mobile:
 			t = str(MOBILE_KEY_ALIAS.get(t, t))
+		else:
+			t = _desktop_cap(t)
 		## 手机端两个键可能映射到同一个按钮（X 与 Esc 都是「取消」）→ 只画一个键帽
 		if names.has(t):
 			continue

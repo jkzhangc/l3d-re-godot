@@ -69,22 +69,17 @@ extends Node
 @export_group("位置")
 ## 前方扇区半角（度）。90 = 只刷正前方；60 = 正前方 ±60°。
 @export var front_half_angle: float = 60.0
-## 距离带下限（像素）。要同时满足"屏幕外"，所以实际下限取两者较大值。
-@export var min_dist: float = 360.0
-## 距离带上限（像素）。太大 = 敌人要跑很久才到，太小 = 一眼就看见。
-## 2026-09-15 校准：摄像机 2× 放大 → 实际可视 640×480（半宽 320），屏外下限≈384px；
-## 上限 560 ≈ 出屏后半个多屏宽。旧值 900 会让怪刷在 1~2 个屏宽外，
-## 普通丧尸 starts_in_chase=false（视野 200px 才激活）→ 玩家推进时一路空场。
-@export var max_dist: float = 560.0
+## 相对安全区边缘的偏移（世界像素），不依赖输出分辨率。
+@export var min_offset := 0.0
+@export var max_offset := 176.0
+@export var wander_max_offset := 476.0
 ## 至少离开相机可视矩形这么多像素才算"屏幕外"。
 @export var offscreen_margin: float = 64.0
 ## 远端玩家的视野矩形**额外外扩**（px）：Host 看不到客户端的真实相机（前瞻/平滑/边界钳制
 ## 都会让实际可视矩形偏离"以玩家坐标为中心"），只能保守外扩，宁可少刷一点也不刷在脸上。
 @export var remote_view_padding: float = 48.0
-## 未指定相机时的可视半宽/半高兜底（本工程视口 1280×960、相机缩放 2× → 640×480）。
-## ⚠ 2026-09-29 起**已不再被 `_view_half_extents()` 使用**（改由 `LOGIC_VIEW_HALF` 钉死）——
-## 仅保留字段，免得旧 .tscn 里已有的赋值报"未知属性"。
-@export var fallback_view_size: Vector2 = Vector2(640.0, 480.0)
+## 地图相机还未就绪时采用默认缩放。
+@export var fallback_zoom := 2.0
 ## 防守战**固定刷怪点**的「玩家近旁」屏蔽半径（px，2026-09-26 用户需求）：
 ## 点位落在任一玩家视野矩形（含 offscreen_margin）内、**或**距任一玩家小于本半径
 ## → 本批**暂时屏蔽**该点（不在那里刷敌人）。单机与联机同规则。
@@ -373,11 +368,13 @@ func _player_view_rects(fallback: Node2D) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for p: Node2D in _spawn_players(fallback):
 		var center: Vector2 = p.global_position
-		var pad: float = remote_view_padding
+		var pad: float = maxf(0.0, remote_view_padding)
+		var extent := half.max(_wide_half_extents())
 		if local != null and p == local:
 			center = cam_center
 			pad = 0.0
-		out.append(Rect2(center - half - Vector2(pad, pad), half * 2.0 + Vector2(pad, pad) * 2.0))
+			extent = half
+		out.append(Rect2(center - extent, extent * 2.0).grow(pad))
 	if out.is_empty():
 		out.append(Rect2(cam_center - half, half * 2.0))
 	return out
@@ -388,6 +385,9 @@ func _owning_player_of_camera(fallback: Node2D) -> Node2D:
 	var cam: Camera2D = _active_camera()
 	if cam == null:
 		return null
+	var owner_player := Players.get_local_entity()
+	if is_instance_valid(owner_player) and owner_player in _spawn_players(fallback):
+		return owner_player
 	var best: Node2D = null
 	var best_d: float = INF
 	for p: Node2D in _spawn_players(fallback):
@@ -476,76 +476,50 @@ func pick_surround_position(player: Node2D, angle_deg: float = -1.0) -> Vector2:
 
 ## 沿给定方向 dir 在「扇区 + 屏幕外 + 距离带」里找一个可行走位置（前后通道共用）。
 func _pick_in_dir(player: Node2D, dir: Vector2) -> Vector2:
-	var view_half: Vector2 = _view_half_extents()
-	var cam_center: Vector2 = _camera_center(player)
-	## 屏外判定用**全体玩家视野矩形的并集**（多人：主机屏外可能正好落在客户端画面里）。
-	var view_rects: Array[Rect2] = _player_view_rects(player)
-
-	## 有效下限 = max(距离带下限, 沿该方向"刚好出屏"的距离)。
-	## 否则采样点里有一半必然被屏外条件否掉，白白浪费迭代（水平方向尤其明显：
-	## 可视半宽 320 + 余量 64 = 384 > min_dist 360）。
-	var band_lo: float = maxf(min_dist, _offscreen_distance(dir, view_half))
-	## ★2026-09-29：逻辑画布横向加宽后 `_view_half_extents()` 钉死到 16:9 上限（half.x=853），
-	## 屏外距离（≈720）会**超过配置的 `max_dist`(560)** → 常规带恒为空，每帧都走下面
-	## "外扩 2.2 倍"的兜底（刷怪距离被动变远、last_reject 刷满）。
-	## 所以把带上限按实际屏外距离抬起来。
-	## ⚠ 4:3 设备上 band_lo≈556、max_dist=560 → 取 max 仍是 560，**行为零变化**。
-	var eff_max_dist: float = maxf(max_dist, band_lo + 4.0)
-	## ★采样区间必须按**全体玩家**的视野求空隙（2026-09-26 多人实测修复）：
-	## 旧实现只用本机相机算 eff_min，候选却要再过"全体视野并集" —— 队友（尤其走在
-	## 前面的那位）会把可用区间整体推到 max_dist 之外，于是**每一环采样都被否掉** →
-	## 返回 ZERO（日志里就是"前方找不到合格落点"）。单机没有队友所以看不出来，
-	## 多人下表现为"走廊图走很久才迟刷 / 回头才刷一些 / 总量比单机少"。
-	var span: Array = _team_free_span(player.global_position, dir, view_rects,
-		offscreen_margin, band_lo, eff_max_dist)
-	if span.is_empty():
-		## ★2026-09-27（用户报"走廊 / 换图后前方还是偏少"）：
-		## 距离带 [band_lo, max_dist] ≈ 384~560，**有效宽度只有约 176px**，而单个玩家的
-		## 视野矩形沿射线方向就要覆盖 ±384px。走廊里 2~3 人前后一拉开，并集便把整条带盖满
-		## → `_team_free_span` 返回空 → 这里直接 ZERO → **整帧一只都不刷**
-		##（日志表现就是"前方找不到合格落点"）。单人时几乎不会出现，所以只有多人报。
-		## 修法：整条带向外扩一档重试。`_team_free_span` 本身已保证返回的空隙对**全体玩家
-		## 都不可见**，扩带只是给它更多空间去找那条缝；取 2.2 是为了让上限（560×2.2≈1232）
-		## 仍留在 `recycle_dist`(1400) 之内，避免刚刷出来就被"离得太远"回收。
-		var fallback_scale: float = 2.2
-		span = _team_free_span(player.global_position, dir, view_rects,
-			offscreen_margin, band_lo, eff_max_dist * fallback_scale)
-		if not span.is_empty():
-			last_reject = "常规带被队友视野盖满 → 外扩到 %.0f~%.0f" % [
-				float(span[0]), float(span[1])]
-	if span.is_empty():
-		return Vector2.ZERO
-	var eff_min: float = float(span[0])
-	var eff_max: float = maxf(float(span[1]), eff_min)
+	var view_rects := _player_view_rects(player)
 	## 先按配置扇区找；狭窄地图（走廊 / 街道）里 ±60° 经常整条都不可行走，
 	## 于是预算一滴都花不出去 → 放宽到 ±90° 再找一次（2026-10-24 用户实测「进图 10 秒零丧尸」）。
-	var hit: Vector2 = _search_in_span(player, dir, view_rects, eff_min, eff_max, front_half_angle)
+	var hit: Vector2 = _search_in_span(player, dir, view_rects, front_half_angle)
 	if hit == Vector2.ZERO and front_half_angle < 89.0:
 		var wide: float = minf(90.0, front_half_angle * 1.6)
-		hit = _search_in_span(player, dir, view_rects, eff_min, eff_max, wide)
+		hit = _search_in_span(player, dir, view_rects, wide)
 		if hit != Vector2.ZERO:
 			last_reject = "常规 ±%.0f° 落空 → 放宽到 ±%.0f° 取点" % [front_half_angle, wide]
 	return hit
 
 
-## 在给定距离区间 + 扇区半角里采样一个"屏外 + 可行走 + 未被占用"的点。
-func _search_in_span(player: Node2D, dir: Vector2, view_rects: Array[Rect2],
-		eff_min: float, eff_max: float, half_angle_deg: float) -> Vector2:
-	var cos_limit: float = cos(deg_to_rad(half_angle_deg))
-	for ring: int in range(ring_count):
-		# 由近到远：近处的点刚好在屏外，敌人更快能咬到玩家
-		var t: float = (float(ring) + 1.0) / float(ring_count)
-		var dist: float = lerpf(eff_min, eff_max, t)
-		for a: int in range(angle_steps):
-			var offset_angle: float = 0.0
-			if angle_steps > 1:
-				offset_angle = lerpf(-half_angle_deg, half_angle_deg, float(a) / float(angle_steps - 1))
-			var cand_dir: Vector2 = dir.rotated(deg_to_rad(offset_angle))
-			var pos: Vector2 = player.global_position + cand_dir * dist
-			pos += Vector2(_rng.randf_range(-12.0, 12.0), _rng.randf_range(-12.0, 12.0))
-			if _visible_to_any_player(pos, view_rects):
+## 找到沿射线离开队伍连续可视区域的首个空隙。偏移沿射线量，余量沿矩形各边量。
+func distance_band(anchor: Vector2, dir: Vector2, rects: Array[Rect2], far_offset: float) -> Vector2:
+	var gap := _team_free_span(anchor, dir, rects, offscreen_margin, 0.0, INF)
+	if gap.is_empty():
+		return Vector2.ZERO
+	var edge := float(gap[0])
+	var lo := edge + maxf(min_offset, 0.0)
+	var hi := minf(float(gap[1]), edge + maxf(far_offset, min_offset + 1.0))
+	if hi <= lo:
+		return Vector2.ZERO
+	return Vector2(lo, hi)
+
+
+func _search_in_span(player: Node2D, dir: Vector2, view_rects: Array[Rect2], half_angle_deg: float) -> Vector2:
+	# 每条射线独立求交，避免用横向距离给竖向和对角线采样。
+	var rays: Array[Vector2] = []
+	var bands: Array[Vector2] = []
+	for a in angle_steps:
+		var angle := lerpf(-half_angle_deg, half_angle_deg, float(a) / (angle_steps - 1)) if angle_steps > 1 else 0.0
+		var ray := dir.rotated(deg_to_rad(angle)).normalized()
+		rays.append(ray)
+		bands.append(distance_band(player.global_position, ray, view_rects, max_offset))
+	for ring in ring_count:
+		var first := _rng.randi_range(0, rays.size() - 1)
+		for index in rays.size():
+			var a := (first + index) % rays.size()
+			var band := bands[a]
+			if band == Vector2.ZERO:
 				continue
-			if cand_dir.dot(dir) < cos_limit:
+			var dist := lerpf(band.x, band.y, (ring + _rng.randf_range(0.1, 0.99)) / ring_count)
+			var pos := player.global_position + rays[a] * dist
+			if _visible_to_any_player(pos, view_rects):
 				continue
 			if not _walkable(pos):
 				continue
@@ -564,18 +538,21 @@ func _search_in_span(player: Node2D, dir: Vector2, view_rects: Array[Rect2],
 func pick_open_position(player: Node2D, min_d: float = -1.0, max_d: float = -1.0) -> Vector2:
 	if player == null or not is_instance_valid(player):
 		return Vector2.ZERO
-	var lo: float = maxf(min_dist, 300.0) if min_d < 0.0 else maxf(min_d, 160.0)
-	var hi: float = 860.0 if max_d < 0.0 else maxf(max_d, lo + 40.0)
 	var view_rects: Array[Rect2] = _player_view_rects(player)
 	var rings: int = 6
 	var arcs: int = 16
 	for ring: int in range(rings):
 		var t: float = (float(ring) + 1.0) / float(rings)
-		var dist: float = lerpf(lo, hi, t)
+		var phase := _rng.randf_range(0.0, TAU)
 		for a: int in range(arcs):
-			var ang: float = TAU * float(a) / float(arcs) + _rng.randf_range(-0.2, 0.2)
-			var pos: Vector2 = player.global_position + Vector2.RIGHT.rotated(ang) * dist
-			pos += Vector2(_rng.randf_range(-14.0, 14.0), _rng.randf_range(-14.0, 14.0))
+			var ang: float = phase + TAU * float(a) / float(arcs) + _rng.randf_range(-0.2, 0.2)
+			var ray := Vector2.RIGHT.rotated(ang)
+			var band := distance_band(player.global_position, ray, view_rects, wander_max_offset)
+			var lo := maxf(min_d, band.x)
+			var hi := minf(max_d, band.y) if max_d >= 0 else band.y
+			if hi <= lo:
+				continue
+			var pos := player.global_position + ray * lerpf(lo, hi, t)
 			if _visible_to_any_player(pos, view_rects):
 				continue
 			if not _walkable(pos):
@@ -597,8 +574,6 @@ func _pick_author_point(player: Node2D, dir: Vector2 = Vector2.ZERO) -> Vector2:
 	if all.is_empty():
 		return Vector2.ZERO
 
-	var view_half: Vector2 = _view_half_extents()
-	var cam_center: Vector2 = _camera_center(player)
 	## 作者刷新点同样要过"全体玩家视野并集"（否则会补在另一个玩家的画面里）。
 	var view_rects: Array[Rect2] = _player_view_rects(player)
 	var usable: Array = []
@@ -706,7 +681,8 @@ func is_in_band(player: Node2D, pos: Vector2, dir_override: Vector2 = Vector2.ZE
 		return false
 	var delta: Vector2 = pos - player.global_position
 	var dist: float = delta.length()
-	if dist < min_dist or dist > max_dist:
+	var band := distance_band(player.global_position, delta.normalized(), _player_view_rects(player), max_offset)
+	if dist <= 0.001 or dist < band.x or dist > band.y:
 		return false
 	var dir: Vector2 = dir_override if dir_override != Vector2.ZERO else _last_dir
 	if dir == Vector2.ZERO or dist < 0.001:
@@ -752,22 +728,6 @@ func count_threat(radius: float = -1.0) -> int:
 				n += 1
 				break
 	return n
-
-
-func _offscreen_distance(dir: Vector2, view_half: Vector2) -> float:
-	## 沿 dir 方向走出可视矩形（含余量）所需的最小距离：取两个轴上"更早出界"的那个。
-	var dx: float = absf(dir.x)
-	var dy: float = absf(dir.y)
-	var need_x: float = INF
-	var need_y: float = INF
-	if dx > 0.0001:
-		need_x = (view_half.x + offscreen_margin) / dx
-	if dy > 0.0001:
-		need_y = (view_half.y + offscreen_margin) / dy
-	var need: float = minf(need_x, need_y)
-	if need == INF:
-		return min_dist
-	return need
 
 
 func _is_offscreen(pos: Vector2, cam_center: Vector2, view_half: Vector2) -> bool:
@@ -861,7 +821,7 @@ func _axis_visible_interval(a: float, d: float, c: float, h: float) -> Array:
 func _camera_center(player: Node2D) -> Vector2:
 	var cam: Camera2D = _active_camera()
 	if cam and is_instance_valid(cam):
-		return cam.global_position
+		return cam.get_screen_center_position()
 	if player != null and is_instance_valid(player):
 		return player.global_position
 	return Vector2.ZERO
@@ -874,36 +834,29 @@ func _active_camera() -> Camera2D:
 	return vp.get_camera_2d()
 
 
-## ── 逻辑视野（钉死，2026-09-29；2026-09-30 随画布回退复位）──
-## 当初钉死是为了配合「逻辑画布横向加宽」——加宽后各设备视野宽度不同，屏外判定会不一致。
-## 但那条路已回退（固定 4:3 画布 → 所有设备视野天然一致），所以这里也**回到基准 640×480**，
-## 免得白留一个「敌人多走 210px」的手感偏差。
-## 保留"钉死"这个结构：将来若再改画布尺寸，改这一个常量即可，不必再翻遍刷怪代码。
-const LOGIC_VIEW_HALF: Vector2 = Vector2(640.0, 480.0)
+func _camera_zoom() -> Vector2:
+	var cam := _active_camera()
+	if cam and cam.zoom.x > 0.001 and cam.zoom.y > 0.001:
+		return cam.zoom
+	return Vector2.ONE * maxf(0.01, fallback_zoom)
 
 
 func _view_half_extents() -> Vector2:
-	## 相机可视范围的一半（世界单位）。尺寸**钉死**（见 LOGIC_VIEW_HALF），只按相机缩放换算。
-	var cam: Camera2D = _active_camera()
-	if cam == null:
-		return LOGIC_VIEW_HALF
-	var zoom: Vector2 = cam.zoom
-	if zoom.x <= 0.001 or zoom.y <= 0.001:
-		return LOGIC_VIEW_HALF
-	return Vector2(LOGIC_VIEW_HALF.x / zoom.x, LOGIC_VIEW_HALF.y / zoom.y)
+	return get_viewport().get_visible_rect().size * 0.5 / _camera_zoom()
 
 
-# ═══════════════════════════════════════
-# 调试
-# ═══════════════════════════════════════
+func _wide_half_extents() -> Vector2:
+	# 客户端可以独立切换比例。按支持的最大画布保护远端，另加镜头跟随余量。
+	return Global.BASE_VIEWPORT_SIZE * 0.5 / _camera_zoom()
+
 
 func debug_state(player: Node2D) -> String:
 	## 供现场抓取器 / 调试打印使用的一行摘要。
 	var view_half: Vector2 = _view_half_extents()
-	return "前方刷怪: 启用=%s 带内=%d/%d(×%.1f人=%d) 距离=%.0f~%.0f 扇区=±%.0f° 屏外余量=%.0f 可视=%.0f×%.0f 前进累计=%.0f/%.0f 上次未刷=%s" % [
+	return "前方刷怪: 启用=%s 带内=%d/%d(×%.1f人=%d) 屏外偏移=%.0f~%.0f 扇区=±%.0f° 屏外余量=%.0f 可视=%.0f×%.0f 前进累计=%.0f/%.0f 上次未刷=%s" % [
 		str(enabled), count_ahead(player) if player else -1, target_ahead,
 		Players.spawn_scale(), Players.scale_spawn_count(target_ahead),
-		min_dist, max_dist, front_half_angle, offscreen_margin,
+		min_offset, max_offset, front_half_angle, offscreen_margin,
 		view_half.x * 2.0, view_half.y * 2.0, _advance_accum, advance_step, last_reject]
 
 

@@ -5,6 +5,7 @@
 // 客户端会重发 POST /api/rooms（方案 §4.7 注册自愈）。不做数据库，直到出现账号/排行需求。
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { sanitizeText, MAX_ROOM_NAME_CHARS } from './validate.js';
 
 /** 心跳间隔的期望值（客户端每 10s 一次，见 §3.5）。 */
 export const HEARTBEAT_INTERVAL_MS = 10_000;
@@ -133,7 +134,7 @@ export class RoomStore {
    * 心跳保活 + 更新 currentPlayers。
    * @returns {{ok: true, ttl: number} | {ok: false, reason: string}}
    */
-  heartbeat(roomId, hostToken, currentPlayers) {
+  heartbeat(roomId, hostToken, currentPlayers, chapterLabel, difficulty) {
     const rec = this.rooms.get(roomId);
     if (!rec) return { ok: false, reason: 'not_found' };
     if (!this._isOwner(roomId, hostToken)) return { ok: false, reason: 'bad_token' };
@@ -142,6 +143,10 @@ export class RoomStore {
       if (Number.isFinite(n)) {
         rec.currentPlayers = Math.min(Math.max(Math.trunc(n), 1), rec.maxPlayers);
       }
+    }
+    rec.chapterLabel = sanitizeText(chapterLabel, MAX_ROOM_NAME_CHARS, rec.chapterLabel);
+    if (Number.isInteger(difficulty) && difficulty >= 0 && difficulty <= 3) {
+      rec.difficulty = difficulty;
     }
     rec.lastHeartbeat = this.now();
     return { ok: true, ttl: Math.round(ROOM_TIMEOUT_MS / 1000) };

@@ -19,36 +19,8 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ## 玩家往往只想回主界面。改成「返回标题画面」，统一走 `Global.go_to_title_screen()`
 ##（该入口会顺带解除暂停 + 退出联机会话，见 global.gd 里的说明）。
 const MENU_ITEMS: Array[String] = ["继续游戏", "设置", "返回标题画面"]
-## 设置项（2026-09-30：移动端多一项「按键布局」—— 手机端可自由拖动按键/摇杆位置）。
-## ⚠ 用函数而非 const（项数随平台变）；「按键布局」插在「返回」之前，
-##   所以 0~2（音量 / 固定朝向）的序号在任何平台上都不变。
-## 「BGS音量」（2026-10-23）固定为第 3 项：环境音独立音量，与音乐/音效互不干扰。
-func _settings_items() -> Array[String]:
-	var out: Array[String] = ["音乐音量", "音效音量", "固定朝向", "BGS音量", "拾取方式", "智能提示",
-		"灯光闪烁", "人物影子", "遮挡阴影", "影子质量"]
-	if Global.is_mobile_platform():
-		out.append("按键布局")
-	out.append("返回")
-	return out
-
-## 设置子页窗口尺寸（进设置放大居中、退出还原；同标题画面 SETTINGS_WINDOW_SIZE 思路）
-const SETTINGS_WINDOW_SIZE: Vector2 = Vector2(480, 280)
-
-
-## 按当前项数算高度：手机端比 PC 多一行「按键布局」，再加上「智能提示」后 8 行会顶出 280。
-## 7 行时算出来 ≤ 280 → 沿用原尺寸，PC 观感不变。
-func _settings_window_size() -> Vector2:
-	var rows: int = _settings_items().size()
-	var content_h: float = settings_item_start_y + float(maxi(rows - 1, 0)) * menu_item_step + 24.0 + 16.0
-	return Vector2(SETTINGS_WINDOW_SIZE.x, maxf(SETTINGS_WINDOW_SIZE.y, content_h))
-## 音量条几何（GradientLabel 24px 下「  音乐音量」宽约 120px）
-const BAR_X: float = 190.0
-const BAR_W: float = 160.0
-const BAR_H: float = 16.0
-
 @export_group("主菜单布局")
 @export var menu_panel_size: Vector2 = Vector2(280, 200)
-@export var menu_panel_pos: Vector2 = Vector2(500, 400)
 
 @export_group("菜单项布局")
 @export var menu_item_start_y: float = 56.0
@@ -88,14 +60,9 @@ var _blink_timer: float = 0.0
 
 ## 设置面板状态
 var _in_settings: bool = false
-var _settings_cursor_idx: int = 0
-var _settings_labels: Array[GradientLabel] = []
-var _settings_value_labels: Array = []
-var _settings_bar_bg: Array[ColorRect] = []
-var _settings_bar_fill: Array[ColorRect] = []
-## 哪些**行号**带音量条（本文件约定：0=音乐、1=音效、3=BGS）。
-## 行号与 `_settings_bar_*` 的下标不是一回事（2 是固定朝向），所以单独记一份。
-var _settings_bar_rows: Array[int] = []
+var _settings_panel: Control
+var _settings_cursor_idx: int:
+	get: return _settings_panel.cursor if is_instance_valid(_settings_panel) else 0
 
 
 func _ready() -> void:
@@ -108,9 +75,8 @@ func _ready() -> void:
 func reset_for_map_change() -> void:
 	_set_touch_menu(false)
 	_menu_open = false
-	_in_settings = false
+	_exit_settings()
 	_cursor_idx = 0
-	_settings_cursor_idx = 0
 	hide()
 
 
@@ -125,15 +91,6 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if _in_settings:
-		## ★必须"**消费了才标记**"（2026-09-30 用户实测：手机进设置后虚拟按键全失效）。
-		## 旧实现这里无条件 `_mark_handled()` → `set_input_as_handled()` 会把**所有**事件
-		## 从输入队列里掐掉，包括触摸层赖以工作的 `InputEventScreenTouch`：
-		## 触摸按钮收不到按下事件 → 连虚拟动作都发不出来 → 手机端进设置页后
-		## **摇杆推不动、确定/取消点不动**（画面还停在关卡里，所以只有设置子页坏，
-		## 主暂停菜单不坏 —— 那边只对已知动作标记，触摸事件能照常穿过去）。
-		## 现在与主菜单分支口径一致：只有真正被设置页吃掉的事件才标记。
-		if _handle_settings_input(event):
-			_mark_handled()
 		return
 
 	if event.is_action_pressed("菜单键") or event.is_action_pressed("取消键"):
@@ -210,9 +167,9 @@ func _create_menu() -> void:
 	style.bg_color = Color(0, 0, 0, 0)
 	_menu_panel.add_theme_stylebox_override("panel", style)
 	_menu_panel.size = menu_panel_size
-	_menu_panel.position = menu_panel_pos
 	_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_menu_panel)
+	_menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
 	_window_bg = TextureRect.new()
 	_window_bg.name = "WindowBg"
@@ -325,319 +282,23 @@ func _menu_confirm() -> void:
 # 设置面板
 # ═══════════════════════════════════════
 
-## 运行时改窗口尺寸（设置页放大 / 退出还原）：窗口、RM 底图、九宫格框同步并居中
-## （同标题画面 _apply_window_size 行为，2026-09-15 用户要求设置页窗口也要有变化）
-func _apply_window_size(s: Vector2) -> void:
-	_menu_panel.size = s
-	## ⚠ 按**当前**画布尺寸居中：逻辑画布会随屏幕比例横向加宽（手机 16:9 → 1706），
-	## 写死 1280 会让面板停在画布中间偏左。
-	## ⚠ 本脚本 extends CanvasLayer（不是 CanvasItem）→ 没有 `get_viewport_rect()`，
-	##   必须走 viewport 实例取。
-	var canvas: Vector2 = get_viewport().get_visible_rect().size
-	_menu_panel.position = Vector2((canvas.x - s.x) * 0.5, (canvas.y - s.y) * 0.5)
-	if _window_bg:
-		_window_bg.size = s
-	if _window_frame:
-		_window_frame.size = s
-	if _cursor_frame:
-		_cursor_frame.size.x = s.x - 24.0
-
-
 func _enter_settings() -> void:
+	if _in_settings:
+		return
 	_in_settings = true
-	_settings_cursor_idx = 0
-	_apply_window_size(_settings_window_size())
-	# 隐藏主菜单项与标题
-	for lbl in _item_labels:
-		lbl.hide()
-	if _title_label:
-		_title_label.hide()
-	if _separator:
-		_separator.hide()
-	_build_settings_items()
-	_refresh_settings_cursor()
+	_menu_panel.hide()
+	_settings_panel = preload("res://script/ui/preferences_menu.gd").new()
+	_settings_panel.closed.connect(_exit_settings)
+	add_child(_settings_panel)
 
 
 func _exit_settings() -> void:
 	_in_settings = false
-	_clear_settings_ui()
-	_apply_window_size(menu_panel_size)
-	# 恢复主菜单项与标题
-	for lbl in _item_labels:
-		lbl.show()
-	if _title_label:
-		_title_label.show()
-	if _separator:
-		_separator.show()
-	_refresh_cursor()
+	if is_instance_valid(_settings_panel):
+		_settings_panel.queue_free()
+	_settings_panel = null
+	_menu_panel.show()
 
-
-func _build_settings_items() -> void:
-	var items: Array[String] = _settings_items()
-	for i: int in range(items.size()):
-		var pos_y: float = settings_item_start_y + i * menu_item_step
-		var text: String = items[i]
-
-		var gl := _make_gl("  %s" % text, Vector2(12, pos_y), 24)
-		_menu_panel.add_child(gl)
-		_settings_labels.append(gl)
-
-		if i == 0 or i == 1 or i == 3:
-			# 音量条：背景 + 填充 + 百分比标签
-			_settings_bar_rows.append(i)
-			var bar_y: float = pos_y + (menu_item_height - BAR_H) * 0.5
-
-			var bg := ColorRect.new()
-			bg.name = "VolBarBg%d" % i
-			bg.color = Color(0.15, 0.15, 0.15, 0.8)
-			bg.size = Vector2(BAR_W, BAR_H)
-			bg.position = Vector2(BAR_X, bar_y)
-			bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_menu_panel.add_child(bg)
-			_settings_bar_bg.append(bg)
-
-			var fill := ColorRect.new()
-			fill.name = "VolBarFill%d" % i
-			fill.color = Color(0.30, 0.30, 0.60, 0.9)
-			fill.size = Vector2(BAR_W, BAR_H)
-			fill.position = Vector2(BAR_X, bar_y)
-			fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_menu_panel.add_child(fill)
-			_settings_bar_fill.append(fill)
-
-			var pct := _make_gl("", Vector2(BAR_X + BAR_W + 12, pos_y), 24)
-			_menu_panel.add_child(pct)
-			_settings_value_labels.append(pct)
-		elif i == 2:
-			# 固定朝向模式标签
-			var mode_text: String = "切换式" if Global.facing_lock_mode == 0 else "按住式"
-			var mode_label := _make_gl(mode_text, Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(mode_label)
-			_settings_value_labels.append(mode_label)
-		elif text == "拾取方式":
-			# 物品获取/替换的交互方式（2026-10-26）：点击一下（默认）/ 按住
-			var pick_label := _make_gl(Global.pickup_hold_label(), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(pick_label)
-			_settings_value_labels.append(pick_label)
-		elif text == "智能提示":
-			# 右下角操作提示开关（2026-10-28）：显示 / 隐藏
-			var hint_label := _make_gl(Global.action_hints_label(), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(hint_label)
-			_settings_value_labels.append(hint_label)
-		elif text == "灯光闪烁":
-			var ls_label := _make_gl(Global.light_static_label(), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(ls_label)
-			_settings_value_labels.append(ls_label)
-		elif text == "人物影子":
-			var cs_label := _make_gl(Global.on_off_label(Global.char_shadows), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(cs_label)
-			_settings_value_labels.append(cs_label)
-		elif text == "遮挡阴影":
-			var oc_label := _make_gl(Global.on_off_label(Global.light_occluders), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(oc_label)
-			_settings_value_labels.append(oc_label)
-		elif text == "影子质量":
-			var sq_label := _make_gl(Global.shadow_quality_label(), Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(sq_label)
-			_settings_value_labels.append(sq_label)
-		elif i == items.size() - 2 and Global.is_mobile_platform():
-			# 按键布局（2026-09-30，仅移动端）：显示「默认 / 自定义」，
-			# 确定键 → 进入触摸层的拖动调整模式（见 _enter_touch_layout_edit）。
-			var lay_text: String = "自定义" if Global.has_custom_touch_layout() else "默认"
-			var lay_label := _make_gl(lay_text, Vector2(BAR_X, pos_y), 24)
-			_menu_panel.add_child(lay_label)
-			_settings_value_labels.append(lay_label)
-		else:
-			# "返回" — 无额外控件
-			_settings_value_labels.append(null)
-
-	_update_all_volume_display()
-
-
-func _clear_settings_ui() -> void:
-	for lbl in _settings_labels:
-		if is_instance_valid(lbl):
-			lbl.queue_free()
-	_settings_labels.clear()
-	for vl in _settings_value_labels:
-		if is_instance_valid(vl):
-			vl.queue_free()
-	_settings_value_labels.clear()
-	for bg in _settings_bar_bg:
-		if is_instance_valid(bg):
-			bg.queue_free()
-	_settings_bar_bg.clear()
-	for fg in _settings_bar_fill:
-		if is_instance_valid(fg):
-			fg.queue_free()
-	_settings_bar_fill.clear()
-	_settings_bar_rows.clear()
-
-
-## 设置页输入。**返回是否消费了该事件** —— 调用方据此决定要不要 `_mark_handled()`。
-## ★不要改回"无条件消费"：那会把触摸层的 `InputEventScreenTouch` 一起吞掉，
-## 手机端直接失去全部虚拟按键（见 `_input` 顶部注释）。
-func _handle_settings_input(event: InputEvent) -> bool:
-	if event.is_action_pressed("取消键"):
-		Global.play_ui_sfx("cancel", sfx_cancel_path)
-		_exit_settings()
-		return true
-
-	var items: Array[String] = _settings_items()
-	var item_count: int = items.size()
-	if event.is_action_pressed("上"):
-		_settings_cursor_idx = (_settings_cursor_idx - 1 + item_count) % item_count
-		Global.play_ui_sfx("cursor", sfx_cursor_path)
-		_refresh_settings_cursor()
-		return true
-	if event.is_action_pressed("下"):
-		_settings_cursor_idx = (_settings_cursor_idx + 1) % item_count
-		Global.play_ui_sfx("cursor", sfx_cursor_path)
-		_refresh_settings_cursor()
-		return true
-
-	## ★按**项名**分派，不硬编码序号（2026-09-30）：移动端多一项「按键布局」，序号会变。
-	var cur: String = items[_settings_cursor_idx] if _settings_cursor_idx < items.size() else ""
-	if event.is_action_pressed("确定键"):
-		Global.play_ui_sfx("confirm", sfx_confirm_path)
-		match cur:
-			"固定朝向":
-				var new_mode: int = 1 if Global.facing_lock_mode == 0 else 0
-				Global.set_facing_lock_mode(new_mode)
-				if _settings_value_labels[2]:
-					_settings_value_labels[2].text = "切换式" if new_mode == 0 else "按住式"
-			"按键布局":
-				_enter_touch_layout_edit()
-			"拾取方式":
-				Global.set_pickup_hold_mode(not Global.pickup_hold_mode)
-				var pick_idx: int = items.find("拾取方式")
-				if pick_idx >= 0 and pick_idx < _settings_value_labels.size() \
-						and _settings_value_labels[pick_idx]:
-					_settings_value_labels[pick_idx].text = Global.pickup_hold_label()
-			"智能提示":
-				Global.set_show_action_hints(not Global.show_action_hints)
-				var hint_idx: int = items.find("智能提示")
-				if hint_idx >= 0 and hint_idx < _settings_value_labels.size() \
-						and _settings_value_labels[hint_idx]:
-					_settings_value_labels[hint_idx].text = Global.action_hints_label()
-			"灯光闪烁":
-				Global.set_light_static(not Global.light_static)
-				_set_settings_value(items, "灯光闪烁", Global.light_static_label())
-			"人物影子":
-				Global.set_char_shadows(not Global.char_shadows)
-				_set_settings_value(items, "人物影子", Global.on_off_label(Global.char_shadows))
-			"遮挡阴影":
-				Global.set_light_occluders(not Global.light_occluders)
-				_set_settings_value(items, "遮挡阴影", Global.on_off_label(Global.light_occluders))
-			"影子质量":
-				Global.cycle_shadow_quality(1)
-				_set_settings_value(items, "影子质量", Global.shadow_quality_label())
-			"返回":
-				_exit_settings()
-		return true
-
-	# 左/右 调音量
-	var delta_vol: int = 0
-	if event.is_action_pressed("左"):
-		delta_vol = -5
-	elif event.is_action_pressed("右"):
-		delta_vol = 5
-	else:
-		return false
-
-	match cur:
-		"音乐音量":
-			Global.set_music_volume(clampi(Global.music_volume + delta_vol, 0, 100))
-			_update_volume_display(0)
-		"音效音量":
-			Global.set_sfx_volume(clampi(Global.sfx_volume + delta_vol, 0, 100))
-			_update_volume_display(1)
-		"BGS音量":
-			Global.set_bgs_volume(clampi(Global.bgs_volume + delta_vol, 0, 100))
-			_update_volume_display(3)
-		"影子质量":
-			Global.cycle_shadow_quality(-1 if delta_vol < 0 else 1)
-			_set_settings_value(items, "影子质量", Global.shadow_quality_label())
-		"灯光闪烁":
-			Global.set_light_static(not Global.light_static)
-			_set_settings_value(items, "灯光闪烁", Global.light_static_label())
-		"人物影子":
-			Global.set_char_shadows(not Global.char_shadows)
-			_set_settings_value(items, "人物影子", Global.on_off_label(Global.char_shadows))
-		"遮挡阴影":
-			Global.set_light_occluders(not Global.light_occluders)
-			_set_settings_value(items, "遮挡阴影", Global.on_off_label(Global.light_occluders))
-	return true
-
-
-## 按**项名**刷新某一行右侧的值文本（不写死序号：项数会随平台/版本变）。
-func _set_settings_value(items: Array[String], item_text: String, value_text: String) -> void:
-	var idx: int = items.find(item_text)
-	if idx >= 0 and idx < _settings_value_labels.size() and _settings_value_labels[idx]:
-		_settings_value_labels[idx].text = value_text
-
-
-## ── 按键布局调整（2026-09-30，仅移动端）──
-## 交给触摸层自己的编辑模式；暂停菜单只负责进入 + 结束后刷新「默认 / 自定义」。
-## ⚠ 此时 `get_tree().paused == true` —— 触摸层是 `PROCESS_MODE_ALWAYS`，
-##   所以编辑模式照常可操作（这条链路靠用例 ⑩ 的冻结态断言兜着）。
-func _enter_touch_layout_edit() -> void:
-	var tc: Node = Global.touch_controls()
-	if tc == null or not tc.has_method("enter_layout_edit"):
-		push_warning("[暂停菜单] 触摸层不存在，无法进入按键布局调整（桌面端属正常）")
-		return
-	if not tc.is_connected("layout_edit_finished", _on_touch_layout_edit_finished):
-		tc.connect("layout_edit_finished", _on_touch_layout_edit_finished)
-	tc.call("enter_layout_edit")
-
-
-func _on_touch_layout_edit_finished(_saved: bool) -> void:
-	if not _in_settings:
-		return
-	_clear_settings_ui()
-	_build_settings_items()
-	_refresh_settings_cursor()
-
-
-func _refresh_settings_cursor() -> void:
-	if not _cursor_frame:
-		return
-	_cursor_frame.position = Vector2(
-		12.0,
-		settings_item_start_y + _settings_cursor_idx * menu_item_step + (menu_item_height - _cursor_frame.size.y) * 0.5
-	)
-
-
-## 行号 → 当前音量值（0=音乐、1=音效、3=BGS）。
-func _volume_of_row(row: int) -> int:
-	match row:
-		0:
-			return Global.music_volume
-		1:
-			return Global.sfx_volume
-		3:
-			return Global.bgs_volume
-	return 0
-
-
-## row 是**设置项行号**，不是音量条数组下标（2=固定朝向 没有条）。
-func _update_volume_display(row: int) -> void:
-	var vol: int = _volume_of_row(row)
-	if row < _settings_value_labels.size() and _settings_value_labels[row]:
-		_settings_value_labels[row].text = "%d%%" % vol
-	var bar: int = _settings_bar_rows.find(row)
-	if bar >= 0 and bar < _settings_bar_fill.size() and _settings_bar_fill[bar]:
-		_settings_bar_fill[bar].size.x = BAR_W * vol / 100.0
-
-
-func _update_all_volume_display() -> void:
-	for row: int in _settings_bar_rows:
-		_update_volume_display(row)
-
-
-# ═══════════════════════════════════════
-# 状态查询
-# ═══════════════════════════════════════
 
 func is_menu_open() -> bool:
 	return _menu_open

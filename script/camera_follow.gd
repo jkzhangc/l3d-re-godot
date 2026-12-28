@@ -74,7 +74,13 @@ func refresh_map_binding(target: Node2D) -> void:
 	set_follow_target(target)
 
 
+func _refresh_view_limits() -> void:
+	if limit_to_map and is_instance_valid(_pcam) and is_inside_tree():
+		_setup_map_limits()
+
+
 func _ready() -> void:
+	get_viewport().size_changed.connect(_refresh_view_limits, CONNECT_DEFERRED)
 	var shake_rng := RandomNumberGenerator.new()
 	shake_rng.randomize()
 	_shake_noise.seed = shake_rng.randi()

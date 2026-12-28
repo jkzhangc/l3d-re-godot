@@ -114,7 +114,224 @@ const LOBBY_BGM_PATH := "res://music/瀬上純 - Advertise Rhythmic Passage.mp3"
 const LOBBY_BGM_VOLUME_DB := -6.0
 
 
+const Picker := preload("res://script/ui/lobby_picker.gd")
+const UI := preload("res://script/ui/front_style.gd")
+var _picker: Picker
+var _draft := {}
+var _submitted_character := ""
+var _change_campaign: Button
+var _change_character: Button
+var _faces: Array[TextureRect] = []
+var _chat: RichTextLabel
+var _chat_edit: LineEdit
+var _messages: Array[Array] = []
+
+func _build_room_details() -> void:
+	var column: VBoxContainer = room_panel.get_node("Margin/Scroll/Column")
+	column.get_node("Title").hide()
+	column.get_node("RoomHint").hide()
+	column.get_node("LogCard").hide()
+	character_select.get_parent().hide()
+	var buttons := HBoxContainer.new()
+	var menu := character_hint.get_parent()
+	menu.add_child(buttons)
+	menu.move_child(buttons, 0)
+	_change_campaign = UI.button(buttons, "重新选择战役", _open_picker.bind("campaign"))
+	_change_character = UI.button(buttons, "重新选择角色", _open_picker.bind("character"))
+	for b in [_change_campaign, _change_character]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for label in [_summary_diff_label, _summary_mod_label, _summary_mods_label, room_info_label]:
+		Global.apply_ui_font(label, 24)
+	for node: Label in slot_labels:
+		var slot := node.get_parent()
+		var row := HBoxContainer.new()
+		slot.add_child(row)
+		var face := TextureRect.new()
+		face.custom_minimum_size = Vector2(76, 80)
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(face)
+		_faces.append(face)
+		node.reparent(row)
+		node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		node.clip_text = true
+		node.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_chat = RichTextLabel.new()
+	_chat.name = "ChatHistory"
+	_chat.scroll_following = true
+	_chat.custom_minimum_size.y = 140
+	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_chat.add_theme_font_size_override("normal_font_size", 24)
+	_chat.add_theme_font_override("normal_font", Global.get_ui_font())
+	_chat.add_theme_stylebox_override("normal", UI.box(Color("0d1618ee"), 16))
+	column.add_child(_chat)
+	var input := HBoxContainer.new()
+	column.add_child(input)
+	_chat_edit = LineEdit.new()
+	_chat_edit.placeholder_text = "发送消息给队友"
+	_chat_edit.max_length = 160
+	_chat_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_edit.add_theme_font_size_override("font_size", 24)
+	_chat_edit.text_submitted.connect(_send_chat)
+	input.add_child(_chat_edit)
+	UI.button(input, "发送", _send_chat)
+	start_btn.add_theme_stylebox_override("normal", UI.box(UI.RED, 14))
+	leave_btn.text = "离开房间"
+	for key in ["CampaignRow", "ChapterRow"]:
+		_settings_body.get_node(key).hide()
+	net.lobby_line.connect(_add_line)
+	net.lobby_changed.connect(_refresh_ui)
+	net.player_character_selection_rejected.connect(_on_rejected)
+	_refresh_ui.call_deferred()
+
+func _add_line(sender: String, message: String) -> void:
+	if not _chat:
+		return
+	_messages.append([sender, message])
+	if _messages.size() > 80:
+		_messages.pop_front()
+	_chat.clear()
+	for line in _messages:
+		var system: bool = line[0] == ""
+		_chat.push_color(UI.GOLD if system else Color("8ed4ce"))
+		_chat.add_text("系统   " if system else line[0] + "   ")
+		_chat.pop()
+		_chat.push_color(UI.DIM if system else UI.PAPER)
+		_chat.add_text(line[1] + "\n")
+		_chat.pop()
+
+func _send_chat(_text: String = "") -> void:
+	if net.handshake_ok and not _chat_edit.text.strip_edges().is_empty():
+		net.chat(_chat_edit.text)
+		_chat_edit.clear()
+
+func _hide_picker() -> void:
+	if _picker:
+		_picker.hide()
+		_picker.queue_free()
+		_picker = null
+	_submitted_character = ""
+	_sync_panels()
+
+func _open_picker(kind: String) -> void:
+	if _starting or (kind == "campaign" and _draft.is_empty() and not net.is_host):
+		return
+	_hide_picker()
+	if kind == "character" and _connected and not net.is_host:
+		net.set_local_ready(false)
+	_picker = Picker.new()
+	_picker.kind = kind
+	_picker.submitted.connect(_picked)
+	_picker.cancelled.connect(_cancel_picker)
+	add_child(_picker)
+	_sync_panels()
+	match kind:
+		"room":
+			_picker.room(_draft.get("name", ""), _draft.get("limit", Net.MAX_CLIENTS))
+		"campaign":
+			var entries: Array[Dictionary] = []
+			for e in _all_level_entries:
+				entries.append({"category":_campaign_of_entry(e), "scene":e.scene})
+			entries.sort_custom(_by_chapter)
+			_picker.campaigns(entries, _campaign_entries, _draft.get("campaign", _selected_campaign_name()))
+		"character":
+			_picker.characters(net.get_available_character_paths(), net.get_player_character_path(net.get_my_peer_id()))
+
+func _by_chapter(a: Dictionary, b: Dictionary) -> bool:
+	return CampaignData.chapter_sort_key(a.scene) < CampaignData.chapter_sort_key(b.scene)
+
+func _cancel_picker() -> void:
+	if not _picker:
+		return
+	if _picker.kind == "character" and not _draft.is_empty():
+		_open_picker("campaign")
+	elif _picker.kind == "campaign" and not _draft.get("internet", true):
+		_open_picker("room")
+	else:
+		_draft.clear()
+		_hide_picker()
+		if _connected and net.get_player_character_path(net.get_my_peer_id()).is_empty():
+			_on_leave_pressed()
+
+func _picked(data: Dictionary) -> void:
+	match _picker.kind:
+		"room":
+			_draft.merge(data, true)
+			_open_picker("campaign")
+		"campaign":
+			if not _draft.is_empty():
+				_draft.merge(data, true)
+				_open_picker("character")
+			elif net.is_host:
+				_apply_map(data)
+				_hide_picker()
+				_share_details()
+				_refresh_ui()
+		"character":
+			if not _draft.is_empty():
+				_create_from_draft(data.character)
+			elif net.is_host:
+				if net.request_local_character_selection(data.character):
+					_hide_picker()
+					_refresh_ui()
+			elif _submitted_character.is_empty():
+				_submitted_character = data.character
+				if not net.request_local_character_selection(data.character):
+					_on_rejected("连接未就绪，请重试")
+
+func _on_rejected(reason: String) -> void:
+	_submitted_character = ""
+	if _picker:
+		_picker.reject(reason)
+	_log(reason)
+
+func _apply_map(data: Dictionary) -> void:
+	_selected_campaign = maxi(0, _campaign_entries.find(data.campaign))
+	_selected_chapter = 0
+	_rebuild_chapter_items()
+	for i in _chapter_entries.size():
+		if _chapter_entries[i].scene == data.scene:
+			_selected_chapter = i
+			break
+	_refresh_room_info()
+
+func _create_from_draft(path: String) -> void:
+	_apply_map(_draft)
+	_persist_player_name()
+	var internet: bool = _draft.internet
+	var title: String = _draft.name
+	var address: String = _draft.get("address", "")
+	var port := int(host_port_edit.value)
+	net.upnp_enabled = upnp_check.button_pressed and (not internet or address != "")
+	var err := _host_game_with_room_settings(port, _draft.limit)
+	if err != OK:
+		_on_rejected("创建房间失败  " + _net_error_text(err))
+		return
+	_connected = true
+	_messages.clear()
+	if not net.request_local_character_selection(path):
+		_on_leave_pressed()
+		return
+	Global.last_room_name = title
+	if _can_save_name_preference():
+		Global.save_config()
+	net.configure_lobby(title, _current_start_scene(), _current_chapter_label())
+	var public_port: int = _draft.get("port", 0)
+	_draft.clear()
+	_hide_picker()
+	_refresh_ui()
+	_log("已创建「%s」  UDP %d" % [title, port])
+	if internet:
+		_register_internet(title, address, public_port, port)
+
+func _share_details() -> void:
+	if _connected and net.is_host and not net.room_details.is_empty():
+		net.configure_lobby(net.room_details.name, _current_start_scene(), _current_chapter_label())
+
+
 func _ready() -> void:
+	add_to_group(&"direct_touch_ui")
 	## ★多人大厅专属 BGM（2026-10-31 用户需求）：Advertise - Rhythmic Passage，音量压 -6dB。
 	## 与标题/战役选择的 `l3d_lobby.mp3` 是**同一台播放器**，进来会换曲、离开由
 	## `_on_start_pressed`/返回标题的 `stop_lobby_music()` 收尾。
@@ -123,7 +340,8 @@ func _ready() -> void:
 	for node in find_children("", "Label", true, false):
 		Global.apply_text_shadow(node as Label)
 	_add_wip_notice()
-	net = get_node_or_null("/root/Net")
+	if net == null:
+		net = get_node_or_null("/root/Net")
 	if not net:
 		push_error("[NetworkLobby] 未找到 Net Autoload")
 		return
@@ -162,6 +380,7 @@ func _ready() -> void:
 	_apply_panel_font_sizes()
 	## 弹窗标题 48 / 提示 24 与「正文 36」不同档，统一覆盖之后再钉一次。
 	_apply_settings_dialog_fonts()
+	_build_room_details()
 
 	var user_args := OS.get_cmdline_user_args()
 	if "--net-test=host" in user_args:
@@ -269,22 +488,8 @@ func _setup_room_panel() -> void:
 	_build_room_settings_dialog()
 	_build_room_summary()
 	_refresh_room_info()
-	## 内容比可视区矮时把 Column 撑满：日志卡才会贴在窗口底部，而不是悬在中间。
-	_sync_room_scroll_fill.call_deferred()
-
-
-## 房间 Column 的最小高度 = 滚动可视区高度（见 `_sync_connect_vbox_min_height` 同款原因：
-## ScrollContainer 只按最小高度摆放子节点，内容一变少就会在窗口下方留一截空白）。
-func _sync_room_scroll_fill() -> void:
-	var scroll: ScrollContainer = room_panel.get_node_or_null("Margin/Scroll") as ScrollContainer
-	var column: Control = room_panel.get_node_or_null("Margin/Scroll/Column") as Control
-	if scroll == null or column == null:
-		return
-	## 房间面板启动时是隐藏的，`size` 要等第一次显示才有值 → 跟着 resized 再补一次。
-	if not scroll.resized.is_connected(_sync_room_scroll_fill):
-		scroll.resized.connect(_sync_room_scroll_fill)
-	if scroll.size.y > 1.0:
-		column.custom_minimum_size.y = scroll.size.y
+	## 聊天填满剩余高度，内容过高时由 ScrollContainer 自然滚动。
+	room_panel.get_node("Margin/Scroll/Column").size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
 # ── 开局附加参数（2026-10-31 用户需求：联机大厅也加上）──
@@ -349,6 +554,7 @@ func _on_horde_modifier_toggled(pressed: bool, key: String) -> void:
 		_refresh_horde_modifier_controls()
 		return
 	Global.set_horde_modifier(key, pressed)
+	_share_details()
 	_log("附加参数 %s：%s" % [
 		str(Global.HORDE_MODIFIER_LABELS.get(key, key)), "开" if pressed else "关"])
 
@@ -446,6 +652,7 @@ func _on_difficulty_selected(index: int) -> void:
 		_refresh_room_info()
 		return
 	Global.selected_difficulty = index
+	_share_details()
 	_log("难度已设为：%s" % difficulty_select.get_item_text(index))
 	## ★2026-10-31 修复：这里漏了刷新 —— 之前只有提示栏更新、箭头旁的难度名不变
 	## （`_refresh_arrow_selector` 是 label 的唯一刷新点）。
@@ -499,8 +706,7 @@ func _build_room_settings_dialog() -> void:
 	## 入树后再定尺寸（与 Content 同理：先设 size 再 add_child 会被父级重算一次）。
 	win.size = box_size
 	win.position = ((vp - box_size) * 0.5).floor()
-	win.add_child(_make_window_texture(true))
-	win.add_child(_make_window_texture(false))
+	win.add_child(_window_panel())
 
 	var content := VBoxContainer.new()
 	content.name = "Content"
@@ -610,31 +816,25 @@ func _make_separator(sep_name: String) -> ColorRect:
 	return sep
 
 
-## 弹窗的窗口皮：底色 / 九宫边框（与 _skin_panel 同款素材，但尺寸固定不跟锚点）。
-func _make_window_texture(is_bg: bool) -> Control:
-	if is_bg:
-		var bg := TextureRect.new()
-		bg.texture = ResourceLoader.load(WINDOW_BG_PATH) as Texture2D
-		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return bg
-	var frame := NinePatchRect.new()
-	frame.texture = ResourceLoader.load(WINDOW_FRAME_PATH) as Texture2D
-	frame.patch_margin_left = 20
-	frame.patch_margin_top = 20
-	frame.patch_margin_right = 20
-	frame.patch_margin_bottom = 20
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return frame
+## 大厅和设置弹窗共用炭黑底及红线。
+func _window_panel() -> Panel:
+	var panel := Panel.new()
+	var style := UI.box(Color("141515f8"))
+	style.border_width_top = 3
+	style.border_color = UI.RED
+	panel.add_theme_stylebox_override("panel", style)
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return panel
 
 
 func _open_room_settings() -> void:
-	if _settings_overlay == null:
+	if _starting or _settings_overlay == null:
 		return
 	_refresh_room_info()
 	_apply_settings_dialog_fonts()
 	_settings_overlay.visible = true
+	_settings_done_btn.grab_focus()
 	## 弹窗一直在隐藏状态下构建，显示后显式排一次版（容器不会替隐藏子树排序）。
 	if _settings_body != null and _settings_body.get_parent() != null:
 		(_settings_body.get_parent() as Control).queue_sort()
@@ -651,11 +851,28 @@ func _close_room_settings() -> void:
 
 ## 仅在大厅桥接虚拟项目动作到原生 Control 导航；原始触摸不能被吞掉。
 func _input(event: InputEvent) -> void:
+	if _starting:
+		return
+	if _picker:
+		if event.is_action_pressed("取消键") and not _typing(event):
+			get_viewport().set_input_as_handled()
+			_cancel_picker()
+		else:
+			NATIVE_MENU_INPUT.forward(event, _picker)
+		return
+	if _typing(event):
+		return
+	if _chat_edit and _chat_edit.has_focus() and event.is_action_pressed("取消键"):
+		_chat_edit.release_focus()
+		get_viewport().set_input_as_handled()
+		return
 	var settings_open: bool = _settings_overlay != null and _settings_overlay.visible
 	if event.is_action_pressed("取消键"):
 		get_viewport().set_input_as_handled()
 		if settings_open:
 			_close_room_settings()
+		elif _connected and net.has_network():
+			_on_leave_pressed()
 		else:
 			_on_back_to_title_pressed()
 		return
@@ -663,7 +880,12 @@ func _input(event: InputEvent) -> void:
 	NATIVE_MENU_INPUT.forward(event, scope)
 
 
-## 弹窗标题 / 提示的字号：在 `_apply_panel_font_sizes()` 统一覆盖之后再钉一次。
+## 输入框内允许键入映射为取消等操作的字母。
+func _typing(event: InputEvent) -> bool:
+	return event is InputEventKey and event.keycode != KEY_ESCAPE and get_viewport().gui_get_focus_owner() is LineEdit
+
+
+## 面板统一设置字号后再应用弹窗字号。
 func _apply_settings_dialog_fonts() -> void:
 	if _settings_title != null:
 		Global.apply_ui_font(_settings_title, PANEL_TITLE_FONT_SIZE)
@@ -678,7 +900,7 @@ func _refresh_room_info() -> void:
 	var host_side: bool = net != null and bool(net.get("is_host"))
 	difficulty_select.disabled = not host_side
 	_refresh_arrow_selector(_diff_sel, host_side)
-	room_name_label.text = "房间：%s" % ("本机（主机）" if host_side else "已加入")
+	room_name_label.text = str(net.room_details.get("name", "连接中…"))
 	var campaign: String = _selected_campaign_name()
 	var total: int = _chapter_entries.size()
 	if campaign.is_empty():
@@ -688,6 +910,9 @@ func _refresh_room_info() -> void:
 	else:
 		var entry: Dictionary = _chapter_entries[clampi(_selected_chapter, 0, total - 1)]
 		room_info_label.text = "关卡：%s · %s" % [campaign, _chapter_item_text(entry)]
+	if not host_side and not net.room_details.is_empty():
+		room_info_label.text = "关卡：" + net.room_details.chapter
+		difficulty_select.select(int(net.room_details.difficulty))
 	_refresh_campaign_select()
 	_refresh_chapter_select()
 	_refresh_horde_modifier_controls()
@@ -710,7 +935,7 @@ func _refresh_room_summary() -> void:
 	_summary_diff_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.82))
 	var mods: Array[String] = []
 	for key: String in Global.HORDE_MODIFIER_ORDER:
-		if Global.horde_modifier(key):
+		if net.room_details.get("modifiers", Global.horde_modifiers).get(key, false):
 			mods.append(str(Global.HORDE_MODIFIER_LABELS.get(key, key)))
 	_summary_mod_label.text = "附加：%s" % ("无" if mods.is_empty() else " / ".join(mods))
 	_summary_mod_label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.86))
@@ -737,9 +962,9 @@ func mod_load_summary() -> String:
 ## 大厅 / 房间两个界面按"是否已连接"切换。
 func _sync_panels() -> void:
 	if connect_panel:
-		connect_panel.visible = not _connected
+		connect_panel.visible = not _connected and not _picker
 	if room_panel:
-		room_panel.visible = _connected
+		room_panel.visible = _connected and not _picker
 	## 断开/回大厅时把「房间设置」弹窗收掉，下次进房不该还盖着。
 	if not _connected and _settings_overlay != null:
 		_settings_overlay.visible = false
@@ -758,6 +983,7 @@ func _on_hazard_toggled(enabled: bool) -> void:
 
 
 func _on_room_settings_changed() -> void:
+	_share_details()
 	if not net.has_network():
 		_pending_friendly_fire_enabled = false
 		_pending_hazard_hurts_players_enabled = true
@@ -774,10 +1000,10 @@ func _refresh_friendly_fire_controls() -> void:
 
 
 ## host_game 开头会 leave/reset 并刷新 UI，必须先保存预选再建房、成功后应用。
-func _host_game_with_room_settings(port: int) -> Error:
+func _host_game_with_room_settings(port: int, limit: int = Net.MAX_CLIENTS) -> Error:
 	var selected: bool = _pending_friendly_fire_enabled
 	var selected_hazard: bool = _pending_hazard_hurts_players_enabled
-	var err: Error = net.host_game(port)
+	var err: Error = net.host_game(port, limit)
 	if err == OK:
 		net.set_host_friendly_fire_enabled(selected)
 		net.set_host_hazard_hurts_players_enabled(selected_hazard)
@@ -1003,38 +1229,21 @@ func _on_internet_join_requested(address: String, port: int, room_name: String) 
 ## 自动模式（路线二）：tunnel_address 为空 → 启动内置隧道客户端 → 等隧道就绪 → 注册。
 ## 手动模式：tunnel_address 非空 → 直接用玩家填的穿透地址注册（现有逻辑）。
 func _on_internet_create_requested(room_name: String, tunnel_address: String, tunnel_port: int) -> void:
-	_persist_player_name()
-	var port := int(host_port_edit.value)
+	_draft = {"name":room_name, "limit":int(_internet_panel.capacity.value), "internet":true,
+		"address":tunnel_address, "port":tunnel_port}
+	_open_picker("campaign")
 
-	## 自动模式不需要 UPnP（隧道处理 NAT 穿透）；手动模式保留 UPnP 预填逻辑。
-	if tunnel_address.is_empty():
-		net.upnp_enabled = false
-	else:
-		net.upnp_enabled = upnp_check.button_pressed
 
-	var err: Error = _host_game_with_room_settings(port)
-	if err != OK:
-		var reason: String = _net_error_text(err)
-		_log("创建房间失败：%s" % reason)
-		if _internet_panel != null and _internet_panel.has_method("on_create_failed"):
-			_internet_panel.on_create_failed(reason)
-		return
-	_connected = true
-
-	## ── 自动穿透模式：启动隧道客户端，等就绪后注册 ──
+func _register_internet(room_name: String, tunnel_address: String, tunnel_port: int, port: int) -> void:
 	if tunnel_address.is_empty():
 		if _tunnel_client == null:
-			_log("隧道客户端未初始化，回退到手动模式")
-			if _internet_panel != null and _internet_panel.has_method("on_create_failed"):
-				_internet_panel.on_create_failed("隧道客户端未初始化")
+			_on_tunnel_failed("隧道客户端未初始化")
 			return
 		## ⚠ 必须显式标注类型：`_tunnel_client` 静态类型是 Node，对它调用自定义方法
 		## 会被视为动态调用返回 Variant，用 `:=` 会报「Cannot infer the type」并导致整脚本加载失败。
 		var server_host: String = _tunnel_client.extract_host_from_url(Global.master_server_url)
 		if server_host.is_empty():
-			_log("无法从大厅地址提取服务器主机名")
-			if _internet_panel != null and _internet_panel.has_method("on_create_failed"):
-				_internet_panel.on_create_failed("无法解析服务器地址")
+			_on_tunnel_failed("无法解析服务器地址")
 			return
 		_pending_internet_room_name = room_name
 		_tunnel_client.setup(server_host)
@@ -1056,7 +1265,7 @@ func _on_internet_create_requested(room_name: String, tunnel_address: String, tu
 		"port": tunnel_port,
 		"transport": "udp",
 		"currentPlayers": 1,
-		"maxPlayers": Net.MAX_CLIENTS,
+		"maxPlayers": net.room_capacity,
 		"difficulty": Global.selected_difficulty,
 		"chapterLabel": _current_chapter_label(),
 		"gameVersion": _changelog_version(),
@@ -1097,7 +1306,7 @@ func _on_tunnel_ready(public_address: String, public_port: int) -> void:
 	if _internet_panel != null and _internet_panel.has_method("set_tunnel_status"):
 		_internet_panel.set_tunnel_status(
 			"✔ 隧道已连接，公网端口 %d" % public_port, Color(0.55, 0.92, 0.6))
-	if _pending_internet_room_name.is_empty():
+	if _pending_internet_room_name.is_empty() or _starting or not _connected or not net.is_host:
 		return
 	var room_name := _pending_internet_room_name
 	_pending_internet_room_name = ""
@@ -1108,7 +1317,7 @@ func _on_tunnel_ready(public_address: String, public_port: int) -> void:
 		"port": public_port,
 		"transport": "udp",
 		"currentPlayers": 1,
-		"maxPlayers": Net.MAX_CLIENTS,
+		"maxPlayers": net.room_capacity,
 		"difficulty": Global.selected_difficulty,
 		"chapterLabel": _current_chapter_label(),
 		"gameVersion": _changelog_version(),
@@ -1160,7 +1369,7 @@ func _update_internet_heartbeat(delta: float) -> void:
 		return
 	_heartbeat_accum = 0.0
 	var players: int = net.get_player_names().size()
-	_internet_panel.heartbeat(_internet_room_id, _internet_host_token, players)
+	_internet_panel.heartbeat(_internet_room_id, _internet_host_token, players, _current_chapter_label(), Global.selected_difficulty)
 
 
 ## 右侧四个玩家槽位（L4D2 版式）：按 peer 顺序填，空位显示「有空位」。
@@ -1172,6 +1381,9 @@ func _refresh_slots(names: Dictionary, peer_ids: Array[int]) -> void:
 		var label: Variant = slot_labels[i]
 		if not (label is Label):
 			continue
+		if i < _faces.size():
+			_faces[i].texture = null
+			_faces[i].get_parent().get_parent().visible = i < net.room_capacity
 		if i >= peer_ids.size():
 			(label as Label).text = "○ 有空位\n　 等待玩家加入"
 			(label as Label).modulate = Color(0.62, 0.64, 0.70)
@@ -1180,22 +1392,16 @@ func _refresh_slots(names: Dictionary, peer_ids: Array[int]) -> void:
 		var character_path: String = str(net.get_player_character_path(peer_id))
 		var character_name: String = str(net.get_character_display_name(character_path)) \
 			if not character_path.is_empty() else "未选择角色"
-		var tag: String = "（主机）" if peer_id == 1 else ""
-		var ready: bool = not character_path.is_empty()
-		var ready_text: String = "已选角色" if ready else "待选角色"
-		(label as Label).text = "● %s%s\n　 角色：%s · %s" % [
-			str(names[peer_id]), tag, character_name, ready_text]
-		## 已选角色 → 偏绿（一眼看出谁还没准备好）；待选 → 暖白。
+		if i < _faces.size():
+			_faces[i].texture = Picker.portrait(character_path)
+		var ready: bool = peer_id == 1 or net.ready_peers.get(peer_id, false)
+		var status := "房主" if peer_id == 1 else ("已准备" if ready else "未准备")
+		(label as Label).text = "%s\n%s  ·  %s" % [str(names[peer_id]), character_name, status]
 		(label as Label).modulate = Color(0.86, 1.0, 0.88) if ready else Color(1.0, 0.94, 0.80)
 
 
 # ---------------------------------------------------------------- 视觉样式（2026-09-27）
-# 与「选择角色 / 选择战役」同款：下滚全景背景 + RM2K3 窗口皮（底色块 + 九宫格边框）
-# + 左上角渐变页标题。刻意在代码里搭而不是写进 .tscn —— 这些资源路径与九宫格边距已在
-# 那两个界面验证过，代码复刻不会有"编辑器重存丢属性"的风险。字体一律走全局唯一入口。
 const BACKDROP_PATH := "res://art/Panorama/地下.png"
-const WINDOW_BG_PATH := "res://art/System/Window background color.png"
-const WINDOW_FRAME_PATH := "res://art/System/Window frame.png"
 const COLOR_SHEET_PATH := "res://art/System/Text color, 20 types (each 16 x 16).png"
 const WINDOW_MARGIN := 24.0
 ## 页标题（60px ＋留白）占用的顶部高度。面板内容与窗口皮都要整体下移这么多，
@@ -1210,7 +1416,7 @@ func _setup_visual_style() -> void:
 	_add_page_title()
 	_skin_panel(connect_panel)
 	_skin_panel(room_panel)
-	## ⚠ 必须在 _skin_panel 之后：这样连窗口皮（WindowBg/WindowFrame）一起下移。
+	## ⚠ 必须在 _skin_panel 之后：这样连窗口皮（WindowBg）一起下移。
 	_push_down_content(connect_panel)
 	_push_down_content(room_panel)
 	_style_window_title("ConnectPanel/Scroll/VBox/Title", "创建 / 加入房间")
@@ -1265,7 +1471,7 @@ func _push_down_content(panel: Control) -> void:
 		var ctrl: Control = child as Control
 		if ctrl == null:
 			continue
-		if ctrl.name == "WindowBg" or ctrl.name == "WindowFrame":
+		if ctrl.name == "WindowBg":
 			ctrl.offset_top = skin_top
 			continue
 		ctrl.offset_top = inner_top
@@ -1280,7 +1486,7 @@ func _add_backdrop() -> void:
 	backdrop.texture_path = BACKDROP_PATH
 	backdrop.bg_scale = 2.0
 	backdrop.scroll_speed = 20.0
-	backdrop.dim_alpha = 0.35
+	backdrop.dim_alpha = 0.75
 	add_child(backdrop)
 	move_child(backdrop, 0)   ## 垫底：add_child 默认加到末尾，会盖住窗口
 
@@ -1308,37 +1514,14 @@ func _color_sheet_image() -> Image:
 	return tex.get_image() if tex != null else null
 
 
-## 给一个面板套窗口皮：底色块 + 九宫格边框，插在最底层且不吃鼠标事件。
 func _skin_panel(panel: Control) -> void:
-	if panel == null:
-		return
-	var bg: TextureRect = TextureRect.new()
+	var bg := _window_panel()
 	bg.name = "WindowBg"
-	bg.texture = ResourceLoader.load(WINDOW_BG_PATH) as Texture2D
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.offset_left = WINDOW_MARGIN
-	bg.offset_top = WINDOW_MARGIN
-	bg.offset_right = -WINDOW_MARGIN
-	bg.offset_bottom = -WINDOW_MARGIN
 	panel.add_child(bg)
 	panel.move_child(bg, 0)
-
-	var frame: NinePatchRect = NinePatchRect.new()
-	frame.name = "WindowFrame"
-	frame.texture = ResourceLoader.load(WINDOW_FRAME_PATH) as Texture2D
-	frame.patch_margin_left = 20
-	frame.patch_margin_top = 20
-	frame.patch_margin_right = 20
-	frame.patch_margin_bottom = 20
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	frame.offset_left = WINDOW_MARGIN
-	frame.offset_top = WINDOW_MARGIN
-	frame.offset_right = -WINDOW_MARGIN
-	frame.offset_bottom = -WINDOW_MARGIN
-	panel.add_child(frame)
-	panel.move_child(frame, 1)
+	bg.offset_left = WINDOW_MARGIN
+	bg.offset_right = -WINDOW_MARGIN
+	bg.offset_bottom = -WINDOW_MARGIN
 
 
 func _style_window_title(path: String, text_value: String) -> void:
@@ -1721,18 +1904,8 @@ func _get_game_scene_for_launch() -> String:
 # ---------------------------------------------------------------- 按钮
 
 func _on_create_pressed() -> void:
-	_persist_player_name()
-	net.upnp_enabled = upnp_check.button_pressed
-	# ★创建房间用**独立的本机监听端口**（2026-09-27 用户需求：建主端口与加入端口分开设置）。
-	# 使用 frp 等端口映射型内网穿透时，这里填穿透隧道指向本机的本地 UDP 端口。
-	var port := int(host_port_edit.value)
-	var err: Error = _host_game_with_room_settings(port)
-	if err != OK:
-		_log("创建房间失败：%s" % _net_error_text(err))
-		return
-	_connected = true
-	_log("已创建房间（UDP 端口 %d），正在尝试 UPnP 端口映射 ..." % port)
-	_refresh_ui()
+	_draft = {"name":Global.last_room_name if not Global.last_room_name.is_empty() else name_edit.text + "的房间", "limit":Net.MAX_CLIENTS, "internet":false}
+	_open_picker("room")
 
 
 func _on_join_pressed() -> void:
@@ -1749,17 +1922,26 @@ func _on_join_pressed() -> void:
 
 ## 仅 Host 可触发。实际“是否每名玩家均选角”的判定仍交给 Net，避免 UI 本地状态与会话事实不一致。
 func _on_start_pressed() -> void:
-	if not net.is_host or not net.handshake_ok:
+	if not net.is_host and net.handshake_ok and not _picker:
+		net.set_local_ready(not net.ready_peers.get(net.get_my_peer_id(), false))
+		return
+	if not net.is_host or not net.handshake_ok or _picker:
 		return
 	## 重入保护：本函数开头有 `await`（等 DELETE 收尾），期间按钮仍可点 → 连点会
 	## 广播两次 start_game。用一个标志把第二次点击挡在门外。
 	if _starting:
 		return
-	if not net.are_all_players_character_selected():
-		_log("不能开始：请等待所有玩家完成角色选择")
+	if not net.all_guests_ready():
+		_log("请等待所有玩家选角并准备")
 		_refresh_ui()
 		return
 	_starting = true
+	net.lobby_locked = true
+	start_btn.disabled = true
+	leave_btn.disabled = true
+	_change_campaign.disabled = true
+	_change_character.disabled = true
+	_settings_open_btn.disabled = true
 	## 开局前把互联网房从大厅**下架**（玩家已连上，发现层不再需要）。
 	## ⚠ 必须等 DELETE 收尾再切图：切图会释放大厅场景 → LobbyClient 被销毁 →
 	##   DELETE 发不出去 → 房间残留到服务端 60s 超时（2026-10-10 用户实测：
@@ -1793,6 +1975,11 @@ func _retire_internet_room_before_game() -> void:
 
 
 func _on_leave_pressed() -> void:
+	if _starting:
+		return
+	_draft.clear()
+	_hide_picker()
+	_pending_internet_room_name = ""
 	## ── 退出顺序（方案 §4.6，不得颠倒）──
 	## ① DELETE /api/rooms/:id（带 hostToken）—— 让房间**立即**从列表消失
 	## ② Net.leave()（清 ENet、UPnP 反向删映射）
@@ -1851,19 +2038,22 @@ func _on_character_selected(index: int) -> void:
 # ---------------------------------------------------------------- 连接事件
 
 func _on_connection_established() -> void:
-	_connected = true
 	_log("ENet 传输已连接，等待 Host 握手回执 ...")
 	_refresh_ui()
 
 
 func _on_handshake_completed() -> void:
 	_connected = true
-	_log("协议握手完成，请选择角色（允许与其他玩家重复）")
+	if not net.is_host and "--net-test=client" not in OS.get_cmdline_user_args():
+		_messages.clear()
+		_open_picker("character")
+		_log("握手完成，请选择角色（允许多人选择同一角色）")
 	_refresh_ui()
 
 
 func _on_connection_failed() -> void:
 	_connected = false
+	_hide_picker()
 	_log("连接失败（请检查 IP / 端口）")
 	_refresh_ui()
 
@@ -1872,6 +2062,7 @@ func _on_connection_failed() -> void:
 ## 不能只显示"连接失败"——玩家会以为是网络问题而反复重试。
 func _on_mod_mismatch(reason: String, details: Array) -> void:
 	_connected = false
+	_hide_picker()
 	_log(reason)
 	if not details.is_empty():
 		var fields: Array[String] = []
@@ -1883,6 +2074,7 @@ func _on_mod_mismatch(reason: String, details: Array) -> void:
 
 func _on_server_disconnected() -> void:
 	_connected = false
+	_hide_picker()
 	_log("与主机断开连接")
 	_refresh_ui()
 
@@ -1893,8 +2085,6 @@ func _on_peer_joined(_peer_id: int) -> void:
 
 
 func _on_peer_left(_peer_id: int) -> void:
-	if net.is_host:
-		_log("有玩家离开")
 	_refresh_ui()
 
 
@@ -1926,16 +2116,24 @@ func _refresh_ui() -> void:
 	var selection_ready: bool = _connected and bool(net.handshake_ok)
 	if net.is_host:
 		status_label.text = "状态：主机（UDP 端口 %d）" % int(net.active_port)
-		start_btn.disabled = not (net.handshake_ok and net.are_all_players_character_selected())
+		start_btn.disabled = _starting or not (net.handshake_ok and net.all_guests_ready())
+		start_btn.text = "开始游戏"
 	else:
 		var text := "未连接"
-		if _connected:
+		if _connected or net.has_network():
 			text = "已握手，等待主机开始" if net.handshake_ok else "传输已连接，握手中"
 		status_label.text = "状态：%s" % text
-		start_btn.disabled = true
-	create_btn.disabled = _connected
-	join_btn.disabled = _connected
-	leave_btn.disabled = not _connected
+		start_btn.disabled = not selection_ready or net.get_player_character_path(net.get_my_peer_id()).is_empty()
+		start_btn.text = "取消准备" if net.ready_peers.get(net.get_my_peer_id(), false) else "准备"
+	if _change_campaign:
+		_change_campaign.visible = net.is_host
+		_settings_open_btn.visible = net.is_host
+		_change_character.disabled = _starting or not selection_ready
+	if _submitted_character != "" and net.get_player_character_path(net.get_my_peer_id()) == _submitted_character:
+		_hide_picker()
+	create_btn.disabled = _connected or net.has_network()
+	join_btn.disabled = _connected or net.has_network()
+	leave_btn.disabled = not _connected or _starting
 	_refresh_character_select(selection_ready)
 
 	var names: Dictionary = net.get_player_names()
@@ -1953,6 +2151,9 @@ func _refresh_ui() -> void:
 	_sync_panels()
 	_refresh_room_info()
 	_refresh_slots(names, peer_ids)
+	if selection_ready:
+		var n := "%d / %d" % [names.size(), net.room_capacity]
+		character_hint.text = "队伍  " + n + ("    可以出发" if net.all_guests_ready() else "    等待队员准备")
 
 
 func _refresh_character_select(selection_ready: bool) -> void:
@@ -2002,6 +2203,7 @@ func _net_error_text(err: Error) -> String:
 
 
 func _log(msg: String) -> void:
+	_add_line("", msg)
 	_log_lines.append("[%s] %s" % [Time.get_time_string_from_system(), msg])
 	if _log_lines.size() > 14:
 		_log_lines.pop_front()

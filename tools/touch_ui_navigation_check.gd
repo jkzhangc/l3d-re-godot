@@ -104,6 +104,8 @@ func _run() -> void:
 		_tc.name = "TouchControls"
 		Global.add_child(_tc)
 	_tc.visible = true
+	# 此组覆盖可选的「点按 + 摇杆」模式，直接点按由 widescreen_check 覆盖。
+	Global.preferences.direct_touch = false
 	await _frames()
 	var marker := Node.new()
 	marker.name = "GameInit"

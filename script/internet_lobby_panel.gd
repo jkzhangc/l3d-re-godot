@@ -25,6 +25,7 @@ signal create_requested(room_name: String, tunnel_address: String, tunnel_port: 
 signal room_registered_external(room: Dictionary, host_token: String)
 ## 请求关闭（返回直连页签）。
 signal closed()
+var capacity: SpinBox
 
 const CLIENT_SCRIPT := "res://script/lobby_client.gd"
 
@@ -127,10 +128,10 @@ func register_room(payload: Dictionary) -> void:
 	_client.register_room(payload)
 
 ## 转发：心跳保活（房主侧每 10s 一次）。
-func heartbeat(room_id: String, host_token: String, current_players: int = -1) -> void:
+func heartbeat(room_id: String, host_token: String, current_players: int = -1, chapter: String = "", difficulty: int = -1) -> void:
 	if _client == null:
 		return
-	_client.heartbeat(room_id, host_token, current_players)
+	_client.heartbeat(room_id, host_token, current_players, chapter, difficulty)
 
 ## 转发：主动关闭房间（房主正常退出时调用，方案 §4.6 退出顺序第①步）。
 func delete_room(room_id: String, host_token: String) -> void:
@@ -381,7 +382,7 @@ func _on_confirm_create() -> void:
 
 	## 自动穿透（路线二）：地址留空，大厅脚本启动隧道客户端获取公网地址。
 	if is_auto_tunnel():
-		_set_status(_create_status, "正在连接隧道服务…", COLOR_HINT)
+		_set_status(_create_status, "请选择战役和角色", COLOR_HINT)
 		create_requested.emit(room_name, "", 0)
 		return
 
@@ -629,7 +630,15 @@ func _build_create_view() -> Control:
 	name_row.add_child(_room_name_edit)
 
 	## 自动穿透（路线二）：勾选后游戏内置隧道客户端自动连中继，房主无需手动配置穿透。
-	## 人数上限固定 4，不再单独占一行（四人大厅在玩家槽位里已经写得很清楚）。
+	var seats := Label.new()
+	seats.text = "人数上限"
+	name_row.add_child(seats)
+	capacity = SpinBox.new()
+	capacity.min_value = 2
+	capacity.max_value = Net.MAX_CLIENTS
+	capacity.value = Net.MAX_CLIENTS
+	capacity.custom_minimum_size.x = 124
+	name_row.add_child(capacity)
 	_auto_tunnel_check = CheckBox.new()
 	_auto_tunnel_check.text = "自动穿透（推荐）"
 	_auto_tunnel_check.button_pressed = true
