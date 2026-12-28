@@ -28,6 +28,8 @@ const EDITOR_CANVAS = preload("res://script/creator/editor_canvas.gd")
 const CAMPAIGN_CORE = preload("res://script/creator/campaign_core.gd")
 const TILE_CATALOG = preload("res://script/map/tile_catalog.gd")
 const MAP_DOC = preload("res://script/map/map_doc.gd")
+const PROJECT_STORE = preload("res://script/creator/project_store.gd")
+const CREATOR_UI = preload("res://script/creator/creator_ui.gd")
 
 const CELL_PX := 32
 ## 画布缩放档：25%–400%，只走离散档位，避免像素图块非整数缩放糊边。
@@ -123,20 +125,55 @@ var publish_result_label: Label = null
 var _publish_fields: Dictionary = {}
 var _publish_result: Dictionary = {}
 var _playtest_result: Dictionary = {}
+var _current_path: String = ""
+var _autosave_timer: Timer = null
+var _creator_ui: RefCounted = CREATOR_UI.new()
+const AUTOSAVE_SECONDS := 120.0
 
 
 func _ready() -> void:
+	_creator_ui.install(self)
 	core = CORE.new()
 	_build_ui()
+	_creator_ui.bind_responsive(self, _apply_responsive_layout)
+	_autosave_timer = Timer.new()
+	_autosave_timer.wait_time = AUTOSAVE_SECONDS
+	_autosave_timer.one_shot = false
+	_autosave_timer.timeout.connect(_on_autosave_timeout)
+	add_child(_autosave_timer)
+	_autosave_timer.start()
 	if core.width == 0:
 		core.new_map("author.demo", "street", "未命名地图", 40, 30)
 	_refresh_all()
+
+
+func _apply_responsive_layout() -> void:
+	var width: float = _creator_ui.viewport_size(self).x
+	var left_width := 320.0
+	var right_width := 320.0
+	if width >= 1200.0 and width <= 1280.0:
+		left_width = 320.0
+		right_width = 280.0
+	elif width < 1500.0:
+		left_width = 320.0
+		right_width = 288.0
+	if left_dock != null:
+		left_dock.offset_right = left_width
+		left_dock.custom_minimum_size = Vector2(left_width, left_dock.custom_minimum_size.y)
+	if right_dock != null:
+		right_dock.offset_left = -right_width
+		right_dock.custom_minimum_size = Vector2(right_width, right_dock.custom_minimum_size.y)
+	if top_dock != null:
+		top_dock.add_theme_constant_override("separation", 4 if width >= 1200.0 and width <= 1280.0 else 8)
+	_sync_dock_insets()
 
 
 # ── 公开 API（工具/测试用）─────────────────────────────
 
 func new_map(mod_id: String, local_id: String, name: String, w: int, h: int) -> Dictionary:
 	var result: Dictionary = core.new_map(mod_id, local_id, name, w, h)
+	if bool(result.get("ok", false)):
+		_current_path = ""
 	_selected_eid = ""
 	_refresh_all()
 	return result
@@ -144,15 +181,20 @@ func new_map(mod_id: String, local_id: String, name: String, w: int, h: int) -> 
 
 func open_map(path: String) -> Dictionary:
 	var result: Dictionary = core.load_file(path)
+	if bool(result.get("ok", false)):
+		_current_path = path
 	_selected_eid = ""
 	_refresh_all()
 	return result
 
 
 func save_map(path: String = "") -> Dictionary:
-	var result: Dictionary = core.save(path)
+	var target := path if not path.is_empty() else _current_path
+	var result: Dictionary = core.save(target)
 	_refresh_all()
 	if bool(result.get("ok", false)):
+		_current_path = str(result.get("path", target))
+		PROJECT_STORE.clear_recovery(_current_path)
 		_set_status("已保存：%s" % str(result.get("path", "")))
 		project_saved.emit(str(result.get("path", "")))
 	else:
@@ -173,6 +215,7 @@ func validate_map() -> Dictionary:
 ## 编辑器进程内的状态一概不共享；试玩窗口关掉就回到编辑器。
 ## `dry_run=true` 只准备文件与命令行、不真起进程（门禁用）。
 func playtest(dry_run: bool = false) -> Dictionary:
+	autosave()
 	var prepared: Dictionary = LAUNCHER.prepare(core.to_doc())
 	if not bool(prepared.get("ok", false)):
 		_playtest_result = {"ok": false, "path": "", "map_key": "", "pid": -1,
@@ -199,6 +242,47 @@ func playtest(dry_run: bool = false) -> Dictionary:
 
 func last_playtest_result() -> Dictionary:
 	return _playtest_result.duplicate(true)
+
+
+func current_path() -> String:
+	return _current_path
+
+
+func recovery_path() -> String:
+	return PROJECT_STORE.recovery_path(_current_path) if not _current_path.is_empty() else ""
+
+
+func autosave() -> Dictionary:
+	if core == null or _current_path.is_empty() or not core.dirty:
+		return {"ok": true, "skipped": true, "path": _current_path}
+	var check: Dictionary = core.validate()
+	if not bool(check.get("ok", false)):
+		return {"ok": false, "skipped": false, "path": _current_path, "errors": check.get("errors", [])}
+	var result: Dictionary = PROJECT_STORE.save_json(_current_path, core.to_doc(), true)
+	if bool(result.get("ok", false)):
+		_set_status("自动保存：%s" % _current_path.get_file())
+	return result
+
+
+func recover_map() -> Dictionary:
+	if _current_path.is_empty():
+		return {"ok": false, "errors": ["当前项目没有恢复文件"]}
+	var backup := PROJECT_STORE.recovery_path(_current_path)
+	if backup.is_empty():
+		return {"ok": false, "errors": ["没有较新的自动保存"]}
+	var loaded: Dictionary = core.load_file(backup)
+	if not bool(loaded.get("ok", false)):
+		return loaded
+	var saved: Dictionary = core.save(_current_path)
+	if bool(saved.get("ok", false)):
+		PROJECT_STORE.clear_recovery(_current_path)
+		_refresh_all()
+		_set_status("已从自动保存恢复")
+	return saved
+
+
+func _on_autosave_timeout() -> void:
+	autosave()
 
 
 func set_active_layer(role: String) -> void:

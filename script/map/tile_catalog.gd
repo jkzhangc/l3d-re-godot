@@ -10,9 +10,10 @@ extends RefCounted
 ## 约束：cell_palette 下标不是身份；缺失 tile_id/revision 只能报错，不能静默替换成 0 号图块。
 ## 调用方：const TILE_CATALOG = preload("res://script/map/tile_catalog.gd")
 
-const DEFAULT_PATH := "res://object/creator/campaign_tile_catalog.json"
+const DEFAULT_PATH := "res://object/creator/original_campaign_tile_catalog.json"
 const CANONICAL_JSON = preload("res://script/util/canonical_json.gd")
 const EXPECTED_CATALOG_ID := "base.campaign_tiles"
+const EXPECTED_CATALOG_IDS := ["base.campaign_tiles", "base.original_campaign_tiles"]
 const SCHEMA_VERSION := 1
 
 static var _doc: Dictionary = {}
@@ -49,7 +50,7 @@ static func load_catalog(path: String = DEFAULT_PATH) -> Dictionary:
 	if int(doc.get("schema_version", 0)) != SCHEMA_VERSION:
 		_error = "目录 schema_version 不匹配：%s" % str(doc.get("schema_version", ""))
 		return {}
-	if str(doc.get("catalog_id", "")) != EXPECTED_CATALOG_ID:
+	if str(doc.get("catalog_id", "")) not in EXPECTED_CATALOG_IDS:
 		_error = "目录 catalog_id 不匹配：%s" % str(doc.get("catalog_id", ""))
 		return {}
 	for entry: Variant in doc.get("tiles", []):
@@ -123,6 +124,7 @@ static func resolve(tile_id: String, revision: int = -1) -> Dictionary:
 		"source_id": int(primary.get("source_id", -1)),
 		"atlas": Vector2i(int(atlas[0]), int(atlas[1])),
 		"alternative": int(primary.get("alternative", 0)),
+		"texture_path": str(primary.get("texture_path", "")),
 	}
 
 

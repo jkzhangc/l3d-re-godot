@@ -1,55 +1,124 @@
 extends RefCounted
 
-## ── 架构定位 ──
-## 系统：UI 表现 ｜ 层：工具（纯静态，无节点）
-## 职责：RM2K3 窗口皮的唯一入口 —— 底图整体拉伸 + 20px 九宫格边框。
-## 依赖：无（只 load 两张系统贴图）
-##
-## 【为什么要收成一份】安全屋台词框、操作说明、战役选择、成就弹窗/成就一览
-## 必须长得一样；旧实现里各写各的 ColorRect 双线框，样式已经分叉。
-## 以后新增任何「RM 窗口」页面都调 `RMWindow.apply(panel)`，改一处全同步。
-##
-## 用法：
-##   var panel := Control.new()
-##   panel.size = Vector2(w, h)
-##   RM_WINDOW.apply(panel)
-##   panel.add_child(标题/正文...)      # 内容后加 → 天然压在底图与边框之上
-
 const BG_PATH := "res://art/System/Window background color.png"
 const FRAME_PATH := "res://art/System/Window frame.png"
-## 九宫格四边（与 safehouse_dialogue.tscn / controls_guide.gd 保持一致）
-const PATCH: int = 20
+const SHEET := preload("res://art/System/RMVA Window.png")
+const GROUP := &"rm_skin_windows"
+const STATE := &"_rm_window_state"
 
+## Panel 与旧式 WindowBg 共用同一绘制路径。仅 B 使用重复采样。
+class WindowBox extends StyleBox:
+	var base: Texture2D
+	var pattern: Texture2D
+	var frame: StyleBoxTexture
 
-## 给 panel 铺上 RM 窗口皮。幂等：重复调用不会叠加（会先移除同名旧节点）。
-static func apply(panel: Control) -> void:
-	if panel == null:
+	func _draw(canvas: RID, rect: Rect2) -> void:
+		var inner := rect.grow(-2)
+		if inner.has_area():
+			base.draw_rect(canvas, inner, false, Color(0.55, 0.55, 0.55, 0.78))
+			pattern.draw_rect(canvas, inner, true, Color(1, 1, 1, 0.78))
+		if frame:
+			frame.draw(canvas, rect)
+
+var enabled := true
+var _background := WindowBox.new()
+var _frame := StyleBoxTexture.new()
+var _cursor := AtlasTexture.new()
+
+func _init() -> void:
+	var sheet := SHEET.get_image()
+	# 从图集独立取出 B，确保平铺周期为 64，避免采到其他分区。
+	_background.base = ImageTexture.create_from_image(sheet.get_region(Rect2i(0, 0, 64, 64)))
+	_background.pattern = ImageTexture.create_from_image(sheet.get_region(Rect2i(0, 64, 64, 64)))
+	var border := sheet.get_region(Rect2i(64, 0, 64, 64))
+	border.fill_rect(Rect2i(16, 16, 32, 32), Color.TRANSPARENT)
+	_frame.texture = ImageTexture.create_from_image(border)
+	_frame.draw_center = false
+	for side in 4:
+		_frame.set_texture_margin(side, 16)
+	_cursor.atlas = SHEET
+	_cursor.region = Rect2(64, 64, 32, 32)
+	_cursor.filter_clip = true
+
+func _remember(node: Control, original: Resource) -> void:
+	var state := {"original": original}
+	if node is NinePatchRect:
+		state.margins = [node.patch_margin_left, node.patch_margin_top, node.patch_margin_right, node.patch_margin_bottom]
+		state.center = node.draw_center
+	node.set_meta(STATE, state)
+	node.add_to_group(GROUP)
+
+func cursor(node: NinePatchRect, original: Texture2D) -> Texture2D:
+	if not node.has_meta(STATE):
+		_remember(node, original)
+	node.get_meta(STATE).original = original
+	_update(node)
+	return node.texture
+
+func inspect(id: int) -> void:
+	var node := instance_from_id(id) as Control
+	if not is_instance_valid(node) or not node.is_inside_tree():
 		return
-	for child_name: String in ["RmWindowBg", "RmWindowFrame"]:
-		var old: Node = panel.get_node_or_null(child_name)
-		if old != null:
-			panel.remove_child(old)
-			old.queue_free()
+	if not node.has_meta(STATE):
+		if node is PanelContainer or node is Panel:
+			var original := node.get_theme_stylebox("panel")
+			_remember(node, original if node.has_theme_stylebox_override("panel") else null)
+			var box := WindowBox.new()
+			box.base = _background.base
+			box.pattern = _background.pattern
+			box.frame = _frame
+			for side in 4:
+				box.set_content_margin(side, original.get_content_margin(side))
+			node.get_meta(STATE).box = box
+		elif node is TextureRect and node.texture != null and node.texture.resource_path == BG_PATH:
+			_remember(node, node.texture)
+			node.draw.connect(_draw_background.bind(node))
+		elif node is NinePatchRect and node.texture != null and node.texture.resource_path == FRAME_PATH:
+			_remember(node, node.texture)
+		else:
+			return
+	_update(node)
 
-	var bg_tex: Texture2D = load(BG_PATH) as Texture2D
-	if bg_tex != null:
+func _draw_background(node: TextureRect) -> void:
+	if enabled:
+		_background.draw(node.get_canvas_item(), Rect2(Vector2.ZERO, node.size))
+
+func _update(node: Control) -> void:
+	var state: Dictionary = node.get_meta(STATE)
+	if node is PanelContainer or node is Panel:
+		if enabled or state.original != null:
+			node.add_theme_stylebox_override("panel", state.box if enabled else state.original)
+		else:
+			node.remove_theme_stylebox_override("panel")
+	elif node is TextureRect:
+		node.texture = null if enabled else state.original
+		node.queue_redraw()
+	elif node is NinePatchRect:
+		var is_frame: bool = state.original.resource_path == FRAME_PATH
+		var margin := 16 if is_frame else 2
+		node.texture = (_frame.texture if is_frame else _cursor) if enabled else state.original
+		node.draw_center = not is_frame if enabled else state.center
+		for side in 4:
+			node.set_patch_margin(side, margin if enabled else state.margins[side])
+
+func refresh(tree: SceneTree, active: bool) -> void:
+	enabled = active
+	for node in tree.get_nodes_in_group(GROUP):
+		_update(node)
+
+func apply(panel: Control) -> void:
+	if panel is Panel or panel is PanelContainer:
+		inspect(panel.get_instance_id())
+	elif panel != null and not panel.has_node("RmWindowBg"):
 		var bg := TextureRect.new()
 		bg.name = "RmWindowBg"
-		bg.texture = bg_tex
-		bg.size = panel.size
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(bg)
-
-	var frame_tex: Texture2D = load(FRAME_PATH) as Texture2D
-	if frame_tex == null:
-		return
-	var frame := NinePatchRect.new()
-	frame.name = "RmWindowFrame"
-	frame.texture = frame_tex
-	frame.patch_margin_left = PATCH
-	frame.patch_margin_top = PATCH
-	frame.patch_margin_right = PATCH
-	frame.patch_margin_bottom = PATCH
-	frame.size = panel.size
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(frame)
+		bg.texture = load(BG_PATH)
+		var frame := NinePatchRect.new()
+		frame.name = "RmWindowFrame"
+		frame.texture = load(FRAME_PATH)
+		for side in 4:
+			frame.set_patch_margin(side, 20)
+		for layer in [bg, frame]:
+			layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_child(layer)
+			layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

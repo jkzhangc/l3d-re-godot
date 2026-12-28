@@ -1,6 +1,7 @@
 class_name ChapterSummary extends CanvasLayer
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const UI := preload("res://script/ui/front_style.gd")
 
 ## ── 架构定位 ──
 ## 系统：章节总结 ｜ 层：表现（CanvasLayer）
@@ -31,12 +32,7 @@ signal seat_confirmed(seat_index: int)
 @export var summary_music: AudioStream
 @export var summary_music_volume_db: float = 0.0
 
-## 字体不再硬编码：见 _ready() 里经 Global.get_ui_font() 取「设置 → 界面字体」。
-## （旧常量 FONT_PATH = ark-pixel-16px 实测缺字 1513/1733，已删除。）
-const GOLD: Color = Color("e8c44b")
-const PALE: Color = Color("e7e4d7")
-const MUTED: Color = Color("8d9186")
-const GREEN: Color = Color("8ab45a")
+const GREEN := Color("9edf99")
 
 var _confirmed: Dictionary = {}
 var _required_seats: Array[int] = []
@@ -58,10 +54,15 @@ var _network_completion_started: bool = false
 ## 节点路径两端不保证一致（详见 network_world.gd 的 `holdout_ending_confirm_request` 注释）。
 var _ed_confirmed_peers: Dictionary = {}
 var _root_control: Control
-var _players_box: VBoxContainer
+var _players_box: HBoxContainer
+var _clock: Label
+var _quote: Label
+var _speaker: Label
+var _portrait: TextureRect
+var _speaker_data: CharacterData
+var _roster: Array = []
 var _status_label: Label
 var _prompt_label: Label
-var _font: Font
 var _music_player: AudioStreamPlayer
 
 
@@ -76,12 +77,6 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	layer = 100
-	## 字体：跟随「设置 → 界面字体」（2026-09-24）。旧实现硬编码 ark-pixel-16px，
-	## 实测对项目文本缺字 1513/1733 —— 中文几乎全靠玩家机器上的系统字体顶替。
-	var g: Node = get_node_or_null("/root/Global")
-	_font = g.get_ui_font() if g and g.has_method("get_ui_font") else null
-	if _font == null:
-		_font = ThemeDB.fallback_font
 	if chapter_title.is_empty():
 		var director: Node = get_node_or_null("/root/Director")
 		## ⚠ current_config 可能指向上一张图已被释放的 DirectorConfig（换图瞬间新配置尚未应用）
@@ -132,7 +127,7 @@ func show_summary() -> void:
 	_network_completion_started = false
 	_finishing = false
 	_input_armed = false
-	_multiplayer_mode = force_multiplayer_preview or _has_real_multiplayer_session()
+	_multiplayer_mode = force_multiplayer_preview or _has_real_multiplayer_session() or Net.is_online_session()
 	_required_seats = _collect_required_seats()
 	_sync_required_multiplayer_seats()
 	_rebuild_player_rows()
@@ -450,6 +445,9 @@ func _process(_delta: float) -> void:
 	if not visible or _finishing:
 		return
 	_sync_required_multiplayer_seats()
+	if _roster != [Players.seat_count(), _required_seats, Players.active_seat_index, _get_expected_session_peer_ids()]:
+		_rebuild_player_rows()
+		_refresh_status()
 	var now := Time.get_ticks_msec()
 	if _is_server():
 		for value: Variant in _pending_peer_confirmations.keys():
@@ -503,7 +501,7 @@ func _run_auto_safe_door_summary_test() -> void:
 func _get_local_peer_id() -> int:
 	var net: Node = get_node_or_null("/root/Net")
 	if net and net.has_method("is_online_session") and bool(net.is_online_session()):
-		return int(net.get("my_peer_id"))
+		return Net.get_my_peer_id()
 	return 1
 
 
@@ -675,150 +673,174 @@ static func _finish_auto_test_shutdown(tree: SceneTree) -> void:
 	tree.quit()
 
 
-func _build_ui() -> void:
+const BOARDS := [
+	["common_kills", "一般防卫", "普通感染者击杀", Color("ecbd72")],
+	["melee_kills", "格斗专家", "近战击杀", Color("ef9078")],
+	["special_kills", "特殊杀手", "特殊感染者击杀", Color("8dd7cd")],
+]
 
+func _build_ui() -> void:
 	_root_control = Control.new()
 	_root_control.name = "SummaryRoot"
-	_root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root_control)
-
-	var background := ColorRect.new()
-	background.color = Color(0.025, 0.035, 0.025, 0.97)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root_control.add_child(background)
-
-	var olive_band := ColorRect.new()
-	olive_band.color = Color(0.12, 0.14, 0.075, 1.0)
-	olive_band.position = Vector2(0, 88)
-	olive_band.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	olive_band.size.y = 110
-	background.add_child(olive_band)
-
-	var left_stripe := ColorRect.new()
-	left_stripe.color = GOLD
-	left_stripe.position = Vector2(70, 54)
-	left_stripe.size = Vector2(9, 620)
-	background.add_child(left_stripe)
-
+	_root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var veil := ColorRect.new()
+	veil.color = Color("080e12be")
+	_root_control.add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var content := VBoxContainer.new()
-	content.position = Vector2(110, 48)
-	content.size = Vector2(1060, 790)
-	content.add_theme_constant_override("separation", 12)
-	background.add_child(content)
-
-	var safe := _make_label("暂时安全了", 25, GOLD)
-	content.add_child(safe)
-	var campaign := _make_label(campaign_title.to_upper(), 24, MUTED)
-	content.add_child(campaign)
-	var complete := _make_label("章节完成", 54, GOLD)
-	complete.add_theme_constant_override("outline_size", 4)
-	complete.add_theme_color_override("font_outline_color", Color.BLACK)
-	content.add_child(complete)
-	var chapter := _make_label(chapter_title, 28, PALE)
-	content.add_child(chapter)
-
-	var divider := HSeparator.new()
-	divider.custom_minimum_size.y = 10
-	content.add_child(divider)
-
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation", 22)
-	content.add_child(time_row)
-	time_row.add_child(_make_label("章节用时", 24, MUTED, Vector2(260, 42)))
-	var stats_node: Node = get_node_or_null("/root/ChapterStats")
-	var seconds: float = stats_node.get_elapsed_seconds() if stats_node and stats_node.has_method("get_elapsed_seconds") else 0.0
-	time_row.add_child(_make_label(_format_time(seconds), 34, PALE))
-
-	var headings := HBoxContainer.new()
-	headings.add_theme_constant_override("separation", 8)
-	content.add_child(headings)
-	for item: Array in [
-		["玩家", 300], ["击杀", 120], ["爆头", 120], ["伤害", 140],
-		["受伤", 140], ["医疗品", 140], ["状态", 140]
-	]:
-		headings.add_child(_make_label(item[0], 20, MUTED, Vector2(item[1], 34)))
-
-	_players_box = VBoxContainer.new()
-	_players_box.add_theme_constant_override("separation", 5)
+	_root_control.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.offset_left = 48
+	content.offset_right = -48
+	content.offset_top = 46
+	content.offset_bottom = -46
+	content.add_theme_constant_override("separation", 16)
+	var top := HBoxContainer.new()
+	content.add_child(top)
+	var title := UI.label(top, "章节完成" if cutscene_mode else "暂时安全了", 48)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clock = UI.label(top, "", 36, UI.GOLD)
+	var detail := UI.label(content, campaign_title + "   /   " + chapter_title, 24, UI.DIM)
+	detail.clip_text = true
+	_players_box = HBoxContainer.new()
+	_players_box.name = "Rankings"
+	_players_box.add_theme_constant_override("separation", 18)
+	_players_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_players_box)
-
-	var spacer := Control.new()
-	spacer.custom_minimum_size.y = 48
-	content.add_child(spacer)
-	var quote := _make_label(_get_active_character_safehouse_line(), 24, PALE)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quote.custom_minimum_size = Vector2(980, 56)
-	content.add_child(quote)
-	_status_label = _make_label("", 25, PALE)
-	content.add_child(_status_label)
-	_prompt_label = _make_label("", 22, GOLD)
-	content.add_child(_prompt_label)
+	var footer := _card(content)
+	var line := HBoxContainer.new()
+	footer.add_child(line)
+	line.add_theme_constant_override("separation", 22)
+	_portrait = _face(line, 96)
+	var dialogue := VBoxContainer.new()
+	dialogue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(dialogue)
+	_speaker = UI.label(dialogue, "", 24, UI.GOLD)
+	_quote = UI.label(dialogue, "", 24)
+	_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quote.max_lines_visible = 3
+	var actions := VBoxContainer.new()
+	line.add_child(actions)
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_status_label = UI.label(actions, "", 24, UI.DIM)
+	_prompt_label = UI.label(actions, "", 24, UI.GOLD)
+	_prompt_label.custom_minimum_size.y = 56
 	preload("res://script/ui/menu_pointer.gd").hit(_prompt_label, _confirm_prompt)
 
 
+func _card(parent: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var style := UI.box(Color("101716f5"))
+	style.set_content_margin_all(20)
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	return panel
+
+
+func _face(parent: Control, pixels: int) -> TextureRect:
+	var face := TextureRect.new()
+	face.custom_minimum_size = Vector2(pixels, pixels)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	parent.add_child(face)
+	return face
+
+
 func _rebuild_player_rows() -> void:
-	if not _players_box:
-		return
-	for child: Node in _players_box.get_children():
+	for child in _players_box.get_children():
+		_players_box.remove_child(child)
 		child.queue_free()
-	if not _multiplayer_mode:
-		_add_stats_row("全队合计", _get_total_stats(), "-", MUTED)
-		return
-	# 联机总结严格按当前会话 peer 建行，不能遍历可能残留的默认/断线座位。
-	var peer_ids := _get_expected_session_peer_ids()
-	if peer_ids.is_empty():
-		# 仅供多人预览或握手尚未建立的极短窗口使用。
-		for seat_index: int in range(Players.seat_count()):
-			var fallback_state: PlayerState = Players.get_seat(seat_index)
-			if fallback_state and fallback_state.owner_peer_id > 0 and fallback_state.owner_peer_id not in peer_ids:
-				peer_ids.append(fallback_state.owner_peer_id)
-	peer_ids.sort()
-	if peer_ids.is_empty():
-		_add_stats_row("等待玩家资料", {}, "等待", MUTED)
-		return
-	for peer_id: int in peer_ids:
-		var seat_index := _find_seat_owned_by_peer(peer_id)
-		var state: PlayerState = Players.get_seat(seat_index) if seat_index >= 0 else null
-		var stats: Dictionary = _stats_for_seat(seat_index) if seat_index >= 0 else {}
-		var ready := _is_peer_confirmed(peer_id, seat_index)
-		var status_text: String = "已准备" if ready else "等待"
-		var status_color: Color = GREEN if ready else MUTED
-		_add_stats_row(_get_network_player_name(peer_id, state), stats, status_text, status_color)
+	var peers := _get_expected_session_peer_ids()
+	_roster = [Players.seat_count(), _required_seats.duplicate(), Players.active_seat_index, peers]
+	_clock.text = "章节用时   " + _format_time(ChapterStats.get_elapsed_seconds())
+	var rows: Array[Dictionary] = []
+	var local := _get_local_peer_id()
+	var speaker: CharacterData
+	for i in Players.seat_count():
+		var state := Players.get_seat(i)
+		if not state or not state.character:
+			continue
+		var peer := state.owner_peer_id if _multiplayer_mode else 0
+		if peer > 0 and not peers.is_empty() and peer not in peers:
+			continue
+		var mine := peer == local if _multiplayer_mode else i == Players.active_seat_index
+		if mine:
+			speaker = state.character
+		var caption := Net.get_player_name(peer) if peer > 0 else state.get_character_name()
+		if _multiplayer_mode and peer <= 0:
+			caption += " (AI)"
+		rows.append({"caption": caption, "mine": mine, "seat": i,
+			"face": state.character.portrait_texture(), "stats": ChapterStats.ranking_stats(peer, i),
+			"ready": peer > 0 and _is_peer_confirmed(peer, i)})
+	if speaker != _speaker_data or _quote.text.is_empty():
+		_speaker_data = speaker
+		_portrait.texture = speaker.portrait_texture() if speaker else null
+		_speaker.text = speaker.character_name if speaker else "小队"
+		_quote.text = "「%s」" % speaker.safehouse_lines.pick_random() if speaker and not speaker.safehouse_lines.is_empty() else "「先喘口气，等大家都准备好了再走。」"
+	for board in BOARDS:
+		_board(board, rows.duplicate())
 
 
-func _get_network_player_name(peer_id: int, state: PlayerState) -> String:
-	if state:
-		var character_name := state.get_character_name()
-		if not character_name.is_empty():
-			return character_name
-	var net: Node = get_node_or_null("/root/Net")
-	if net and net.has_method("get_player_name"):
-		return str(net.get_player_name(peer_id))
-	return "玩家%d" % peer_id
+func _board(board: Array, rows: Array[Dictionary]) -> void:
+	var key: String = board[0]
+	var accent: Color = board[3]
+	var panel := _card(_players_box)
+	panel.name = key
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+	UI.label(column, board[1], 36, accent)
+	UI.label(column, board[2], 24, UI.DIM)
+	var rule := ColorRect.new()
+	rule.color = accent
+	rule.custom_minimum_size.y = 3
+	column.add_child(rule)
+	if rows.is_empty():
+		UI.label(column, "等待队员资料…", 24)
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var x := int(a.stats.get(key, 0))
+		var y := int(b.stats.get(key, 0))
+		return a.seat < b.seat if x == y else x > y)
+	var previous := -1
+	var rank := 0
+	for i in rows.size():
+		var entry := rows[i]
+		var score := int(entry.stats.get(key, 0))
+		if score != previous:
+			rank = i + 1
+			previous = score
+		var strip := ColorRect.new()
+		strip.color = Color("42534ee0") if entry.mine else Color("090e11b0")
+		strip.custom_minimum_size.y = 80
+		column.add_child(strip)
+		var row := HBoxContainer.new()
+		strip.add_child(row)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -10
+		row.add_theme_constant_override("separation", 10)
+		var tint := accent if rank == 1 and score > 0 else UI.PAPER
+		UI.label(row, str(rank), 24, tint)
+		_face(row, 60).texture = entry.face
+		var caption := UI.label(row, entry.caption, 24, tint)
+		caption.clip_text = true
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.tooltip_text = entry.caption
+		caption.mouse_filter = Control.MOUSE_FILTER_PASS
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if entry.ready:
+			UI.label(row, "已备", 24, GREEN)
+		UI.label(row, str(score), 36, tint)
 
 
 func _is_peer_confirmed(peer_id: int, seat_index: int = -1) -> bool:
 	if _confirmed_peer_ids.get(peer_id, false):
 		return true
 	return seat_index >= 0 and bool(_confirmed.get(seat_index, false))
-
-
-func _add_stats_row(player_name: String, stats: Dictionary, status_text: String, status_color: Color) -> void:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 48
-	row.add_theme_constant_override("separation", 8)
-	_players_box.add_child(row)
-	var values: Array = [
-			[player_name, 300, PALE],
-			[str(int(stats.get("kills", 0))), 120, PALE],
-			[str(int(stats.get("headshots", 0))), 120, PALE],
-			[str(roundi(float(stats.get("damage_dealt", 0.0)))), 140, PALE],
-			[str(roundi(float(stats.get("damage_taken", 0.0)))), 140, PALE],
-			[str(int(stats.get("healing_items", 0))), 140, PALE],
-			[status_text, 140, status_color],
-	]
-	for value: Array in values:
-		row.add_child(_make_label(value[0], 21, value[2], Vector2(value[1], 42)))
 
 
 func _refresh_status() -> void:
@@ -843,27 +865,6 @@ func _refresh_status() -> void:
 		_prompt_label.text = "点击或按确定键继续"
 
 
-func _stats_for_seat(seat_index: int) -> Dictionary:
-	var stats_node: Node = get_node_or_null("/root/ChapterStats")
-	if stats_node and stats_node.has_method("get_stats_for_seat"):
-		return stats_node.get_stats_for_seat(seat_index)
-	return {}
-
-
-func _get_total_stats() -> Dictionary:
-	var stats_node: Node = get_node_or_null("/root/ChapterStats")
-	if stats_node and stats_node.has_method("get_totals"):
-		return stats_node.get_totals()
-	return {}
-
-
-func _get_active_character_safehouse_line() -> String:
-	var state: PlayerState = Players.get_active_state()
-	if state and state.character and not state.character.safehouse_lines.is_empty():
-		return "「%s」" % state.character.safehouse_lines.pick_random()
-	return "「……」"
-
-
 func _play_summary_music() -> void:
 	if not summary_music:
 		return
@@ -876,18 +877,6 @@ func _play_summary_music() -> void:
 	_music_player.stream = summary_music
 	_music_player.volume_db = summary_music_volume_db
 	_music_player.play()
-
-
-func _make_label(text_value: String, font_size: int, color: Color, minimum: Vector2 = Vector2.ZERO) -> Label:
-	var label := Label.new()
-	label.text = text_value
-	label.custom_minimum_size = minimum
-	label.add_theme_font_override("font", _font)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	Global.apply_text_shadow(label)  ## 全局阴影参数（GradientLabel 同源）
-	return label
 
 
 func _format_time(seconds: float) -> String:

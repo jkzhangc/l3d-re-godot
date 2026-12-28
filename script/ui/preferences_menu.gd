@@ -8,7 +8,7 @@ const Prefs := preload("res://script/player_preferences.gd")
 const TABS := ["画面", "音频", "游戏", "键盘", "触控"]
 const DISPLAY := ["画面比例", "分辨率", "显示模式", "帧率上限", "垂直同步", "缩放过滤", "2D 抗锯齿", "灯光闪烁", "人物影子", "遮挡阴影", "影子质量"]
 const SOUND := ["音乐音量", "音效音量", "环境音量"]
-const GAME := ["固定朝向", "拾取方式", "智能提示", "界面字体", "文字居中", "血液颜色", "血液特效"]
+const GAME := ["固定朝向", "拾取方式", "智能提示", "界面字体", "窗口样式", "文字居中", "血液颜色", "血液特效"]
 const TOUCH := ["按键大小", "摇杆大小", "不透明度", "菜单操作", "按键布局", "恢复触控默认值"]
 var p := Global.preferences
 var tab := 0
@@ -152,6 +152,7 @@ func _value(key: String) -> String:
 		"拾取方式": return Global.pickup_hold_label()
 		"智能提示": return Global.action_hints_label()
 		"界面字体": return Global.font_option_label()
+		"窗口样式": return "RMVA 新窗口" if int(p.window_skin) == 1 else "原窗口"
 		"文字居中": return Global.on_off_label(Global.menu_item_centered)
 		"血液颜色": return Global.blood_color_label()
 		"血液特效": return Global.on_off_label(Global.blood_enabled)
@@ -195,6 +196,9 @@ func _adjust(i: int, step: int) -> void:
 		"拾取方式": Global.set_pickup_hold_mode(not Global.pickup_hold_mode)
 		"智能提示": Global.set_show_action_hints(not Global.show_action_hints)
 		"界面字体": Global.set_font_option(posmod(Global.font_option + step, Global.ui_font_option_count()))
+		"窗口样式":
+			p.window_skin = posmod(int(p.window_skin) + step, 2)
+			Global.window_skin.refresh(get_tree(), p.window_skin == 1)
 		"文字居中": Global.menu_item_centered = not Global.menu_item_centered
 		"血液颜色": Global.cycle_blood_color(step)
 		"血液特效": Global.set_blood_enabled(not Global.blood_enabled)

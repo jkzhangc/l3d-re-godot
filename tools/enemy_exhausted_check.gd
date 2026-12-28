@@ -86,6 +86,12 @@ func _ready() -> void:
 	_check("离开力竭后 AnimationTimer 已重启", enemy.animation_timer.is_stopped(), false)
 	_check("_exhausted 已复位", bool(enemy.get("_exhausted")), false)
 	_check("已退出狂暴形态", bool(enemy.get("_rage")), false)
+	_check("起身后保留普通丧尸行走索引", enemy.walk_char_index, 0)
+	enemy.update_moving(true)
+	var first_frame: Rect2 = enemy.sprite.region_rect
+	enemy.call("_on_animation_timer_timeout")
+	_check("移动时使用普通行走格", enemy.get_network_visual_char_index(), 0)
+	_check("行走帧正常切换", enemy.sprite.region_rect != first_frame, true)
 
 	enemy.queue_free()
 	print("\n失败 %d 项" % _fail)

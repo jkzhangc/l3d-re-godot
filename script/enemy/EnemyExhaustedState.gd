@@ -16,7 +16,7 @@ class_name EnemyExhaustedState extends State
 ##   · 倒地**只持续 1 秒**，不做任何过渡/动作动画；
 ##   · 倒地姿势直接用**狂暴图的第 7 格**（那张图里就是趴/倒的一格）；
 ##     ⚠ 有些角色的狂暴图第 7 格是空的 → 退回**第 4 格**（有内容的一格）；
-##   · 起来时**直接切成普通形态的第 1 格**，不播起身动画。
+##   · 起来时直接恢复普通形态的行走格，不播起身动画。
 ##   比起旧实现（借用死亡帧躺 3.5s + 趴 1.2s），这条更接近"累了一下爬起来"的观感。
 
 ## 倒地时长兜底值（秒）。实际取 `enemy.variant_rage_exhaust_down_seconds`，
@@ -25,8 +25,6 @@ const DOWN_SECONDS: float = 1.0
 ## 狂暴图里的倒地格；该格为空时用的替身格（用户指认）。
 const DOWN_CHAR_INDEX: int = 7
 const DOWN_CHAR_INDEX_FALLBACK: int = 4
-## 起身后普通形态站立用的格（用户指认）。
-const STAND_CHAR_INDEX: int = 1
 
 ## 贴图 → 「第 7 格有没有内容」的缓存（一个变体的图只扫一次）。
 static var _has_down_art_cache: Dictionary = {}
@@ -76,13 +74,7 @@ func process_update(delta: float) -> void:
 		return
 	var enemy: Node2D = character
 	enemy._exhausted = false
-	enemy.set_rage(false)  ## 换回普通行走图
-	## 直接落普通形态的 1 号格（用户指定索引 1），不播起身动画。
-	## ⚠ 这里**同时改 `walk_char_index`**：否则下一帧 Chase 的 `update_moving(true)`
-	##   会走 `_refresh_sprite()` 按原来的 `walk_char_index`(0) 重画，起身这一格等于没生效。
-	##   若之后发现"累垮后走路姿势不对"，把下面这行删掉即可（只影响起身瞬间那一帧）。
-	enemy.walk_char_index = STAND_CHAR_INDEX
-	enemy._refresh_sprite_with_index(STAND_CHAR_INDEX)
+	enemy.set_rage(false)  ## 按原行走索引（普通丧尸为 0）换图并重置步帧。
 	transition_requested.emit("Chase")
 
 

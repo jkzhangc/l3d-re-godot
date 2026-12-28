@@ -47,11 +47,15 @@ static func build(palette: Array, tile_size: int) -> Dictionary:
 		if resolved.is_empty():
 			errors.append(_error("palette_resolve_failed", "cell_palette[%d]" % i, "无法解析图块引用"))
 			continue
-		var group_key: String = "%s#%d" % [str(resolved["tileset"]), int(resolved["source_id"])]
+		var source_key := str(resolved.get("texture_path", ""))
+		if source_key.is_empty():
+			source_key = "%s#%d" % [str(resolved["tileset"]), int(resolved["source_id"])]
+		var group_key: String = source_key
 		if not groups.has(group_key):
 			groups[group_key] = {
 				"tileset": str(resolved["tileset"]),
 				"source_id": int(resolved["source_id"]),
+				"texture_path": str(resolved.get("texture_path", "")),
 				"coords": {},
 			}
 		(groups[group_key]["coords"] as Dictionary)[resolved["atlas"]] = true
@@ -75,10 +79,17 @@ static func build(palette: Array, tile_size: int) -> Dictionary:
 		var group: Dictionary = groups[group_key]
 		var path: String = str(group["tileset"])
 		var src_ts: TileSet = _load_tileset(path)
-		if src_ts == null:
+		if src_ts == null and str(group.get("texture_path", "")).begins_with("res://"):
+			var external_texture: Texture2D = load(str(group["texture_path"])) as Texture2D
+			if external_texture == null:
+				errors.append(_error("texture_load_failed", "", "无法加载原作图块纹理：%s" % str(group["texture_path"])))
+				continue
+		elif src_ts == null:
 			errors.append(_error("tileset_load_failed", "", "无法加载图块源：%s" % path))
 			continue
 		loaded[group_key] = src_ts
+		if src_ts == null:
+			continue
 		for i: int in src_ts.get_physics_layers_count():
 			var cfg: String = "%d/%d" % [
 				src_ts.get_physics_layer_collision_layer(i),
@@ -149,7 +160,26 @@ static func build(palette: Array, tile_size: int) -> Dictionary:
 			continue
 		var group: Dictionary = groups[group_key]
 		var src_ts: TileSet = loaded[group_key]
-		var src_atlas: TileSetAtlasSource = src_ts.get_source(int(group["source_id"])) as TileSetAtlasSource
+		var src_atlas: TileSetAtlasSource = src_ts.get_source(int(group["source_id"])) as TileSetAtlasSource if src_ts != null else null
+		if src_atlas == null and str(group.get("texture_path", "")).begins_with("res://"):
+			var external_texture: Texture2D = load(str(group["texture_path"])) as Texture2D
+			if external_texture == null:
+				errors.append(_error("texture_load_failed", "", "无法加载原作图块纹理：%s" % str(group["texture_path"])))
+				continue
+			var dst_external := TileSetAtlasSource.new()
+			dst_external.texture = external_texture
+			dst_external.texture_region_size = Vector2i(tile_size, tile_size)
+			var external_source_id: int = ts.add_source(dst_external)
+			sources[group_key] = external_source_id
+			## 保留旧的 tileset#source_id 查找键。地图文档和旧门禁使用
+			## 这个身份键，外部纹理组则以 texture_path 聚合，必须同时提供别名。
+			var legacy_key := "%s#%d" % [str(group["tileset"]), int(group["source_id"])]
+			sources[legacy_key] = external_source_id
+			for coords_value: Variant in (group["coords"] as Dictionary).keys():
+				var coords_external: Vector2i = coords_value
+				if not dst_external.has_tile(coords_external):
+					dst_external.create_tile(coords_external)
+			continue
 		if src_atlas == null or src_atlas.texture == null:
 			errors.append(_error("tileset_source_invalid", "", "%s 的源 %d 不是 atlas 或缺少纹理" % [
 				str(group["tileset"]), int(group["source_id"])]))

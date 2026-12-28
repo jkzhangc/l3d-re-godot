@@ -21,6 +21,7 @@ base_defense = 4
 initial_weapon = ExtResource("w_air")
 mp_growth = 3
 portrait = ExtResource("4_1cj25")
+safehouse_lines = Array[String](["我来找找，还有什么道具能帮上忙。"])
 portrait_index = 2
 walk_texture = ExtResource("t_walk")
 run_texture = ExtResource("t_walk")

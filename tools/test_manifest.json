@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {"pattern": "script/creator/**", "tests": ["map_editor_check", "studio_check", "campaign_editor_check"]},
+    {"pattern": "script/map/**", "tests": ["map_doc_check", "map_contract_check", "session_save_load_check"]},
+    {"pattern": "script/network/**", "tests": ["network_pickup_catalog_check", "network_snapshot_stream_check", "network_snapshot_timing_check"]},
+    {"pattern": "script/player/**", "tests": ["weapon_check", "character_roster_check", "script_compile_check"]},
+    {"pattern": "script/enemy/**", "tests": ["enemy_wall_test", "crowd_wall_test", "script_compile_check"]},
+    {"pattern": "script/ui/**", "tests": ["widescreen_check", "mouse_ui_check", "touch_ui_navigation_check"]},
+    {"pattern": "scene/ui/**", "tests": ["widescreen_check", "mouse_ui_check", "touch_ui_navigation_check"]},
+    {"pattern": "script/director/**", "tests": ["director_params_doc_check", "script_compile_check"]},
+    {"pattern": "script/mod/**", "tests": ["mod_package_check", "mod_install_check", "mod_save_check", "mod_net_gate_check"]},
+    {"pattern": "master-server/**", "tests": []},
+    {"pattern": "project.godot", "tests": ["script_compile_check"]},
+    {"pattern": "export_presets.cfg", "tests": []}
+  ],
+  "fallback_for_source_changes": ["script_compile_check"]
+}

@@ -17,6 +17,7 @@ extends Control
 
 const MOD_STORE = preload("res://script/mod/mod_store.gd")
 const MOD_BOOTSTRAP = preload("res://script/mod/mod_bootstrap.gd")
+const CREATOR_UI = preload("res://script/creator/creator_ui.gd")
 
 ## 状态键 → 展示文案。`state_rows()` 暴露键，门禁断言键而不是中文文案。
 const STATE_LABELS := {
@@ -35,13 +36,25 @@ var restart_label: Label = null
 var _rows: Array = []
 var _row_actions: Array = []
 var _last_action: Dictionary = {}
+var _creator_ui: RefCounted = CREATOR_UI.new()
 
 
 func _ready() -> void:
+	_creator_ui.install(self)
 	if store == null:
 		store = MOD_STORE.new()
 	_build_ui()
+	_creator_ui.bind_responsive(self, _apply_responsive_layout)
 	refresh()
+
+
+func _apply_responsive_layout() -> void:
+	var width: float = _creator_ui.viewport_size(self).x
+	var margin := 12 if width <= 1280.0 else 24
+	for node in get_children():
+		if node is MarginContainer:
+			for side in ["left", "right", "top", "bottom"]:
+				node.add_theme_constant_override("margin_" + side, margin)
 
 
 ## 门禁入口：换一个临时的模组根目录，不触碰玩家真实目录。

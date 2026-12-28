@@ -22,6 +22,8 @@ var button_size := 90
 var stick_size := 100
 var opacity := 80
 var direct_touch := true
+## 窗口皮肤：0 = 原有 RM03 皮肤，1 = RMVA Window.png。默认使用 RMVA。
+var window_skin := 1
 var _defaults := {}
 
 func _init() -> void:
@@ -31,7 +33,8 @@ func _init() -> void:
 func to_dict() -> Dictionary:
 	return {"classic":classic, "fullscreen":fullscreen, "width":width, "fps":fps,
 		"vsync":vsync, "linear":linear, "msaa":msaa, "keymap":keymap.duplicate(),
-		"button_size":button_size, "stick_size":stick_size, "opacity":opacity, "direct_touch":direct_touch}
+		"button_size":button_size, "stick_size":stick_size, "opacity":opacity, "direct_touch":direct_touch,
+		"window_skin": window_skin}
 
 func restore(data: Variant) -> void:
 	if not data is Dictionary:
@@ -54,6 +57,8 @@ func restore(data: Variant) -> void:
 			"button_size": button_size = clampi(value, 60, 110)
 			"stick_size": stick_size = clampi(value, 60, 125)
 			"opacity": opacity = clampi(value, 15, 100)
+	if typeof(data.get("window_skin")) in [TYPE_INT, TYPE_FLOAT]:
+		window_skin = clampi(int(data.window_skin), 0, 1)
 	if data.get("keymap") is Dictionary:
 		reset_keys()
 		for action: String in ACTIONS:

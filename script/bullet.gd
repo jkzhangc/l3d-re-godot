@@ -671,7 +671,7 @@ func _hit(target: Node2D, contact_distance: float = -1.0) -> void:
 	else:
 		damageable.take_damage(final_damage, _knockback_force, direction, is_headshot, _knockback_stun, hitstun, _source_id, element, _explosion_radius > 0.0)
 	var hp_after: float = float(damageable.get("current_hp")) if damageable.get("current_hp") != null else hp_before
-	_record_chapter_damage(hp_before, hp_after, is_headshot, backstab_applied)
+	_record_chapter_damage(hp_before, hp_after, is_headshot, backstab_applied, damageable)
 
 	## 命中标签（2026-11-25）：灭火器喷溅 / 其他"非伤害互动"子弹在正常伤害之后
 	## 额外通知目标。目标没实现 on_hit_tag 就跳过 —— 对普通敌人零影响。
@@ -804,7 +804,7 @@ func _explode() -> void:
 		enemy.take_damage(blast_damage, applied_force, dir, false,
 			HitResolver.EXPLOSION_KNOCKBACK_STUN, blast_hitstun, _source_id, element, true)
 		var hp_after: float = float(enemy.get("current_hp")) if enemy.get("current_hp") != null else hp_before
-		_record_chapter_damage(hp_before, hp_after, false)
+		_record_chapter_damage(hp_before, hp_after, false, false, enemy)
 
 	## ★爆炸外圈（2026-10-31）：主半径之外再推一圈 —— 击退 + 1s 硬直 + 20% 主爆伤害
 	## （2026-11-01 加伤害与**属性效果**）。传**基础 damage**（不含即死拉满）——
@@ -855,7 +855,7 @@ func _explode() -> void:
 
 
 func _record_chapter_damage(hp_before: float, hp_after: float, is_headshot: bool,
-		instant: bool = false) -> void:
+		instant: bool = false, target: Node = null) -> void:
 	if not is_instance_valid(_shooter):
 		return
 	var shooter_state: PlayerState = Players.get_state_for_entity(_shooter)
@@ -868,7 +868,7 @@ func _record_chapter_damage(hp_before: float, hp_after: float, is_headshot: bool
 	if chapter_stats.has_method("record_damage_dealt"):
 		chapter_stats.record_damage_dealt(shooter_state.seat_index, actual_damage)
 	if hp_before > 0.0 and hp_after <= 0.0 and chapter_stats.has_method("record_kill"):
-		chapter_stats.record_kill(shooter_state.seat_index, is_headshot)
+		chapter_stats.record_kill(shooter_state.seat_index, is_headshot, target)
 	## 成就：击杀计数 + 即死击杀（觉醒集中射撃 or 背刺都算即死级手段）
 	ACHIEVEMENTS.on_kill(shooter_state.seat_index, _instant_kill or instant)
 

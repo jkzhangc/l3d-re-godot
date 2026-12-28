@@ -101,7 +101,7 @@ func _build() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
 	## 2026-11-21 统一窗口皮：底图 + 20px 九宫格边框（不再用 ColorRect 双线框）
-	RM_WINDOW.apply(panel)
+	Global.window_skin.apply(panel)
 
 	var title := _make_label("成 就 达 成", FONT_TITLE)
 	title.position = Vector2(0, 24)

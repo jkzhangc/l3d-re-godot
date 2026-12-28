@@ -40,7 +40,8 @@ func _ready() -> void:
 	_content.add_child(top)
 	var caption := UI.label(top, {"room":"创建房间","campaign":"选择战役","character":"选择角色"}[kind], 48)
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
-	UI.button(top, "  返回  ", cancelled.emit)
+	var back := UI.title_button(top, "返回", cancelled.emit, 24, false, HORIZONTAL_ALIGNMENT_CENTER)
+	back.custom_minimum_size = Vector2(120, 50)
 	_error = UI.label(_content, "", 24, UI.GOLD)
 
 func room(title: String, limit: int) -> void:
@@ -58,7 +59,7 @@ func room(title: String, limit: int) -> void:
 	_capacity.prefix = "人数上限"
 	_capacity.get_line_edit().add_theme_font_size_override("font_size", 36)
 	_content.add_child(_capacity)
-	UI.button(_content, "下一步    选择战役", _confirm_room, 36)
+	UI.title_button(_content, "下一步    选择战役", _confirm_room, 36, false)
 	_name.grab_focus()
 
 func _confirm_room() -> void:
@@ -80,7 +81,7 @@ func campaigns(entries: Array[Dictionary], names: Array[String], selected: Strin
 	categories.get_parent().size_flags_stretch_ratio = 0.52
 	_chapters = _list(columns)
 	for title in names:
-		var b := UI.button(categories, title, _select_campaign.bind(title), 36)
+		var b := UI.title_button(categories, title, _select_campaign.bind(title), 36)
 		b.custom_minimum_size.y = 78
 		if selected == title:
 			b.grab_focus()
@@ -109,8 +110,8 @@ func _select_campaign(title: String) -> void:
 			choices.append(entry.scene)
 	for path in choices:
 		var caption := CampaignData.level_label_for_scene(path)
-		var b := UI.button(_chapters, caption if caption != "" else path.get_file().get_basename(), submitted.emit.bind({"scene":path, "campaign":title}))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var b := UI.title_button(_chapters, caption if caption != "" else path.get_file().get_basename(),
+			submitted.emit.bind({"scene":path, "campaign":title}), 36)
 		b.clip_text = true
 
 func characters(paths: Array[String], current: String) -> void:
@@ -130,7 +131,8 @@ func characters(paths: Array[String], current: String) -> void:
 		var cd := load(path) as CharacterData
 		if cd == null:
 			continue
-		var b := UI.button(grid, "", submitted.emit.bind({"character":path}))
+		var b := UI.title_button(grid, "", submitted.emit.bind({"character":path}), 36, false,
+			HORIZONTAL_ALIGNMENT_CENTER, 0.0)
 		b.custom_minimum_size = Vector2(0, 186)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		var icon := TextureRect.new()

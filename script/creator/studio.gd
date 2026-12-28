@@ -17,6 +17,8 @@ extends Control
 ##   tools/studio_check.gd
 
 const MAP_KEY = preload("res://script/map/map_key.gd")
+const PROJECT_STORE = preload("res://script/creator/project_store.gd")
+const CREATOR_UI = preload("res://script/creator/creator_ui.gd")
 
 const PROJECT_DIR := "user://creator/maps"
 const EDITOR_SCENE := "res://scene/creator/map_editor.tscn"
@@ -41,12 +43,27 @@ var _last_action: Dictionary = {}
 var _new_fields: Dictionary = {}
 ## 项目目录可被外壳替换：门禁指向自己的临时目录，绝不碰玩家的 `user://creator/maps`。
 var _project_dir: String = PROJECT_DIR
+var _creator_ui: RefCounted = CREATOR_UI.new()
 
 
 func _ready() -> void:
+	_creator_ui.install(self)
 	_build_ui()
+	_creator_ui.bind_responsive(self, _apply_responsive_layout)
 	switch_tab("projects")
 	refresh_projects()
+
+
+func _apply_responsive_layout() -> void:
+	var width: float = _creator_ui.viewport_size(self).x
+	if width < 1420.0:
+		if content_host != null:
+			content_host.add_theme_constant_override("separation", 4)
+		if status_label != null:
+			status_label.add_theme_font_size_override("font_size", 18)
+	else:
+		if status_label != null:
+			status_label.add_theme_font_size_override("font_size", 24)
 
 
 # ── 公开 API（门禁/跳转用）────────────────────────────
@@ -131,6 +148,23 @@ func open_project(path: String) -> Dictionary:
 	switch_tab("projects")
 	_last_action = {"action": "open", "ok": true, "path": path, "errors": []}
 	_set_status("已打开：%s" % path.get_file())
+	return _last_action
+
+
+func recover_project(path: String) -> Dictionary:
+	var editor: Control = _ensure_editor()
+	var opened: Dictionary = editor.call("open_map", path)
+	if not bool(opened.get("ok", false)):
+		return {"action": "recover", "ok": false, "path": path, "errors": opened.get("errors", [])}
+	var recovered: Dictionary = editor.call("recover_map")
+	if not bool(recovered.get("ok", false)):
+		_set_status("恢复失败：%s" % _join_errors(recovered))
+		return {"action": "recover", "ok": false, "path": path, "errors": recovered.get("errors", [])}
+	_current_path = path
+	refresh_projects()
+	switch_tab("projects")
+	_last_action = {"action": "recover", "ok": true, "path": path, "errors": []}
+	_set_status("已从自动保存恢复：%s" % path.get_file())
 	return _last_action
 
 
@@ -282,7 +316,8 @@ func _build_header() -> Control:
 
 func _build_sidebar() -> Control:
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(280, 0)
+	box.custom_minimum_size = Vector2(240, 0)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_theme_constant_override("separation", 6)
 	var new_button := Button.new()
 	new_button.text = "＋ 新建地图"
@@ -384,8 +419,12 @@ func _build_project_row(row: Dictionary) -> Control:
 			str(row.get("name", "")), int(row.get("w", 0)), int(row.get("h", 0)),
 			str(row.get("id", "")),
 		]
+		if bool(row.get("recovery", false)):
+			button.text += "   [可恢复]"
 		button.tooltip_text = str(row.get("path", ""))
 		button.pressed.connect(open_project.bind(str(row.get("path", ""))))
+		if bool(row.get("recovery", false)):
+			button.tooltip_text += "\n存在较新的自动保存，可调用 recover_project() 恢复"
 	else:
 		button.text = "%s   （无法读取）" % str(row.get("file", ""))
 		button.disabled = true
@@ -447,7 +486,7 @@ func _read_row(path: String) -> Dictionary:
 	var row: Dictionary = {
 		"path": path, "file": path.get_file(), "id": "", "name": path.get_file(),
 		"w": 0, "h": 0, "mtime": FileAccess.get_modified_time(path), "entities": 0,
-		"ok": false, "error": "",
+		"ok": false, "error": "", "recovery": not PROJECT_STORE.recovery_path(path).is_empty(),
 	}
 	if not FileAccess.file_exists(path):
 		row["error"] = "文件不存在"

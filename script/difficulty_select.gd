@@ -129,7 +129,7 @@ func _ready() -> void:
 			lbl.set_color_image(color_img)
 		_style_plain_labels(color_img)
 	_create_cursor_frames()
-	_cursor_frame.texture = _cursor_atlas[0] if _cursor_atlas.size() > 0 else null
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[0]) if _cursor_atlas.size() > 0 else null
 	_refresh_all()
 	## 首帧修正（2026-09-15）：GradientLabel 文本尺寸是延迟重建的，_ready 里立即刷光标时
 	## size.y 还没就绪（center_y 算小 → 光标停偏）；推迟一帧等尺寸就绪后再刷。
@@ -355,7 +355,7 @@ func _on_cursor_blink() -> void:
 	if _cursor_atlas.is_empty() or not _cursor_frame:
 		return
 	_cursor_frame_idx = 1 - _cursor_frame_idx
-	_cursor_frame.texture = _cursor_atlas[_cursor_frame_idx]
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[_cursor_frame_idx])
 
 
 func _confirm() -> void:

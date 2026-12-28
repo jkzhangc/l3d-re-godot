@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 		return
 	_blink_timer = 0.0
 	_cursor_frame_idx = 1 - _cursor_frame_idx
-	_cursor_frame.texture = _cursor_atlas[_cursor_frame_idx]
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[_cursor_frame_idx])
 
 
 func _open_menu() -> void:
@@ -205,7 +205,7 @@ func _create_menu() -> void:
 	_cursor_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_panel.add_child(_cursor_frame)
 	if not _cursor_atlas.is_empty():
-		_cursor_frame.texture = _cursor_atlas[0]
+		_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[0])
 
 	# 标题 + 分隔线（GradientLabel 统一像素字体）
 	_title_label = _make_gl("主菜单", Vector2(24, 12), 24)

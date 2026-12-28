@@ -15,6 +15,9 @@ signal remote_stats_applied
 
 const EMPTY_STATS: Dictionary = {
 	"kills": 0,
+	"common_kills": 0,
+	"special_kills": 0,
+	"melee_kills": 0,
 	"headshots": 0,
 	"damage_dealt": 0.0,
 	"damage_taken": 0.0,
@@ -121,9 +124,14 @@ func record_damage_taken(seat_index: int, amount: float) -> void:
 	camp["damage_taken"] = float(camp["damage_taken"]) + amount
 
 
-func record_kill(seat_index: int, headshot: bool = false) -> void:
+func record_kill(seat_index: int, headshot: bool = false, target: Node = null, melee := false) -> void:
 	var data: Dictionary = _ensure_seat(seat_index)
 	data["kills"] = int(data["kills"]) + 1
+	var special := is_instance_valid(target) and target.has_method("is_special_enemy") and bool(target.call("is_special_enemy"))
+	var category := "special_kills" if special else "common_kills"
+	data[category] = int(data.get(category, 0)) + 1
+	if melee:
+		data["melee_kills"] = int(data.get("melee_kills", 0)) + 1
 	if headshot:
 		data["headshots"] = int(data["headshots"]) + 1
 	var camp: Dictionary = _ensure_campaign_seat(seat_index)
@@ -216,7 +224,7 @@ func get_totals() -> Dictionary:
 		if remote_total is Dictionary and not (remote_total as Dictionary).is_empty():
 			return (remote_total as Dictionary).duplicate(true)
 	_ensure_all_seats()
-	return _sum_table(stats_by_seat, EMPTY_STATS, ["kills", "headshots", "healing_items"])
+	return _sum_table(stats_by_seat, EMPTY_STATS, ["kills", "headshots", "healing_items", "common_kills", "special_kills", "melee_kills"])
 
 
 func _sum_table(table: Dictionary, template: Dictionary, int_keys: Array) -> Dictionary:
@@ -261,11 +269,24 @@ func _ensure_campaign_seat(seat_index: int) -> Dictionary:
 ##  "制作人名单表内容客户端跟主机好像不一样"）。
 ## 做法：**拉取式**。客户端在展示前 request → Host 回一份权威快照 → 客户端只渲染。
 ## 用拉取而不是「Host 定期推」，是因为它天然对齐时序：不依赖两端结算页创建的先后。
+# 结算按主机的真实座位取数，客户端切图时本地座位可能还没重建。
+func ranking_stats(peer_id: int, seat: int) -> Dictionary:
+	if peer_id > 0 and not _remote_payload.is_empty():
+		seat = _remote_payload.get("peer_seats", {}).get(peer_id, seat)
+	return get_stats_for_seat(seat) if seat >= 0 else {}
+
+
 func build_sync_payload() -> Dictionary:
+	var peer_seats := {}
+	for i in Players.seat_count():
+		var state := Players.get_seat(i)
+		if state and state.owner_peer_id > 0:
+			peer_seats[state.owner_peer_id] = i
 	return {
+		"peer_seats": peer_seats,
 		"stats": stats_by_seat.duplicate(true),
 		"campaign": stats_campaign_by_seat.duplicate(true),
-		"totals": _sum_table(stats_by_seat, EMPTY_STATS, ["kills", "headshots", "healing_items"]),
+		"totals": _sum_table(stats_by_seat, EMPTY_STATS, ["kills", "headshots", "healing_items", "common_kills", "special_kills", "melee_kills"]),
 		"campaign_totals": _sum_table(stats_campaign_by_seat, EMPTY_CAMPAIGN_STATS,
 			["kills", "headshots", "healing_items", "deaths"]),
 		"elapsed": get_elapsed_seconds(),

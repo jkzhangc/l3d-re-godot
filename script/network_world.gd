@@ -2618,7 +2618,13 @@ func _perform_host_melee_attack(node: CharacterBody2D, wd: WeaponData, is_headsh
 		if second:
 			melee_damage *= wd.get_melee_attack2_damage_mult()
 		melee_damage *= node.get_attack_damage_mult()
+		var before := float(enemy.current_hp)
 		enemy.take_damage(melee_damage, 0.0, node.get_facing_vector(), is_headshot, 0.0, wd.hitstun_duration, 0, wd.element)
+		var attacker := Players.get_state_for_entity(node)
+		if attacker and before > 0:
+			ChapterStats.record_damage_dealt(attacker.seat_index, maxf(0, before - maxf(0, enemy.current_hp)))
+			if enemy.current_hp <= 0:
+				ChapterStats.record_kill(attacker.seat_index, is_headshot, enemy, true)
 		print("[NetworkWorld] HOST_MELEE_HIT enemy=%s damage=%d headshot=%s stage=%d" % [enemy.name, int(melee_damage), is_headshot, 2 if second else 1])
 		hit_count += 1
 	## 可交互机关（火堆等，2026-11-25）：不在敌人层，上面的查询扫不到 ——

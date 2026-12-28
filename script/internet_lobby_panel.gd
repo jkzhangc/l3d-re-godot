@@ -25,6 +25,7 @@ signal create_requested(room_name: String, tunnel_address: String, tunnel_port: 
 signal room_registered_external(room: Dictionary, host_token: String)
 ## 请求关闭（返回直连页签）。
 signal closed()
+const UI := preload("res://script/ui/front_style.gd")
 var capacity: SpinBox
 
 const CLIENT_SCRIPT := "res://script/lobby_client.gd"
@@ -314,28 +315,29 @@ func _build_room_row(room: Dictionary) -> Control:
 	box.add_theme_constant_override("separation", 12)
 	row.add_child(box)
 
-	var info := Label.new()
-	var cur: int = int(room.get("currentPlayers", 0))
-	var max_p: int = int(room.get("maxPlayers", 4))
-	var diff_names: Array[String] = ["简单", "中等", "困难", "专家"]
-	var diff: int = clampi(int(room.get("difficulty", 0)), 0, diff_names.size() - 1)
-	var chapter: String = str(room.get("chapterLabel", ""))
-	info.text = "%s    %d/%d    %s%s" % [
-		str(room.get("name", "?")), cur, max_p, diff_names[diff],
-		("    " + chapter) if not chapter.is_empty() else "",
-	]
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.clip_text = true
-	_empty_style(info)
-	box.add_child(info)
-
-	## 按用户选择：每行右侧独立「加入」按钮。
+	var cur := int(room.get("currentPlayers", 0))
+	var max_p := int(room.get("maxPlayers", 4))
+	var diff := clampi(int(room.get("difficulty", 0)), 0, 3)
+	var detail := VBoxContainer.new()
+	detail.size_flags_horizontal = SIZE_EXPAND_FILL
+	box.add_child(detail)
+	var title := UI.label(detail, str(room.get("name", "?")), 36)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var subtitle := UI.label(detail, ["简单", "中等", "困难", "专家"][diff] + "    " + str(room.get("chapterLabel", "")), 24, UI.DIM)
+	subtitle.clip_text = true
+	var full := cur >= max_p
+	UI.label(box, "%d / %d" % [cur, max_p], 24, UI.DIM if full else UI.GOLD)
 	var join_btn := Button.new()
-	join_btn.text = "加入"
-	var full: bool = cur >= max_p
+	join_btn.text = "已满" if full else "加入"
 	join_btn.disabled = full
-	if full:
-		join_btn.tooltip_text = "房间已满"
+	join_btn.custom_minimum_size = Vector2(112, 52)
+	join_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UI.apply_title_button(join_btn, 24, false, HORIZONTAL_ALIGNMENT_CENTER, 8.0)
+	var style := UI.box(Color("141c1e"), 18)
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	row.add_theme_stylebox_override("panel", style)
 	var captured := room
 	join_btn.pressed.connect(func() -> void: _on_join_row(captured))
 	box.add_child(join_btn)
@@ -723,6 +725,7 @@ func _build_create_view() -> Control:
 func _build_load_view() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "LoadView"
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 12.0
 	root.offset_top = 12.0
@@ -731,6 +734,7 @@ func _build_load_view() -> Control:
 	root.add_theme_constant_override("separation", 12)
 
 	_load_label = Label.new()
+	_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_load_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_load_label)
 

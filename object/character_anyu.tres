@@ -29,6 +29,7 @@ base_attack = 14
 base_defense = 3
 mp_growth = 3
 portrait = ExtResource("t_face")
+safehouse_lines = Array[String](["让我先看看周围，别急着开门。"])
 portrait_index = 4
 walk_texture = ExtResource("t_base")
 death_texture = ExtResource("t_base")

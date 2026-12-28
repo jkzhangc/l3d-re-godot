@@ -38,11 +38,11 @@
 
 ---
 
-## 2. 硬规则（MUST / MUST NOT）
+## 2. 硬规则（MUST / MUST NOT）\n\n### 2.0 低成本启动\n- 先读根 `MEMORY.md`、`.workbuddy/memory/MEMORY.md`、`.workbuddy/memory/NEXT.md`。\n- 根据任务路由按需读专题文档。不要整篇读取 `REFERENCE.md`，不要递归枚举 `.workbuddy/tmp/`。\n- Godot MCP 不可用时直接使用本地 CLI 或文件操作，不重复尝试。
 
 ### 2.1 开工前（MUST）
 - **M1** 必读 `.workbuddy/memory/MEMORY.md` 全文，逐条看过所有 ★。
-- **M2** 读**最近 1~3 天**的日日志，接收继承的待办与未决项。
+- **M2** 先读 `.workbuddy/memory/NEXT.md`。只有任务需要续接未决事项时，才读最近 1~3 天的日日志。
 - **M3** 动某模块前，Read `REFERENCE.md` 中对应小节（如「文字/UI」「工程/验证」）。
 - **M4** 任何“我记得……”的判断，**先 grep 代码/文档核实**，禁凭会话记忆臆断（会话记忆不跨工具）。
 
@@ -52,7 +52,7 @@
 - **M6** 发现“下次还会踩、且不看必踩”的规则 → **当轮立即**按 §3 沉淀，不要留到“以后”。
 
 ### 2.3 收工前（MUST）
-- **M7** 写当日日志 `.workbuddy/memory/YYYY-MM-DD.md`（同日多轮 → 追加到文件末尾，用 `## 追加（HH:MM）` 分节，不覆盖）。
+- **M7** 修改会话写当日日志 `.workbuddy/memory/YYYY-MM-DD.md`（同日多轮追加）。只读审查、咨询和状态查询可以不写。
 - **M8** 新铁律 / 关键数值沉淀进 `MEMORY.md`；细则下沉 `REFERENCE.md`。
 - **M9** 更新待办：完成的销项，未完的写明「未完成 + 下一步」。
 

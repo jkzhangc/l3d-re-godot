@@ -367,7 +367,7 @@ func _check_melee_hits() -> void:
 			var hp_before: float = float(body.get("current_hp")) if body.get("current_hp") != null else 0.0
 			body.take_damage(_backstab_damage(body, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, _wd.element)
 			var hp_after: float = float(body.get("current_hp")) if body.get("current_hp") != null else hp_before
-			_record_chapter_hit(hp_before, hp_after, _last_backstab)
+			_record_chapter_hit(hp_before, hp_after, _last_backstab, body)
 			if _wd.hit_effect_anim:
 				var hf: Node2D = body if _wd.hit_effect_follow else null
 				## 偏移优先级：武器覆盖 > 目标自身 hurt_effect_offset（大体型敌人抬到躯干）
@@ -396,7 +396,7 @@ func _check_melee_hits() -> void:
 			var hp_before: float = float(parent.get("current_hp")) if parent.get("current_hp") != null else 0.0
 			parent.take_damage(_backstab_damage(parent, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, _wd.element)
 			var hp_after: float = float(parent.get("current_hp")) if parent.get("current_hp") != null else hp_before
-			_record_chapter_hit(hp_before, hp_after, _last_backstab)
+			_record_chapter_hit(hp_before, hp_after, _last_backstab, parent)
 			if _wd.hit_effect_anim:
 				var hf2: Node2D = parent if _wd.hit_effect_follow else null
 				var fx_offset2: Vector2 = _wd.hit_effect_offset_override
@@ -458,7 +458,7 @@ func _backstab_damage(target: Node, base_damage: float) -> float:
 	return base_damage
 
 
-func _record_chapter_hit(hp_before: float, hp_after: float, backstab: bool = false) -> void:
+func _record_chapter_hit(hp_before: float, hp_after: float, backstab: bool = false, target: Node = null) -> void:
 	var player: Node2D = character as Node2D
 	if not player:
 		return
@@ -472,7 +472,7 @@ func _record_chapter_hit(hp_before: float, hp_after: float, backstab: bool = fal
 	if chapter_stats.has_method("record_damage_dealt"):
 		chapter_stats.record_damage_dealt(player_state.seat_index, actual_damage)
 	if hp_before > 0.0 and hp_after <= 0.0 and chapter_stats.has_method("record_kill"):
-		chapter_stats.record_kill(player_state.seat_index, _is_headshot)
+		chapter_stats.record_kill(player_state.seat_index, _is_headshot, target, true)
 	## 成就：击杀计数 + 即死击杀（背刺即死属于即死级手段）
 	ACHIEVEMENTS.on_kill(player_state.seat_index, backstab)
 

@@ -24,6 +24,7 @@ initial_weapon = ExtResource("w_air")
 innate_secondary = ExtResource("cleaver")
 mp_growth = 3
 portrait = ExtResource("4_1cj25")
+safehouse_lines = Array[String](["门外还有动静，都离远一点。"])
 portrait_index = 2
 walk_texture = ExtResource("t_walk")
 run_texture = ExtResource("t_walk")

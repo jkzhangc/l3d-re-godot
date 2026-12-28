@@ -1,0 +1,1015 @@
+{
+  "schema_version": 1,
+  "source": "RM2K3-derived art/Tilesets assets",
+  "scale": 2,
+  "tile_size": 32,
+  "nearest_neighbor": true,
+  "coverage": "campaign_tile_catalog maps/tilesets",
+  "assets": [
+    {
+      "id": "rm2k3.01 - 仜.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.01 - 仜.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.01 - 仜.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.01 - 仜.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.01 - 仜.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.01 - 仜.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.01 - 仜.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/01 - 仜_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.cyber2.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.cyber2.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.cyber2.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.cyber2.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.cyber2.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.cyber2.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.cyber2.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/cyber2_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_仜.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_仜_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND_僼傿僫乕儗.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND_僼傿僫乕儗_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.DEADISLAND拞掚.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/DEADISLAND拞掚_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP2.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP2_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.L3D_DEADISLAND_CP3.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/L3D_DEADISLAND_CP3_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊 - 仜.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊 - 仜_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.僥儗價嬊壆忋.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/僥儗價嬊壆忋_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.奨L3D.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.奨L3D.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.奨L3D.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.奨L3D.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.奨L3D.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.奨L3D.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.奨L3D.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/奨L3D_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.妛峑 撪娤 - 仜.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑 撪娤 - 仜_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.妛峑丒奜娤_仜.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/妛峑丒奜娤_仜_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.庰応.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.庰応.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.庰応.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.庰応.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.庰応.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.庰応.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.庰応.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/庰応_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.慏.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.慏.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.慏.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.慏.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.慏.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.慏.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.慏.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/慏_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.A1.patterns",
+      "kind": "autotile_patterns",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A1_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.water1_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A1_water1_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.water2_frames",
+      "kind": "animated_autotile",
+      "band": "A1",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A1_water2_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "water"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.A2.patterns",
+      "kind": "autotile_patterns",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A2_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "ground_autotile"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.waterfall_frames",
+      "kind": "animated_autotile",
+      "band": "A2",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A2_waterfall_frames.png",
+      "tile_size": 32,
+      "frames": 3,
+      "semantic": "waterfall"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.A3.patterns",
+      "kind": "autotile_patterns",
+      "band": "A3",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A3_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    },
+    {
+      "id": "rm2k3.摯孉L3D.A4.patterns",
+      "kind": "autotile_patterns",
+      "band": "A4",
+      "source": "res://art/Tilesets/rm2k3_auto/autotiles/摯孉L3D_A4_patterns.png",
+      "tile_size": 32,
+      "variant_count": 48,
+      "scale": 2,
+      "semantic": "roof_wall"
+    }
+  ]
+}

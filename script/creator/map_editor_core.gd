@@ -18,6 +18,7 @@ extends RefCounted
 ##   core.new_map("author.mod", "street", "街道", 40, 30)
 
 const MAP_DOC = preload("res://script/map/map_doc.gd")
+const PROJECT_STORE = preload("res://script/creator/project_store.gd")
 const TILE_CATALOG = preload("res://script/map/tile_catalog.gd")
 const MAP_KEY = preload("res://script/map/map_key.gd")
 
@@ -1304,7 +1305,7 @@ func to_doc() -> Dictionary:
 		"size": {"w": width, "h": height},
 		"tile_size": MAP_DOC.TILE_SIZE,
 		"tile_catalog": {
-			"catalog_id": "base.campaign_tiles",
+			"catalog_id": str(TILE_CATALOG.load_catalog().get("catalog_id", "base.original_campaign_tiles")),
 			"catalog_version": TILE_CATALOG.catalog_version(),
 			"catalog_hash": TILE_CATALOG.catalog_hash(),
 		},
@@ -1351,14 +1352,15 @@ func save(path: String = "") -> Dictionary:
 	var target: String = path if not path.is_empty() else DEFAULT_DIR.path_join("%s.l3dmap" % local_id())
 	if not target.begins_with("user://"):
 		return {"ok": false, "errors": [MAP_DOC.error("save_dir", "path", "只允许写入 user://")], "path": ""}
-	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
-	var file: FileAccess = FileAccess.open(target, FileAccess.WRITE)
-	if file == null:
-		return {"ok": false, "errors": [MAP_DOC.error("save_io", "path", "无法写入 %s" % target)], "path": ""}
-	file.store_string(JSON.stringify(to_doc(), "\t"))
-	file.close()
+	var stored: Dictionary = PROJECT_STORE.save_json(target, to_doc(), false)
+	if not bool(stored.get("ok", false)):
+		return {"ok": false, "errors": [MAP_DOC.error("save_io", "path", str(stored.get("errors", ["无法写入 %s" % target])[0]))], "path": ""}
 	dirty = false
 	return {"ok": true, "errors": [], "path": target}
+
+
+func mark_dirty() -> void:
+	dirty = true
 
 
 func stats() -> Dictionary:

@@ -88,7 +88,7 @@ func _ready() -> void:
 		_style_plain_labels(color_img)
 	_load_campaigns()
 	_create_cursor_frames()
-	_cursor_frame.texture = _cursor_atlas[0] if _cursor_atlas.size() > 0 else null
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[0]) if _cursor_atlas.size() > 0 else null
 	_build_list()
 	_refresh_all()
 	## 首帧修正（2026-09-15）：GradientLabel 文本尺寸是延迟重建的，_ready 里立即刷光标时
@@ -276,7 +276,7 @@ func _on_cursor_blink() -> void:
 	if _cursor_atlas.is_empty() or not _cursor_frame:
 		return
 	_cursor_frame_idx = 1 - _cursor_frame_idx
-	_cursor_frame.texture = _cursor_atlas[_cursor_frame_idx]
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[_cursor_frame_idx])
 
 
 func _confirm() -> void:

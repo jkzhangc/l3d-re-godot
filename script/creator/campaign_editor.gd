@@ -20,6 +20,7 @@ const PUBLISHER = preload("res://script/creator/mod_publisher.gd")
 const LAUNCHER = preload("res://script/creator/playtest_launcher.gd")
 const MAP_THUMBNAIL = preload("res://script/creator/map_thumbnail.gd")
 const MAP_DOC = preload("res://script/map/map_doc.gd")
+const CREATOR_UI = preload("res://script/creator/creator_ui.gd")
 
 ## 关卡行缩略图尺寸（逻辑像素）。列表窄，够看清布局即可。
 const THUMB_SIZE := Vector2i(72, 54)
@@ -46,6 +47,7 @@ var _playtest_result: Dictionary = {}
 var _drag_path: String = ""
 ## 拖拽时显示的插入位置（0..关卡数，= 落在第 slot 行之前）。
 var _drop_slot: int = -1
+var _creator_ui: RefCounted = CREATOR_UI.new()
 
 
 ## 关卡列表容器：只做「把 y 交给外壳换算 slot」与接收拖放，不持有模型。
@@ -97,10 +99,27 @@ class LevelList extends VBoxContainer:
 
 
 func _ready() -> void:
+	_creator_ui.install(self)
 	if core == null:
 		core = CORE.new()
 	_build_ui()
+	_creator_ui.bind_responsive(self, _apply_responsive_layout)
 	refresh()
+
+
+func _apply_responsive_layout() -> void:
+	var width: float = _creator_ui.viewport_size(self).x
+	var margin := 12 if width <= 1280.0 else 16
+	if width <= 1280.0:
+		if list_box != null:
+			list_box.add_theme_constant_override("separation", 2)
+	else:
+		if list_box != null:
+			list_box.add_theme_constant_override("separation", 4)
+	for node in get_children():
+		if node is MarginContainer:
+			for side in ["left", "right", "top", "bottom"]:
+				node.add_theme_constant_override("margin_" + side, margin)
 
 
 # ── 公开 API（门禁/外壳用）────────────────────────────

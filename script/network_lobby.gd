@@ -177,7 +177,6 @@ func _build_room_details() -> void:
 	_chat_edit.text_submitted.connect(_send_chat)
 	input.add_child(_chat_edit)
 	UI.button(input, "发送", _send_chat)
-	start_btn.add_theme_stylebox_override("normal", UI.box(UI.RED, 14))
 	leave_btn.text = "离开房间"
 	for key in ["CampaignRow", "ChapterRow"]:
 		_settings_body.get_node(key).hide()
@@ -185,6 +184,121 @@ func _build_room_details() -> void:
 	net.lobby_changed.connect(_refresh_ui)
 	net.player_character_selection_rejected.connect(_on_rejected)
 	_refresh_ui.call_deferred()
+
+func _apply_lobby_visuals() -> void:
+	if _direct_container != null and _internet_panel != null:
+		_layout_connection_tabs()
+	## 大厅与房间的按钮统一成标题菜单的选项行样式：
+	## 透明底 + 灰字 + 上下灰色细边，悬停 / 聚焦 / 当前页签亮起红条与上下红线。
+	## 加入房间、创建房间等不再默认选中，与普通按钮一致，仅交互时才高亮。
+	var primary: Array[Button] = [start_btn, _settings_done_btn]
+	for node in find_children("*", "Button", true, false):
+		var button := node as Button
+		if button == null or button is CheckBox or button is OptionButton or button.flat:
+			continue
+		if button.has_meta(&"title_row_applied"):
+			continue
+		UI.apply_title_button(button, -1, button in primary)
+	var room := room_panel.get_node("Margin")
+	room.offset_bottom = -48
+	room.offset_left = 48
+	room.offset_right = -48
+	room.offset_top = 140
+	room_name_label.add_theme_color_override("font_color", UI.GOLD)
+	var slots := room_panel.get_node("Margin/Scroll/Column/Row/Right") as VBoxContainer
+	slots.size_flags_horizontal = SIZE_EXPAND_FILL
+	slots.size_flags_stretch_ratio = 0.75
+	for i in _faces.size():
+		var row := _faces[i].get_parent() as HBoxContainer
+		row.add_theme_constant_override("separation", 16)
+		var number := UI.label(row, "0%d" % (i + 1), 24, UI.GOLD)
+		row.move_child(number, 0)
+
+
+func _layout_connection_tabs() -> void:
+	var column := _connect_vbox()
+	column.get_node("Title").hide()
+	column.size_flags_vertical = SIZE_EXPAND_FILL
+	var scroll := column.get_parent() as ScrollContainer
+	scroll.offset_left = 408
+	scroll.offset_top = 140
+	scroll.offset_right = -48
+	scroll.offset_bottom = -48
+	connect_panel.get_node("WindowBg").offset_left = 384
+	var side := VBoxContainer.new()
+	side.name = "Navigation"
+	connect_panel.add_child(side)
+	side.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	side.offset_left = 36
+	side.offset_right = 354
+	side.offset_top = 118
+	side.offset_bottom = -30
+	side.add_theme_constant_override("separation", 14)
+	var poster := TextureRect.new()
+	var art := AtlasTexture.new()
+	art.atlas = preload("res://art/Title/modes.png")
+	art.region = Rect2(384, 0, 384, 384)
+	poster.texture = art
+	poster.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	poster.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	poster.custom_minimum_size.y = 260
+	side.add_child(poster)
+	UI.label(side, "玩家昵称", 24, UI.GOLD)
+	name_edit.reparent(side, false)
+	name_edit.custom_minimum_size.y = 58
+	column.get_node("NameRow").hide()
+	for button in [_internet_tab_btn, _direct_tab_btn]:
+		button.reparent(side, false)
+		button.custom_minimum_size.y = 70
+	_tab_bar.hide()
+	_direct_tab_btn.text = "IP 直连"
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	side.add_child(gap)
+	var notice := column.get_node("WipNotice") as Label
+	notice.reparent(side, false)
+	notice.text = "联机测试中，遇到问题请到交流群反馈。"
+	notice.modulate = Color("c3c8c6")
+	var back := column.get_node("BackToTitleBtn") as Button
+	back.reparent(side, false)
+	back.text = "返回标题"
+	_internet_panel.custom_minimum_size.y = 644
+	_direct_container.size_flags_horizontal = SIZE_EXPAND_FILL
+	var direct_window := _direct_container.get_node("Center/Window") as PanelContainer
+	direct_window.custom_minimum_size = Vector2.ZERO
+	direct_window.size_flags_horizontal = SIZE_EXPAND_FILL
+	direct_window.size_flags_vertical = SIZE_EXPAND_FILL
+	for control in _direct_container.find_children("*", "Control", true, false):
+		if control is Button or control is Label or control is LineEdit:
+			control.add_theme_font_size_override("font_size", 24)
+	var heading := _direct_container.get_node("SubTitle") as Label
+	heading.text = "局域网 / IP 直连"
+	Global.apply_ui_font(heading, 36)
+	heading.add_theme_color_override("font_color", UI.GOLD)
+	var form := direct_window.get_node("Form") as VBoxContainer
+	form.add_theme_constant_override("separation", 20)
+	form.alignment = BoxContainer.ALIGNMENT_CENTER
+	var host := form.get_node("HostRow") as HBoxContainer
+	host.get_node("HostPortHint").hide()
+	host.get_node("HostPortTag").text = "监听端口"
+	form.get_node("JoinRow/IpTag").text = "主机 IP"
+	ip_edit.custom_minimum_size.x = 240
+	for field in [ip_edit, port_edit, host_port_edit]:
+		field.custom_minimum_size.y = 54
+	for edit in [ip_edit, port_edit.get_line_edit(), host_port_edit.get_line_edit()]:
+		edit.add_theme_font_size_override("font_size", 36)
+	for action in [join_btn, create_btn]:
+		action.add_theme_font_size_override("font_size", 36)
+	join_btn.reparent(form, false)
+	form.move_child(join_btn, 1)
+	create_btn.reparent(form, false)
+	form.get_node("BtnRow").hide()
+	form.move_child(create_btn, upnp_check.get_index() + 1)
+	upnp_check.text = "UPnP 自动端口映射（局域网内可关闭）"
+	host_port_edit.size_flags_horizontal = SIZE_EXPAND_FILL
+	for button in [create_btn, join_btn, _internet_panel._create_btn, _internet_panel._confirm_create_btn]:
+		button.custom_minimum_size.y = 66
+
 
 func _add_line(sender: String, message: String) -> void:
 	if not _chat:
@@ -382,6 +496,7 @@ func _ready() -> void:
 	## 弹窗标题 48 / 提示 24 与「正文 36」不同档，统一覆盖之后再钉一次。
 	_apply_settings_dialog_fonts()
 	_build_room_details()
+	_apply_lobby_visuals()
 
 	var user_args := OS.get_cmdline_user_args()
 	if "--net-test=host" in user_args:
@@ -620,7 +735,7 @@ func _make_arrow_button(text: String) -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_ALL
 	b.custom_minimum_size = Vector2(56, 44)
-	b.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	UI.apply_title_button(b, BODY_FONT_SIZE, false, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
 	return b
 
 
@@ -964,6 +1079,9 @@ func mod_load_summary() -> String:
 func _sync_panels() -> void:
 	if connect_panel:
 		connect_panel.visible = not _connected and not _picker
+		if has_node("PageTitle"):
+			$PageTitle.text = "出发准备" if _connected else "多人大厅"
+			$PageTitle.visible = not _picker
 	if room_panel:
 		room_panel.visible = _connected and not _picker
 	## 断开/回大厅时把「房间设置」弹窗收掉，下次进房不该还盖着。
@@ -1106,25 +1224,6 @@ func _setup_connection_tabs() -> void:
 	## ⚠ 新增控件是在 `_setup_room_panel()` 的 `_push_down_content()` **之后**加进来的，
 	## 需要再套一次缩进，否则页签会压在页标题上。
 	_push_down_content(connect_panel)
-	_sync_connect_vbox_min_height.call_deferred()
-
-
-## ★2026-11-24：外层加了 ScrollContainer 后，VBox 默认只拿「最小高度」——
-## 切到互联网页签时隐藏 DirectView，VBox 立刻缩到 332px，里面的 InternetView
-## 只分到 0 高度（整页看不见，实测）。给它一个「至少填满可视区」的最小高度：
-## 页面正常时正好铺满，内容一旦变高仍可滚动。
-func _sync_connect_vbox_min_height() -> void:
-	var vbox: Control = _connect_vbox()
-	if vbox == null:
-		return
-	var scroll: ScrollContainer = connect_panel.get_node_or_null("ConnectPanel/Scroll") as ScrollContainer
-	var h: float = scroll.size.y if scroll != null else 0.0
-	if h <= 1.0:
-		h = maxf(get_viewport_rect().size.y
-			- (WINDOW_MARGIN + PAGE_TITLE_BAND + CONTENT_PADDING) - 72.0, 600.0)
-	vbox.custom_minimum_size.y = h
-
-
 ## 大厅界面的纵向顺序（2026-11-24 重排）：
 ## 标题 → 联机提示 → 昵称 → 房间设置（友伤 / 火焰）→ 连接方式页签 → 表单 / 互联网 → 返回标题。
 ## 旧版用三个写死的 move_child 下标，顺序实际是「标题 → 昵称 → 友伤 → 页签 → 提示 → 火焰 →
@@ -1386,7 +1485,7 @@ func _refresh_slots(names: Dictionary, peer_ids: Array[int]) -> void:
 			_faces[i].texture = null
 			_faces[i].get_parent().get_parent().visible = i < net.room_capacity
 		if i >= peer_ids.size():
-			(label as Label).text = "○ 有空位\n　 等待玩家加入"
+			(label as Label).text = "等待玩家加入"
 			(label as Label).modulate = Color(0.62, 0.64, 0.70)
 			continue
 		var peer_id: int = peer_ids[i]
@@ -1394,7 +1493,8 @@ func _refresh_slots(names: Dictionary, peer_ids: Array[int]) -> void:
 		var character_name: String = str(net.get_character_display_name(character_path)) \
 			if not character_path.is_empty() else "未选择角色"
 		if i < _faces.size():
-			_faces[i].texture = Picker.portrait(character_path)
+			var cd := load(character_path) as CharacterData if not character_path.is_empty() and ResourceLoader.exists(character_path) else null
+			_faces[i].texture = cd.portrait_texture() if cd and cd.portrait else Picker.portrait(character_path)
 		var ready: bool = peer_id == 1 or net.ready_peers.get(peer_id, false)
 		var status := "房主" if peer_id == 1 else ("已准备" if ready else "未准备")
 		(label as Label).text = "%s\n%s  ·  %s" % [str(names[peer_id]), character_name, status]

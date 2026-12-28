@@ -23,10 +23,13 @@ const FontService := preload("res://script/font_service.gd")
 const AudioService := preload("res://script/audio_service.gd")
 const PlayerPreferences := preload("res://script/player_preferences.gd")
 var preferences := PlayerPreferences.new()
+var window_skin := preload("res://script/ui/rm_window.gd").new()
 const TouchLayoutService := preload("res://script/touch_layout_service.gd")
 ## 模组引导（2026-12-09）：不新增 autoload，由本单例在 `_ready` 末尾惰性引导一次，
 ## 语义等价"启动期只初始化一次的节点"。无头工具（--script）自动跳过，见 mod_bootstrap。
 const MOD_BOOTSTRAP := preload("res://script/mod/mod_bootstrap.gd")
+## 深色背景用的亮色复选框图标（入树时逐控件兜底，防主题链断裂）。
+const UI_CHECKBOX_ICONS := preload("res://script/ui/ui_checkbox_icons.gd")
 # ═══════════════════════════════════════
 # Debug 开关
 # ═══════════════════════════════════════
@@ -910,6 +913,10 @@ func _setup_ui_text_style() -> void:
 
 
 func _on_ui_node_added(node: Node) -> void:
+	if node is PanelContainer or node is Panel or node is NinePatchRect or node is TextureRect:
+		window_skin.inspect.call_deferred(node.get_instance_id())
+	if node is CheckBox:
+		UI_CHECKBOX_ICONS.apply(node as CheckBox)
 	if node is Label:
 		## ★不能把节点引用直接交给 call_deferred：排队期间 Label 可能已被 queue_free，
 		## 引擎在调用前做参数转换时会报「Cannot convert argument 1 from Object to Object」
@@ -1245,6 +1252,7 @@ func _ready() -> void:
 	## 之后引擎打出的任何错误都会进日志文件，并能弹报错界面。
 	_setup_error_capture()
 	## 界面文字样式（2026-11-17）：全 UI 的渐变 + 描边。
+	window_skin.enabled = preferences.window_skin == 1
 	_setup_ui_text_style()
 	## 模组引导放最后：字体/音频/报错捕获都已就绪，失败也只警告不打断启动。
 	_bootstrap_mods()

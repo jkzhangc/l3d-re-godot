@@ -32,6 +32,9 @@ const UI_FONT_BASE_SIZE: int = 12
 ## 自检样本（缺任何一个都会在启动日志里点名）。
 const FONT_SELF_CHECK_TEXT: String = "开始游戏联机设置退出操作说明装备物品难度简单普通困难专家急救喷雾武器弹药章节安全屋のび太ゾンビ"
 
+## 深色背景用的亮色复选框图标。
+const UI_CHECKBOX_ICONS := preload("res://script/ui/ui_checkbox_icons.gd")
+
 ## 宿主节点（Global），用于 get_tree / 作为播放器父节点等。
 var _host: Node = null
 ## 当前选择的字体选项索引。
@@ -264,6 +267,8 @@ func ensure_root_ui_theme() -> Theme:
 		return _ui_root_theme
 	if _ui_root_theme == null:
 		_ui_root_theme = Theme.new()
+	## 复选框改用亮色像素图标：Godot 默认图标偏黑，深色面板上看不清。
+	UI_CHECKBOX_ICONS.install(_ui_root_theme)
 	_ui_root_theme.default_font = get_ui_font()
 	_ui_root_theme.default_font_size = UI_FONT_BASE_SIZE
 	if tree.root.theme != _ui_root_theme:
