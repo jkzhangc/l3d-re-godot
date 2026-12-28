@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 标题入口与叠加页。取景层没有游戏会话，也不会启动导演、存档或地图脚本。
@@ -435,6 +436,7 @@ func _open_update_log(play_sfx: bool = true) -> void:
 		else "点击版本 展开/收起  摇杆上下 滚动  %s 返回" % Global.key_hint(&"取消键")
 	var hint := _make_menu_gradient_label(hint_text, Vector2(24, win.size.y - 46.0), 24, text_color_index)
 	win.add_child(hint)
+	Pointer.action(win, _close_update_log)
 
 	add_child(panel)
 	_update_log_panel = panel
@@ -623,7 +625,8 @@ func _input(event: InputEvent) -> void:
 	var f1_pressed: bool = event is InputEventKey and event.pressed and not event.echo \
 			and (event as InputEventKey).keycode == KEY_F1
 	if _update_log_panel != null:
-		if f1_pressed or event.is_action_pressed("取消键"):
+		if f1_pressed or event.is_action_pressed("取消键") or Pointer.back(event):
+			get_viewport().set_input_as_handled()
 			_close_update_log()
 			return
 		if event.is_action_pressed("确定键") and not _log_sections.is_empty():

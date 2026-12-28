@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：存档 ｜ 层：表现（CanvasLayer，**代码构建、无 tscn**；由存档点节点打开）
@@ -51,6 +52,7 @@ var _labels: Array[Label] = []
 var _bg: TextureRect = null
 var _frame: NinePatchRect = null
 var _cursor_box: Panel = null
+var _back_button: Button
 var _hint: Label = null
 var _slot_menu: Node = null
 var _busy: bool = false
@@ -139,6 +141,7 @@ func _build_frame() -> void:
 	_cursor_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cursor_box)
 
+	_back_button = Pointer.action(self, _back)
 	_hint = _make_label("", FONT_HINT)
 	_hint.modulate = Color(0.88, 0.90, 0.84)
 	add_child(_hint)
@@ -150,13 +153,13 @@ func _show_state(s: int) -> void:
 	match s:
 		State.MAIN:
 			_items = MAIN_ITEMS.duplicate()
-			_hint.text = "方向键选择 · 确定 · 取消=离开"
+			_hint.text = "点击或按确定键选择"
 		State.DIFFICULTY:
 			_items = DIFFICULTY_NAMES.duplicate()
 			## ★附加参数（2026-10-31）：接在难度后面，同一列上下选，确定/左右翻转。
 			for key: String in Global.HORDE_MODIFIER_ORDER:
 				_items.append(_modifier_item_text(key))
-			_hint.text = "难度：确定=生效并关闭 · 附加参数：确定=翻转"
+			_hint.text = "点击选择难度或切换参数"
 	_layout()
 
 
@@ -195,6 +198,8 @@ func _layout() -> void:
 		l.size = Vector2(WIN_W - ITEM_LEFT - 32.0, ITEM_H)
 		add_child(l)
 		_labels.append(l)
+		Pointer.hit(l, _click_item.bind(i), _hover_item.bind(i), Rect2(-16, -ITEM_GAP / 2, l.size.x + 32, ITEM_H + ITEM_GAP))
+	_back_button.position = pos + Vector2(WIN_W - 152, win_h - FOOT_H)
 
 	_hint.position = pos + Vector2(ITEM_LEFT, win_h - FOOT_H + 12.0)
 	_hint.size = Vector2(WIN_W - ITEM_LEFT - 32.0, 32)
@@ -217,13 +222,9 @@ func _refresh_cursor() -> void:
 func _input(event: InputEvent) -> void:
 	if _busy or _slot_menu != null:
 		return
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		get_viewport().set_input_as_handled()
-		if _state == State.DIFFICULTY:
-			Global.play_ui_sfx("cancel")
-			_show_state(State.MAIN)
-		else:
-			_close()
+		_back()
 		return
 	if event.is_action_pressed("确定键"):
 		get_viewport().set_input_as_handled()
@@ -357,3 +358,23 @@ func _make_label(text: String, size: int) -> Label:
 	else:
 		l.add_theme_font_size_override("font_size", size)
 	return l
+
+func _back() -> void:
+	if _busy or _slot_menu != null:
+		return
+	if _state == State.DIFFICULTY:
+		Global.play_ui_sfx("cancel")
+		_show_state(State.MAIN)
+	else:
+		_close()
+
+func _hover_item(index: int) -> void:
+	if not _busy and _slot_menu == null and index != _cursor:
+		_cursor = index
+		_refresh_cursor()
+
+func _click_item(index: int) -> void:
+	if not _busy and _slot_menu == null:
+		_hover_item(index)
+		Global.play_ui_sfx("confirm")
+		_confirm()

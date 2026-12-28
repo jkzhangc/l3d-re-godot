@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：收藏馆 ｜ 层：表现（Control，**代码构建、无 tscn**；由标题画面叠加打开）
@@ -430,6 +431,7 @@ func _build() -> void:
 	_hint.size = Vector2(content_w, 32)
 	_hint.modulate = Color(0.86, 0.85, 0.78)
 	_panel.add_child(_hint)
+	Pointer.action(_panel, _close).position = _panel.size - Vector2(152, 58)
 
 
 ## 一块 RM 风格窗口：Window background 打底 + Window frame 九宫描边。
@@ -1140,7 +1142,7 @@ func _stat_lines(group: String, res: Resource) -> Array[String]:
 # ═══════════════════════════════════════
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		get_viewport().set_input_as_handled()
 		Global.play_ui_sfx("cancel")
 		_close()

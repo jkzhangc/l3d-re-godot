@@ -159,21 +159,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("确定键"):
 		get_viewport().set_input_as_handled()
-		if cutscene_mode:
-			## ★2026-09-27 二审（用户报"ED 里客户端都点不了准备"）：
-			## 过场页的确认**不能**走本页自己的 RPC 通道 —— ED 结算页是运行时创建的场景实例
-			##（挂在 /root/CampaignEnding/ 下），节点路径两端不保证一致，而 RPC 按**节点路径**
-			## 寻址 → 客户端的确认到不了 Host。改走 NetworkWorld 的专用通道
-			##（与已跑通的 holdout_ending_request 同节点、同寻址方式），并且**本端先标记**，
-			## 保证按下去立刻有"已准备"反馈，不会"点了没反应"。
-			if _multiplayer_mode:
-				_submit_cutscene_confirmation()
-			else:
-				_finish_summary()
-		elif not _multiplayer_mode:
-			_finish_summary()
+		_confirm_prompt()
+
+func _confirm_prompt() -> void:
+	if not visible or not _input_armed or _finishing:
+		return
+	if cutscene_mode:
+		## ★2026-09-27 二审（用户报"ED 里客户端都点不了准备"）：
+		## 过场页的确认**不能**走本页自己的 RPC 通道 —— ED 结算页是运行时创建的场景实例
+		##（挂在 /root/CampaignEnding/ 下），节点路径两端不保证一致，而 RPC 按**节点路径**
+		## 寻址 → 客户端的确认到不了 Host。改走 NetworkWorld 的专用通道
+		##（与已跑通的 holdout_ending_request 同节点、同寻址方式），并且**本端先标记**，
+		## 保证按下去立刻有"已准备"反馈，不会"点了没反应"。
+		if _multiplayer_mode:
+			_submit_cutscene_confirmation()
 		else:
-			_submit_local_confirmation()
+			_finish_summary()
+	elif not _multiplayer_mode:
+		_finish_summary()
+	else:
+		_submit_local_confirmation()
 
 
 ## ── 过场结算页（ED）的全员同步 ────────────────────────────────────────
@@ -748,6 +753,7 @@ func _build_ui() -> void:
 	content.add_child(_status_label)
 	_prompt_label = _make_label("", 22, GOLD)
 	content.add_child(_prompt_label)
+	preload("res://script/ui/menu_pointer.gd").hit(_prompt_label, _confirm_prompt)
 
 
 func _rebuild_player_rows() -> void:
@@ -831,10 +837,10 @@ func _refresh_status() -> void:
 				if _confirmed.get(seat_index, false):
 					ready_count += 1
 		_status_label.text = "等待所有玩家    %d / %d" % [ready_count, peer_ids.size() if not peer_ids.is_empty() else _required_seats.size()]
-		_prompt_label.text = "按 确定键 准备"
+		_prompt_label.text = "点击或按确定键准备"
 	else:
 		_status_label.text = "幸存者已抵达安全屋"
-		_prompt_label.text = "按 确定键 继续"
+		_prompt_label.text = "点击或按确定键继续"
 
 
 func _stats_for_seat(seat_index: int) -> Dictionary:

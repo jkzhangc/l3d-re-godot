@@ -1,4 +1,5 @@
 class_name ChoiceDialog extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：通用选项窗口（RM2K 风格）｜ 层：UI（CanvasLayer，layer 96）
@@ -100,7 +101,12 @@ func _rebuild() -> void:
 			g.call("apply_hint_font", label, 24)
 		row.add_child(label)
 		var idx: int = i
+		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		row.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseMotion and event.relative != Vector2.ZERO and idx != _index:
+				_index = idx
+				for item in _vbox.get_children():
+					item.add_theme_stylebox_override("panel", _item_style(item.get_index() == idx))
 			if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
 					and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 				_index = idx
@@ -122,6 +128,12 @@ func _confirm() -> void:
 	close()
 	chosen.emit(value)
 
+
+func _input(event: InputEvent) -> void:
+	if _open and Pointer.back(event):
+		get_viewport().set_input_as_handled()
+		_index = 1 if _items.size() > 1 else 0
+		_confirm()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:

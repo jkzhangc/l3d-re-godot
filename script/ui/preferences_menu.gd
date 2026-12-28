@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 ## ── 架构定位 ──
 ## 标题和局内菜单共用。键盘、触摸点选和虚拟摇杆共用同一行索引。
 signal closed
@@ -18,6 +19,9 @@ var _items: Array = []
 var _body: VBoxContainer
 var _scroll: ScrollContainer
 var _help: Label
+var _status: Label
+var _saved := false
+var _apply_button: Button
 var _capture := ""
 var _editing := false
 var _box: VBoxContainer
@@ -40,6 +44,9 @@ func _ready() -> void:
 	box.add_child(head)
 	var heading := UI.label(head, "选项", 48)
 	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	_status = UI.label(head, "", 24, UI.GOLD)
+	_apply_button = UI.button(head, "  应用并保存  ", _apply_and_save)
+	_apply_button.focus_mode = FOCUS_NONE
 	UI.button(head, "  返回  ", _back).focus_mode = FOCUS_NONE
 	var tabs := HBoxContainer.new()
 	box.add_child(tabs)
@@ -113,6 +120,9 @@ func _refresh() -> void:
 		var key: String = _items[i]
 		var b := _rows[i]
 		b.add_theme_stylebox_override("normal", UI.box(UI.RED if i == cursor else Color("1b2524"), 24))
+		if key == "分辨率":
+			for button in b.get_parent().get_children():
+				button.disabled = p.fullscreen
 		b.text = key.replace("覚醒", "觉醒")
 		b.get_node("Value").text = "请按新键  /  Esc 取消" if key == _capture else _value(key)
 	_help.text = "上下选择   左右调整   Tab 切页   Esc 返回     ·     自动保存"
@@ -128,7 +138,7 @@ func _refresh() -> void:
 func _value(key: String) -> String:
 	match key:
 		"画面比例": return "4:3   标准" if p.classic else "16:9   宽屏"
-		"分辨率": return "%d × %d" % [p.resolution().x, p.resolution().y]
+		"分辨率": return "跟随桌面" if p.fullscreen else "%d × %d" % [p.resolution().x, p.resolution().y]
 		"显示模式": return "全屏" if p.fullscreen else "窗口"
 		"帧率上限": return str(p.fps) + " FPS" if p.fps else "不限"
 		"垂直同步": return Global.on_off_label(p.vsync)
@@ -168,7 +178,10 @@ func _adjust(i: int, step: int) -> void:
 				p.classic = not p.classic
 				_help.text = "无法保存启动画面比例"
 				return
-		"分辨率": p.width = Prefs.WIDTHS[posmod(Prefs.WIDTHS.find(p.width) + step, Prefs.WIDTHS.size())]
+		"分辨率":
+			if p.fullscreen:
+				return
+			p.width = Prefs.WIDTHS[posmod(Prefs.WIDTHS.find(p.width) + step, Prefs.WIDTHS.size())]
 		"显示模式": p.fullscreen = not p.fullscreen
 		"帧率上限": p.fps = Prefs.CAPS[posmod(Prefs.CAPS.find(p.fps) + step, Prefs.CAPS.size())]
 		"垂直同步": p.vsync = not p.vsync
@@ -208,14 +221,44 @@ func _adjust(i: int, step: int) -> void:
 			return
 		_:
 			_capture = key
+			_status.text = ""
 			_refresh()
 			return
-	if tab == 0 and i < 7:
-		p.apply(get_window(), Global.is_mobile_platform(), key in ["画面比例","分辨率","显示模式"])
 	if tab == 4 and Global.touch_controls():
 		Global.touch_controls().apply_saved_layout()
-	Global.save_config()
+	if tab == 0:
+		_apply_and_save(key in ["画面比例", "分辨率", "显示模式"])
+	else:
+		_save()
+
+func _apply_and_save(resize := true) -> void:
+	_capture = ""
+	p.apply(get_window(), Global.is_mobile_platform(), resize)
+	_save()
+	# 窗口管理器可能在下一帧才报告新尺寸。
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_show_status()
+
+func _save() -> void:
+	_saved = Global.save_config()
 	_refresh()
+	_show_status()
+
+func _show_status() -> void:
+	if not _saved:
+		_status.text = "保存失败，请检查写入权限"
+		return
+	var win := get_window()
+	if Global.is_mobile_platform():
+		_status.text = "已保存，比例重启生效" if win.content_scale_size != p.canvas() else "已应用并保存"
+		return
+	var actual := win.size
+	var full := win.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+	var note := "已应用并保存"
+	if full != p.fullscreen or (not full and actual != p.resolution()):
+		note = "已保存，窗口受限"
+	_status.text = "%s  ·  %s %d × %d  " % [note, "全屏" if full else "窗口", actual.x, actual.y]
 
 func _restore(_saved: bool) -> void:
 	_editing = false
@@ -225,7 +268,9 @@ func _restore(_saved: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if _editing or not is_visible_in_tree():
 		return
-	if _capture != "":
+	if Pointer.back(event):
+		_back()
+	elif _capture != "":
 		if event is InputEventKey and event.pressed and not event.echo:
 			var code: int = event.physical_keycode if event.physical_keycode else event.keycode
 			if code == KEY_ESCAPE:
@@ -234,8 +279,7 @@ func _input(event: InputEvent) -> void:
 				var err := p.rebind(_capture, code)
 				if err.is_empty():
 					_capture = ""
-					Global.save_config()
-					_refresh()
+					_save()
 				else:
 					_help.text = err
 		elif event is InputEventAction and event.is_action_pressed("取消键"):

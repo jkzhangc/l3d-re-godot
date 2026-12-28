@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：操作说明 ｜ 层：表现（Control，独立场景，标题菜单进入）
@@ -454,6 +455,11 @@ func _process(delta: float) -> void:
 		_nav_repeat = 0.28 if dir != _nav_direction else 0.15
 		_nav_direction = dir
 
+
+func _input(event: InputEvent) -> void:
+	if Pointer.back(event):
+		get_viewport().set_input_as_handled()
+		_go_back()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("取消键"):

@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 const NATIVE_MENU_INPUT = preload("res://script/ui/native_menu_input.gd")
 const MOD_BOOTSTRAP = preload("res://script/mod/mod_bootstrap.gd")
@@ -854,7 +855,7 @@ func _input(event: InputEvent) -> void:
 	if _starting:
 		return
 	if _picker:
-		if event.is_action_pressed("取消键") and not _typing(event):
+		if Pointer.back(event) or (event.is_action_pressed("取消键") and not _typing(event)):
 			get_viewport().set_input_as_handled()
 			_cancel_picker()
 		else:
@@ -867,7 +868,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var settings_open: bool = _settings_overlay != null and _settings_overlay.visible
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or (settings_open and Pointer.back(event)):
 		get_viewport().set_input_as_handled()
 		if settings_open:
 			_close_room_settings()

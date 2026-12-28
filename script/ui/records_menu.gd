@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：记录一览（竞速记录 / 总游玩统计）｜ 层：表现（Control，代码构建、无 tscn）
@@ -134,6 +135,7 @@ func _build() -> void:
 	hint.size = Vector2(content_w, 32)
 	hint.modulate = COLOR_BODY
 	_panel.add_child(hint)
+	Pointer.action(_panel, _close).position = _panel.size - Vector2(152, 58)
 
 
 func _title_text() -> String:
@@ -344,7 +346,7 @@ func _add_line(text: String, color: Color, y: float) -> float:
 # ═══════════════════════════════════════
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		get_viewport().set_input_as_handled()
 		Global.play_ui_sfx("cancel")
 		_close()

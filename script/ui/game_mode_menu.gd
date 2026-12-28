@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：游戏模式选择 ｜ 层：表现（Control，代码构建、无 tscn；标题画面叠加打开）
@@ -123,6 +124,7 @@ func _build() -> void:
 		row.position = Vector2(PAD, ROW_TOP + i * ROW_H)
 		row.size = Vector2(content_w, ROW_H - 8.0)
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		row.gui_input.connect(_on_row_gui_input.bind(i))
 		_panel.add_child(row)
 
@@ -143,6 +145,7 @@ func _build() -> void:
 	_hint.size = Vector2(content_w, 32)
 	_hint.modulate = COLOR_DESC
 	_panel.add_child(_hint)
+	Pointer.action(_panel, _close).position = _panel.size - Vector2(152, 58)
 
 
 func _hint_text() -> String:
@@ -220,7 +223,7 @@ func _refresh_desc() -> void:
 # ═══════════════════════════════════════
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		get_viewport().set_input_as_handled()
 		Global.play_ui_sfx("cancel")
 		_close()
@@ -245,6 +248,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_row_gui_input(event: InputEvent, idx: int) -> void:
+	if event is InputEventMouseMotion and event.relative != Vector2.ZERO and _cursor != idx:
+		_cursor = idx
+		_refresh()
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	if _cursor != idx:

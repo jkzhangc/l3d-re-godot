@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：战役选择 ｜ 层：表现（Control）
@@ -94,6 +95,11 @@ func _ready() -> void:
 	## size.y 还没就绪（center_y 算小 → 光标停到列表上方）；推迟一帧等尺寸就绪后再刷。
 	_refresh_all.call_deferred()
 	_start_cursor_blink()
+	Pointer.action(self, _go_back)
+	for i in _item_labels.size():
+		var label := _item_labels[i]
+		var height := item_spacing
+		Pointer.row(_window, label, height, cursor_y_offset, _click_item.bind(i), _hover_item.bind(i))
 
 
 ## 描述文字是普通 Label（需要自动换行，走不了单行渐变纹理），
@@ -197,13 +203,12 @@ func _build_list() -> void:
 func _input(event: InputEvent) -> void:
 	if _campaigns.is_empty():
 		return
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		Global.play_ui_sfx("cancel", sfx_cancel_path)
 		_go_back()
 		return
 	if event.is_action_pressed("确定键"):
-		Global.play_ui_sfx("confirm", sfx_confirm_path)
-		_confirm()
+		_click_item(_cursor_idx)
 		return
 	var item_count: int = _campaigns.size()
 	if event.is_action_pressed("上"):
@@ -287,3 +292,13 @@ func _confirm() -> void:
 func _go_back() -> void:
 	Global.stop_lobby_music()   # 回标题，让位标题画面自己的 BGM
 	Global.go_to_title_screen() ## ★统一入口（含会话状态清理，见 Global._reset_session_state）
+
+func _hover_item(index: int) -> void:
+	if index != _cursor_idx:
+		_cursor_idx = index
+		_refresh_all()
+
+func _click_item(index: int) -> void:
+	_hover_item(index)
+	Global.play_ui_sfx("confirm", sfx_confirm_path)
+	_confirm()

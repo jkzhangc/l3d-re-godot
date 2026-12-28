@@ -132,4 +132,5 @@ func apply(win: Window, mobile: bool, resize: bool = true) -> void:
 		var target := resolution()
 		var fit := minf(1.0, minf(float(area.size.x) / target.x, float(area.size.y - 48) / target.y))
 		win.size = Vector2i((Vector2(target) * fit).round())
-		win.position = area.position + (area.size - win.size) / 2
+		if not OS.get_cmdline_args().has("--position"):
+			win.position = area.position + (area.size - win.size) / 2

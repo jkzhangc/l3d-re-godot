@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：成就 ｜ 层：表现（Control，**代码构建、无 tscn**；由标题画面叠加打开）
@@ -126,7 +127,7 @@ func _entry(parent: Control, id: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键") or event.is_action_pressed("确定键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event) or event.is_action_pressed("确定键"):
 		get_viewport().set_input_as_handled()
 		closed.emit()
 	elif event.is_action_pressed("上", true) or event.is_action_pressed("下", true):

@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：安全屋台词 ｜ 层：表现（CanvasLayer）
@@ -52,6 +53,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process_unhandled_input(true)
 	_window.visible = false
+	Pointer.hit(_window, _advance)
 	var g: Node = get_node_or_null("/root/Global")
 	if g != null and g.has_method("apply_ui_font"):
 		g.call("apply_ui_font", _speaker, 24)
@@ -309,6 +311,11 @@ func _advance() -> void:
 		return
 	_show_current_page()
 
+
+func _input(event: InputEvent) -> void:
+	if _opened and Pointer.back(event):
+		get_viewport().set_input_as_handled()
+		close()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _opened:

@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 
@@ -93,20 +94,14 @@ func _input(event: InputEvent) -> void:
 	if _in_settings:
 		return
 
-	if event.is_action_pressed("菜单键") or event.is_action_pressed("取消键"):
+	if event.is_action_pressed("菜单键") or event.is_action_pressed("取消键") or Pointer.back(event):
 		Global.play_ui_sfx("cancel", sfx_cancel_path)
 		_close_menu()
 		_mark_handled()
 		return
 
 	if event.is_action_pressed("确定键"):
-		## ★必须先标记"已处理"，再执行菜单动作：
-		## 「返回标题画面」会 `change_scene_to_file`，**本节点当场被释放** ——
-		## 之后再去 `get_viewport()` 已经是 null，会报
-		## "Cannot call method 'set_input_as_handled' on a null value"（用户实测）。
-		_mark_handled()
-		Global.play_ui_sfx("confirm", sfx_confirm_path)
-		_menu_confirm()
+		_click_item(_cursor_idx)
 		return
 
 	var item_count: int = _get_menu_item_count()
@@ -227,6 +222,9 @@ func _create_menu() -> void:
 		var gl := _make_gl("  %s" % MENU_ITEMS[i], Vector2(12, menu_item_start_y + i * menu_item_step), 24)
 		_menu_panel.add_child(gl)
 		_item_labels.append(gl)
+		var y := gl.position.y + (menu_item_height - menu_item_step) * 0.5
+		Pointer.hit(_menu_panel, _click_item.bind(i), _hover_item.bind(i),
+			Rect2(12, y, menu_panel_size.x - 24, menu_item_step))
 	_refresh_cursor()
 
 
@@ -335,3 +333,18 @@ func _set_touch_menu(active: bool) -> void:
 		tc.push_menu_overlay(self)
 	else:
 		tc.pop_menu_overlay(self)
+
+func _hover_item(index: int) -> void:
+	if index != _cursor_idx:
+		_cursor_idx = index
+		_refresh_cursor()
+
+func _click_item(index: int) -> void:
+	_hover_item(index)
+	## ★必须先标记"已处理"，再执行菜单动作：
+	## 「返回标题画面」会 `change_scene_to_file`，**本节点当场被释放** ——
+	## 之后再去 `get_viewport()` 已经是 null，会报
+	## "Cannot call method 'set_input_as_handled' on a null value"（用户实测）。
+	_mark_handled()
+	Global.play_ui_sfx("confirm", sfx_confirm_path)
+	_menu_confirm()

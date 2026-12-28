@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：存档 ｜ 层：表现（CanvasLayer，**代码构建、无 tscn**；标题画面 / 存档点共用）
@@ -162,6 +163,7 @@ func _build() -> void:
 	title.size = Vector2(panel_w - (PAD + 12.0) * 2.0, 48)
 	title.modulate = Color(0.96, 0.96, 0.92)
 	add_child(title)
+	Pointer.action(self, _close).position = Vector2(vp.x - MARGIN - 152, MARGIN + 20)
 
 	# ── 列表窗 ──
 	_build_window(Vector2(MARGIN, list_top), Vector2(panel_w, list_h))
@@ -189,6 +191,7 @@ func _build() -> void:
 		_rows_root.add_child(cell)
 		_build_cell(cell, i)
 		_cells.append(cell)
+		Pointer.hit(cell, _click_slot.bind(i), _hover_slot.bind(i))
 
 	## 光标框：白色描边（与视频里的选中框一致），套在「档案 N」外面 → 必须挂在
 	## _rows_root 下，才能随列表一起滚动。
@@ -213,6 +216,8 @@ func _build() -> void:
 	_arrow_down.position = Vector2(
 		MARGIN + panel_w - PAD - ARROW_W, list_top + list_h - PAD - ARROW_H - 2.0)
 	add_child(_arrow_down)
+	Pointer.hit(_arrow_up, _scroll_rows.bind(-1))
+	Pointer.hit(_arrow_down, _scroll_rows.bind(1))
 
 	# ── 底部提示行 ──
 	_hint = _make_label(_hint_text(), FONT_HINT)
@@ -389,8 +394,29 @@ func _title_text() -> String:
 # 交互
 # ═══════════════════════════════════════
 
+func _hover_slot(index: int) -> void:
+	if index != _cursor:
+		_cursor = index
+		_arm_overwrite(-1)
+		_refresh_cursor()
+
+func _click_slot(index: int) -> void:
+	_hover_slot(index)
+	_confirm()
+
+func _scroll_rows(step: int) -> void:
+	_scroll_top = clampi(_scroll_top + step, 0, maxi(0, _slot_count - _visible))
+	_cursor = clampi(_cursor, _scroll_top, _scroll_top + _visible - 1)
+	_arm_overwrite(-1)
+	_ensure_visible()
+	_refresh_cursor()
+
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键"):
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		get_viewport().set_input_as_handled()
+		_scroll_rows(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		return
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		get_viewport().set_input_as_handled()
 		_close()
 		return
@@ -462,7 +488,7 @@ func _hint_text() -> String:
 	if mode == Mode.SAVE and _overwrite_armed >= 0:
 		return "★ 档案 %d 已有内容 —— 再按一次确定覆盖（取消返回）" % (_overwrite_armed + 1)
 	var action: String = "保存（空槽新建 / 已有需二次确认）" if mode == Mode.SAVE else "读取"
-	return "方向键选择 · 确定=%s · 取消=返回" % action
+	return "方向键或滚轮选择 · 点击或确定%s · 右键或取消返回" % action
 
 
 # ═══════════════════════════════════════

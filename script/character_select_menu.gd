@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：角色选择 ｜ 层：表现（Control）
@@ -84,13 +85,21 @@ var _bg_offset: float = 0.0
 @onready var _info_window: Control = $InfoWindow
 
 
+var _depart: Button
+
 func _ready() -> void:
-	$HintJoin.text = "%s  加入 / 移除队伍" % ("确定" if Global.is_mobile_platform() else Global.key_hint(&"确定键"))
+	$HintJoin.text = "%s  加入 / 移除队伍" % ("确定" if Global.is_mobile_platform() else "点击或按 " + Global.key_hint(&"确定键"))
 	$HintEnter.text = "%s  出发" % Global.key_hint(&"开始游戏键")
 	$HintBack.text = "%s  返回" % Global.key_hint(&"取消键")
 	_load_characters()
 	_build_background()
 	_build_icon_grid()
+	for i in _icon_rects.size():
+		Pointer.hit(_icon_rects[i], _click_item.bind(i), _hover_item.bind(i))
+	Pointer.action(self, _go_back)
+	_depart = Pointer.action(self, _depart_team, "出发")
+	_depart.offset_left = -360
+	_depart.offset_right = -168
 	_refresh_all()
 
 
@@ -269,7 +278,7 @@ func _process_frame_blink(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if _available_characters.is_empty():
 		return
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		Global.play_ui_sfx("cancel", sfx_cancel_path)
 		if _team_selection.is_empty():
 			_go_back()
@@ -278,13 +287,10 @@ func _input(event: InputEvent) -> void:
 			_refresh_all()
 		return
 	if event.is_action_pressed("确定键"):
-		Global.play_ui_sfx("confirm", sfx_confirm_path)
-		_toggle_character()
+		_click_item(_cursor_idx)
 		return
 	if event.is_action_pressed("开始游戏键"):
-		if _team_selection.size() > 0:
-			Global.play_ui_sfx("confirm", sfx_confirm_path)
-			_confirm_team()
+		_depart_team()
 		return
 	var item_count: int = _available_characters.size()
 	var cols: int = maxi(1, grid_columns)
@@ -320,7 +326,14 @@ func _toggle_character() -> void:
 # ═══════════════════════════════════════
 # 刷新显示
 # ═══════════════════════════════════════
+func _depart_team() -> void:
+	if not _team_selection.is_empty():
+		Global.play_ui_sfx("confirm", sfx_confirm_path)
+		_confirm_team()
+
 func _refresh_all() -> void:
+	_depart.disabled = _team_selection.is_empty()
+	_depart.text = "出发  %d / %d" % [_team_selection.size(), max_team_size]
 	# 光标移动后旧图标回到站立帧，重新开始新选中者的踏步动画
 	_step_idx = 0
 	_step_timer = 0.0
@@ -496,3 +509,13 @@ func _confirm_team() -> void:
 
 func _go_back() -> void:
 	get_tree().change_scene_to_file(campaign_select_scene)
+
+func _hover_item(index: int) -> void:
+	if index != _cursor_idx:
+		_cursor_idx = index
+		_refresh_all()
+
+func _click_item(index: int) -> void:
+	_hover_item(index)
+	Global.play_ui_sfx("confirm", sfx_confirm_path)
+	_toggle_character()

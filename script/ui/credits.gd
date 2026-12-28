@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：制作人名单（ED）｜ 层：UI（CanvasLayer 95，独立场景，change_scene 进入）
@@ -171,7 +172,11 @@ func _ready() -> void:
 		"CampaignEnding 接管" if _external_ending != null else "本场景自播"))
 
 	# 0.5s 输入防误触（上一场景的确定键残留）
-	get_tree().create_timer(0.5).timeout.connect(func(): _armed = true)
+	var skip := Pointer.action(self, _finish, "跳过")
+	skip.hide()
+	await get_tree().create_timer(0.5).timeout
+	_armed = true
+	skip.show()
 
 
 func _process(delta: float) -> void:

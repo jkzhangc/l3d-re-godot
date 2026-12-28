@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 
 ## ── 架构定位 ──
 ## 系统：难度选择 ｜ 层：表现（Control）
@@ -134,6 +135,12 @@ func _ready() -> void:
 	## size.y 还没就绪（center_y 算小 → 光标停偏）；推迟一帧等尺寸就绪后再刷。
 	_refresh_all.call_deferred()
 	_start_cursor_blink()
+	Pointer.action(self, _go_back)
+	for i in _total_item_count():
+		var main := i < _item_labels.size()
+		var label: Control = _item_labels[i] if main else _mod_labels[i - _item_labels.size()]
+		var height := 64.0 if main else MODIFIER_ROW_STEP
+		Pointer.row(_window, label, height, cursor_y_offset, _click_item.bind(i), _hover_item.bind(i))
 
 
 ## 描述文字是普通 Label（需要自动换行，用不了 GradientLabel），
@@ -262,18 +269,12 @@ func _toggle_modifier(mod_index: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		Global.play_ui_sfx("cancel", sfx_cancel_path)
-		get_tree().change_scene_to_file(character_select_scene)
+		_go_back()
 		return
 	if event.is_action_pressed("确定键"):
-		if _cursor_idx < DIFFICULTY_NAMES.size():
-			Global.play_ui_sfx("confirm", sfx_confirm_path)
-			_confirm()
-		else:
-			## 附加参数行：确定 = 翻转（不离开本界面）
-			Global.play_ui_sfx("cursor", sfx_cursor_path)
-			_toggle_modifier(_cursor_idx - DIFFICULTY_NAMES.size())
+		_click_item(_cursor_idx)
 		return
 	var item_count: int = _total_item_count()
 	if event.is_action_pressed("上"):
@@ -369,3 +370,21 @@ func _confirm() -> void:
 	var err: Error = Global.loading_change_scene(level_path)
 	if err != OK:
 		printerr("[难度选择] 场景切换失败: %s (err=%d)" % [level_path, err])
+
+func _go_back() -> void:
+	get_tree().change_scene_to_file(character_select_scene)
+
+func _hover_item(index: int) -> void:
+	if index != _cursor_idx:
+		_cursor_idx = index
+		_refresh_all()
+
+func _click_item(index: int) -> void:
+	_hover_item(index)
+	if _cursor_idx < DIFFICULTY_NAMES.size():
+		Global.play_ui_sfx("confirm", sfx_confirm_path)
+		_confirm()
+	else:
+		## 附加参数行：确定 = 翻转（不离开本界面）
+		Global.play_ui_sfx("cursor", sfx_cursor_path)
+		_toggle_modifier(_cursor_idx - DIFFICULTY_NAMES.size())

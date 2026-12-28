@@ -167,7 +167,8 @@ func _input(event: InputEvent) -> void:
 		_dismiss()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+	if (event is InputEventScreenTouch and event.pressed) or (
+			event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		_dismiss()
 		get_viewport().set_input_as_handled()
 

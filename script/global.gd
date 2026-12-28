@@ -2033,26 +2033,31 @@ func _trigger_redraw_recursive(node: Node) -> void:
 
 func _load_config() -> void:
 	## ① 随包发布的默认配置（开发时手改的就是这个；移动端 res:// 只读）
-	_apply_config_file(CONFIG_FILE)
+	var defaults := _apply_config_file(CONFIG_FILE)
 	## ② 运行时写入的配置（**覆盖** ① 的同名字段）。★移动端只能写这里：
 	##    旧实现只读写 res://config.json → 手机上 res:// 是 APK 内只读资源，
 	##    任何设置都存不下来（音量 / 字体 / 已看更新日志每次启动都被重置）。
-	_apply_config_file(CONFIG_FILE_USER)
+	# 编辑器写项目配置。已在项目里保存的画面设置不能被旧导出包覆盖。
+	var editor := OS.has_feature("editor") and not is_mobile_platform()
+	_apply_config_file(CONFIG_FILE_USER, defaults if editor else {})
 	_refresh_debug_enabled()
 
 
 ## 把单个配置文件的字段叠加到当前值上（缺字段保留原值 → ② 天然成为 ① 的覆盖层）。
-func _apply_config_file(path: String) -> void:
+func _apply_config_file(path: String, editor_defaults: Dictionary = {}) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		return
+		return {}
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return
+		return {}
 	var text: String = f.get_as_text()
 	f.close()
 	var cfg: Dictionary = JSON.parse_string(text) if text else {}
 	if not cfg:
-		return
+		return {}
+	for key in ["preferences", "light_static", "char_shadows", "light_occluders", "shadow_quality"]:
+		if editor_defaults.has(key):
+			cfg.erase(key)
 	debug_requested = bool(cfg.get("debug", debug_requested))
 	music_volume = int(cfg.get("music_volume", music_volume))
 	sfx_volume = int(cfg.get("sfx_volume", sfx_volume))
@@ -2092,6 +2097,7 @@ func _apply_config_file(path: String) -> void:
 	menu_item_centered = bool(cfg.get("menu_item_centered", menu_item_centered))
 	_apply_touch_layout(cfg.get("touch_layout", null))
 	_apply_touch_hidden(cfg.get("touch_hidden", null))
+	return cfg
 
 
 ## 收敛 debug 的**有效值**（2026-09-28）：导出包（release）一律关闭；
@@ -2100,7 +2106,7 @@ func _refresh_debug_enabled() -> void:
 	debug_enabled = debug_requested and OS.is_debug_build()
 
 
-func save_config() -> void:
+func save_config() -> bool:
 	var cfg: Dictionary = {
 		## 写**用户意图**而不是有效值：导出包跑过之后 `debug_enabled` 已被压成 false，
 		## 若直接写回，会连编辑器里的调试开关一起永久关掉（配置被运行环境污染）。
@@ -2137,10 +2143,14 @@ func save_config() -> void:
 	var path: String = CONFIG_FILE_USER if is_mobile_platform() or not OS.has_feature("editor") else CONFIG_FILE
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(cfg, "\t"))
+		var written := f.store_string(JSON.stringify(cfg, "\t"))
+		f.flush()
+		var ok := written and f.get_error() == OK
 		f.close()
-	else:
-		printerr("[Global] 配置写入失败: %s" % path)
+		if ok:
+			return true
+	printerr("[Global] 配置写入失败: %s" % path)
+	return false
 
 
 # ═══════════════════════════════════════

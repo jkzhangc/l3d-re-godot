@@ -27,6 +27,7 @@ static func label(parent: Node, caption: String, pixels := 24, tint := PAPER) ->
 static func button(parent: Node, caption: String, callback: Callable, pixels := 24) -> Button:
 	var b := Button.new()
 	b.text = caption
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size.y = 54
 	# 按钮继承 Global 的根主题，切换界面字体时同步更新。
 	b.add_theme_font_size_override("font_size", pixels)

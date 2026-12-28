@@ -1,4 +1,5 @@
 extends Control
+const Pointer := preload("res://script/ui/menu_pointer.gd")
 ## ── 架构定位 ──
 ## 标题海报轮播、纵向菜单与侧展菜单。这里只派发意图，切场景由标题页负责。
 signal chosen(action: String)
@@ -248,7 +249,7 @@ func dismiss() -> void:
 	_refresh()
 
 func navigate(event: InputEvent) -> bool:
-	if event.is_action_pressed("取消键"):
+	if event.is_action_pressed("取消键") or Pointer.back(event):
 		if side < 0:
 			return false
 		dismiss()
