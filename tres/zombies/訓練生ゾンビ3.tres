@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ZombieVariant" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Characters/訓練生ゾンビ3.png" id="1_ymwas"]
+[ext_resource type="AudioStream" path="res://sound/クリム_叫び.ogg" id="2_rjiq8"]
+[ext_resource type="Texture2D" path="res://art/Characters/訓練生3ゾンビ狂暴化.png" id="3_mt2jp"]
+[ext_resource type="Script" path="res://script/enemy/zombie_variant.gd" id="4_a8hmf"]
+
+[resource]
+script = ExtResource("4_a8hmf")
+id = &"kunrensei_3"
+normal_texture = ExtResource("1_ymwas")
+rage_texture = ExtResource("3_mt2jp")

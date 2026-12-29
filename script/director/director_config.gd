@@ -249,11 +249,11 @@ class_name DirectorConfig extends Node
 @export var spawn_immediate_on_start: bool = true
 
 @export_group("生成 — 僵尸变体池（ZombieVariant）")
-## 本关可刷的僵尸池：刷出时按 weight 随机选一种。**留空 = 用内置默认池**（男性/女性/学生）。
-## 狂暴形态 = 尸潮（peak 阶段）期间，行走图切换为该外观对应的クリムゾンヘッド并加速加攻；
-## 没有对应クリムゾンヘッド图的外观（如中年ゾンビ）不会狂暴。
-## tres/zombies/ 下已建好现成变体（学生/女子学生/訓練生/職員/研究員/士官/実験体/中年…），
-## 在 Inspector 里把 .tres 拖进本数组即可按关卡定制。
+## 本关可刷的僵尸池：刷出时按 weight 随机选一种。**留空 = 用内置默认池**（Director.DEFAULT_ZOMBIE_POOL，
+## 收录 tres/zombies/ 全部 32 种变体：10 种基础 + 22 种追加外观）。
+## 狂暴形态 = 尸潮（peak 阶段）期间，行走图切换为该外观对应的クリムゾンヘッド/狂暴化图并加速加攻；
+## 没有对应狂暴图的外观（如中年ゾンビ）不会狂暴。
+## 在 Inspector 里把 .tres 拖进本数组即可按关卡覆盖默认池。
 @export var zombie_pool: Array[ZombieVariant] = []
 
 @export_group("生成 — 特感（SpecialEnemyData：ハンター 等）")

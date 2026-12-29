@@ -6,14 +6,8 @@
 [ext_resource type="PackedScene" uid="uid://c06omikap4ndl" path="res://object/random_pickup.tscn" id="3_rvl8y"]
 [ext_resource type="PackedScene" uid="uid://om55cuudhhrx" path="res://object/safe_door.tscn" id="4_imqg2"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="4_siqqk"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="5_7dqpu"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="6_imqg2"]
 [ext_resource type="Resource" uid="uid://cymq4ft84h6th" path="res://object/weapon_shovel.tres" id="6_oqabi"]
 [ext_resource type="Script" uid="uid://b7i7kpp78wjwq" path="res://script/director/spawn_zone.gd" id="7_ftufe"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="7_rvl8y"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="8_syij7"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="9_ftufe"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="10_ian6t"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="11_af63j"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="12_wfa43"]
 [ext_resource type="Resource" uid="uid://dtwr8d4xchwiw" path="res://tres/specials/ハンターβ.tres" id="13_53xur"]
@@ -395,7 +389,6 @@ cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 scatter_interval_min = 22.0
 scatter_interval_max = 36.0
-zombie_pool = Array[ExtResource("5_7dqpu")]([ExtResource("6_imqg2"), ExtResource("7_rvl8y"), ExtResource("8_syij7"), ExtResource("9_ftufe"), ExtResource("10_ian6t")])
 special_pool = Array[ExtResource("11_af63j")]([ExtResource("12_wfa43"), ExtResource("13_53xur"), ExtResource("14_drik5"), ExtResource("15_wdsab"), ExtResource("16_ophfm")])
 special_first_delay_min = 5.0
 special_max_alive = 3

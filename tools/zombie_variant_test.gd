@@ -17,6 +17,7 @@ const PLAYER_SCENE := preload("res://object/player.tscn")
 const V_ZHOKUIN := preload("res://tres/zombies/職員ゾンビ.tres")
 const V_CHUNEN := preload("res://tres/zombies/中年ゾンビ.tres")
 const V_MALE := preload("res://tres/zombies/男性ゾンビ.tres")
+const WHITELIST := preload("res://script/network_whitelist.gd")
 
 var _checks: int = 0
 var _fails: int = 0
@@ -54,6 +55,7 @@ func _ready() -> void:
 	_test_weight_zero()
 	_test_horde_rage()
 	_test_empty_pool_classic()
+	_test_all_variants_wired()
 
 	print("=== ZOMBIE_VARIANT_TEST: %d/%d checks passed ===" % [_checks - _fails, _checks])
 	get_tree().quit(0 if _fails == 0 else 1)
@@ -63,14 +65,22 @@ func _spawn() -> CharacterBody2D:
 	return Director.spawn_enemy(Vector2(200, 200), _decor) as CharacterBody2D
 
 
+## 行走图在 enemy._ready() 里会被 NormalMaps.canvas() 包成带法线的 CanvasTexture
+## （resource_path 为空）；断言外观要比较底图。
+func _src(tex: Texture2D) -> Texture2D:
+	if tex is CanvasTexture:
+		return (tex as CanvasTexture).diffuse_texture
+	return tex
+
+
 func _test_variant_injection() -> void:
 	Director._zombie_pool = [V_ZHOKUIN]
 	var e: CharacterBody2D = _spawn()
 	_check(e != null, "池注入：spawn_enemy 成功生成")
 	if e == null:
 		return
-	_check(e.walk_texture == V_ZHOKUIN.normal_texture,
-		"池注入：行走图 = 变体普通图（%s）" % e.walk_texture.resource_path.get_file())
+	_check(_src(e.walk_texture) == V_ZHOKUIN.normal_texture,
+		"池注入：行走图 = 变体普通图（%s）" % _src(e.walk_texture).resource_path.get_file())
 	_check(is_equal_approx(e.move_speed, V_ZHOKUIN.move_speed),
 		"池注入：移动速度 = %.0f" % e.move_speed)
 	_check(is_equal_approx(e.attack_damage, V_ZHOKUIN.attack_damage),
@@ -86,8 +96,8 @@ func _test_rage_toggle() -> void:
 		return
 	e.set_rage(true)
 	_check(e.is_rage(), "狂暴：is_rage() = true")
-	_check(e.walk_texture == V_ZHOKUIN.rage_texture,
-		"狂暴：行走图切换为クリムゾンヘッド（%s）" % e.walk_texture.resource_path.get_file())
+	_check(_src(e.walk_texture) == V_ZHOKUIN.rage_texture,
+		"狂暴：行走图切换为クリムゾンヘッド（%s）" % _src(e.walk_texture).resource_path.get_file())
 	_check(is_equal_approx(e.move_speed, V_ZHOKUIN.rage_move_speed),
 		"狂暴：速度 %.0f → %.0f" % [V_ZHOKUIN.move_speed, e.move_speed])
 	_check(is_equal_approx(e.attack_damage, V_ZHOKUIN.rage_attack_damage),
@@ -96,7 +106,7 @@ func _test_rage_toggle() -> void:
 		"狂暴：发现音效 = 狂暴叫声（クリム_叫び）")
 	e.set_rage(false)
 	_check(not e.is_rage(), "解除狂暴：is_rage() = false")
-	_check(e.walk_texture == V_ZHOKUIN.normal_texture, "解除狂暴：行走图恢复普通")
+	_check(_src(e.walk_texture) == V_ZHOKUIN.normal_texture, "解除狂暴：行走图恢复普通")
 	_check(is_equal_approx(e.move_speed, V_ZHOKUIN.move_speed), "解除狂暴：速度恢复")
 	_check(is_equal_approx(e.attack_damage, V_ZHOKUIN.attack_damage), "解除狂暴：伤害恢复")
 	e.free()
@@ -143,17 +153,19 @@ func _test_horde_rage() -> void:
 	_check(e1.is_rage(), "尸潮开启：職員ゾンビ 进入狂暴")
 	_check(not e2.is_rage(), "尸潮开启：中年ゾンビ（无狂暴形态）保持普通")
 
-	## 尸潮期间刷出的敌人直接以狂暴登场
+	## 尸潮期间刷出的敌人直接以狂暴登场（窗口标志与形态标志分离后两者都要开）
 	Director._horde_rage = true
+	Director._horde_berserk = true
 	Director._zombie_pool = [V_ZHOKUIN]
 	var e3: CharacterBody2D = _spawn()
 	_check(e3 != null and e3.is_rage(), "尸潮期间刷出的敌人直接狂暴")
 
 	Director._set_all_enemies_rage(false)
 	Director._horde_rage = false
+	Director._horde_berserk = false
 	_check(not e1.is_rage(), "尸潮结束：職員ゾンビ 恢复普通")
 	_check(not e3.is_rage(), "尸潮结束：狂暴登场的敌人也恢复普通")
-	_check(e1.walk_texture == V_ZHOKUIN.normal_texture, "尸潮结束：行走图恢复普通")
+	_check(_src(e1.walk_texture) == V_ZHOKUIN.normal_texture, "尸潮结束：行走图恢复普通")
 	for e: Node in [e1, e2, e3]:
 		if e is Node:
 			(e as Node).free()
@@ -164,6 +176,27 @@ func _test_empty_pool_classic() -> void:
 	var e: CharacterBody2D = _spawn()
 	if e == null:
 		return
-	_check(e.walk_texture.resource_path.ends_with("男性ゾンビ1.png"),
+	_check(_src(e.walk_texture).resource_path.ends_with("男性ゾンビ1.png"),
 		"空池：经典敌人不被改动（默认 男性ゾンビ1）")
 	e.free()
+
+
+## 防漏接：tres/zombies/ 下每个变体都要有待机贴图、在默认僵尸池里、且能按 id 进联机白名单。
+## 以后往目录里加新丧尸外观，忘了接默认池或白名单会在这里直接红。
+func _test_all_variants_wired() -> void:
+	var dir := DirAccess.open("res://tres/zombies")
+	var files: Array[String] = []
+	if dir != null:
+		for f in dir.get_files():
+			if f.ends_with(".tres"):
+				files.append(f)
+	_check(files.size() >= 10, "变体目录扫描成功（%d 个 .tres）" % files.size())
+	var pool: Array = Director.DEFAULT_ZOMBIE_POOL
+	for f in files:
+		var res: Resource = load("res://tres/zombies/" + f)
+		_check(res is ZombieVariant and (res as ZombieVariant).normal_texture != null, "变体可加载且有待机图：%s" % f)
+		if res == null:
+			continue
+		_check(pool.has(res), "默认僵尸池包含：%s" % f)
+		var vid: String = String((res as ZombieVariant).id)
+		_check(not vid.is_empty() and WHITELIST.variant_by_id(vid) == res, "联机白名单可按 id 查回：%s" % f)

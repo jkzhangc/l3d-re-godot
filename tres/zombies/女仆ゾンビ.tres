@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ZombieVariant" format=3]
+
+[ext_resource type="AudioStream" path="res://sound/女ゾンビ声3.ogg" id="1_6whec"]
+[ext_resource type="AudioStream" path="res://sound/女ゾンビ声.ogg" id="2_qnx5l"]
+[ext_resource type="AudioStream" path="res://sound/女ゾンビ声2.ogg" id="3_rvqyu"]
+[ext_resource type="AudioStream" path="res://sound/女ゾンビ声4.ogg" id="4_xfffr"]
+[ext_resource type="Texture2D" path="res://art/Characters/女仆ゾンビ.png" id="5_72vuh"]
+[ext_resource type="AudioStream" path="res://sound/クリム_叫び.ogg" id="6_ehkqg"]
+[ext_resource type="Script" path="res://script/enemy/zombie_variant.gd" id="7_wa03q"]
+
+[resource]
+script = ExtResource("7_wa03q")
+id = &"maid"
+normal_texture = ExtResource("5_72vuh")
+discover_sound = ExtResource("4_xfffr")
+hurt_sound = ExtResource("2_qnx5l")
+attack_sound = ExtResource("1_6whec")
+death_sound = ExtResource("3_rvqyu")
+discover_sound_pool = Array[AudioStream]([ExtResource("4_xfffr"), ExtResource("2_qnx5l"), ExtResource("1_6whec"), ExtResource("3_rvqyu")])
+hurt_sound_pool = Array[AudioStream]([ExtResource("2_qnx5l"), ExtResource("1_6whec"), ExtResource("3_rvqyu")])
+attack_sound_pool = Array[AudioStream]([ExtResource("1_6whec"), ExtResource("2_qnx5l")])
+death_sound_pool = Array[AudioStream]([ExtResource("3_rvqyu"), ExtResource("1_6whec")])

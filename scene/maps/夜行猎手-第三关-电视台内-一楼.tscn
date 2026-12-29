@@ -10,14 +10,8 @@
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="9_e3pwh"]
 [ext_resource type="Resource" uid="uid://bc7lqtpcp7jg3" path="res://object/weapon_shotgun_02.tres" id="9_gullk"]
 [ext_resource type="Resource" uid="uid://jm88weoi4nm4" path="res://object/weapon_shotgun_03.tres" id="10_m21nx"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="10_xnx18"]
 [ext_resource type="Resource" uid="uid://bgdxoiog7xa8f" path="res://object/item_nitrogen.tres" id="11_0e8h0"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="11_h82kr"]
 [ext_resource type="Resource" uid="uid://c05b7iuwbt8ov" path="res://object/item_throwing_knife.tres" id="12_ie6ws"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="12_mu0nk"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="13_s3f74"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="14_0o4xi"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="15_hh8xd"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="16_j0bhv"]
 [ext_resource type="Script" uid="uid://wp7keldpd8cm" path="res://script/director/teleport_point.gd" id="17_752we"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="17_yidus"]
@@ -480,7 +474,6 @@ cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 scatter_interval_min = 22.0
 scatter_interval_max = 36.0
-zombie_pool = Array[ExtResource("10_xnx18")]([ExtResource("11_h82kr"), ExtResource("12_mu0nk"), ExtResource("13_s3f74"), ExtResource("14_0o4xi"), ExtResource("15_hh8xd")])
 special_pool = Array[ExtResource("16_j0bhv")]([ExtResource("17_yidus"), ExtResource("18_8ucoa"), ExtResource("19_xsyxr"), ExtResource("20_kmp3a"), ExtResource("21_hvpb7")])
 special_first_delay_min = 5.0
 special_max_alive = 3

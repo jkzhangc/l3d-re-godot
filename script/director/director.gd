@@ -42,12 +42,41 @@ const SPOT_RESOLVER := preload("res://script/director/spawn_spot_resolver.gd")
 ## 白名单里的 id 重建镜像。生成时查一次，避免"Host 有、Client 没有"的静默不同步。
 const NETWORK_WHITELIST := preload("res://script/network_whitelist.gd")
 const ENEMY_SPOT_PROBE_RADIUS: float = 14.0
-## 内置默认僵尸池（关卡 DirectorConfig.zombie_pool 留空时使用）。
-## 按关卡定制：把 tres/zombies/ 下的变体拖进关卡 DirectorConfig 的 zombie_pool。
+## 内置默认僵尸池（关卡 DirectorConfig.zombie_pool 留空时使用）：收录 tres/zombies/ 全部 32 种变体。
+## 按关卡定制：把 tres/zombies/ 下的变体拖进关卡 DirectorConfig 的 zombie_pool 覆盖默认池。
 const DEFAULT_ZOMBIE_POOL: Array = [
 	preload("res://tres/zombies/男性ゾンビ.tres"),
 	preload("res://tres/zombies/女性ゾンビ.tres"),
 	preload("res://tres/zombies/学生ゾンビ.tres"),
+	preload("res://tres/zombies/女子学生ゾンビ.tres"),
+	preload("res://tres/zombies/職員ゾンビ.tres"),
+	preload("res://tres/zombies/中年ゾンビ.tres"),
+	preload("res://tres/zombies/士官ゾンビ.tres"),
+	preload("res://tres/zombies/実験体ゾンビ.tres"),
+	preload("res://tres/zombies/研究員ゾンビ.tres"),
+	preload("res://tres/zombies/訓練生ゾンビ.tres"),
+	preload("res://tres/zombies/学生ゾンビ2.tres"),
+	preload("res://tres/zombies/女子学生ゾンビ2.tres"),
+	preload("res://tres/zombies/訓練生ゾンビ2.tres"),
+	preload("res://tres/zombies/訓練生ゾンビ3.tres"),
+	preload("res://tres/zombies/訓練生ゾンビ4.tres"),
+	preload("res://tres/zombies/訓練生ゾンビ5.tres"),
+	preload("res://tres/zombies/訓練生女ゾンビ.tres"),
+	preload("res://tres/zombies/訓練生女ゾンビ2.tres"),
+	preload("res://tres/zombies/訓練兵士ゾンビ.tres"),
+	preload("res://tres/zombies/訓練兵士ゾンビ2.tres"),
+	preload("res://tres/zombies/訓練兵士ゾンビ3.tres"),
+	preload("res://tres/zombies/武警ゾンビ.tres"),
+	preload("res://tres/zombies/特警ゾンビ.tres"),
+	preload("res://tres/zombies/特警黄发ゾンビ.tres"),
+	preload("res://tres/zombies/特警黑发ゾンビ.tres"),
+	preload("res://tres/zombies/士兵ゾンビ.tres"),
+	preload("res://tres/zombies/女仆ゾンビ.tres"),
+	preload("res://tres/zombies/中世纪男ゾンビ1.tres"),
+	preload("res://tres/zombies/中世纪男ゾンビ2.tres"),
+	preload("res://tres/zombies/训练生実験体ゾンビ.tres"),
+	preload("res://tres/zombies/おっさんゾンビ.tres"),
+	preload("res://tres/zombies/強化ゾンビ.tres"),
 ]
 ## 内置默认 Tank（タイラント T-002）。DirectorConfig.tank_data 留空时使用。
 ## weight 为 0（不入特感池），只由 Tank 编排 / BossEncounter 组件显式生成。

@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ZombieVariant" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Characters/特警黑发ゾンビ.png" id="1_r8155"]
+[ext_resource type="AudioStream" path="res://sound/クリム_叫び.ogg" id="2_eh0x1"]
+[ext_resource type="Script" path="res://script/enemy/zombie_variant.gd" id="3_ddcqe"]
+
+[resource]
+script = ExtResource("3_ddcqe")
+id = &"tokkei_black"
+normal_texture = ExtResource("1_r8155")

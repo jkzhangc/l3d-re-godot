@@ -15,15 +15,9 @@
 [ext_resource type="Resource" uid="uid://bb8mtbat2xk5" path="res://object/weapon_metal_bat.tres" id="10_kh35d"]
 [ext_resource type="PackedScene" path="res://object/medical_box.tscn" id="10_ravsi"]
 [ext_resource type="Resource" uid="uid://ctsvaf5ywfd0f" path="res://object/weapon_grenade_launcher.tres" id="11_fvt21"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="11_y2uxk"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="12_5fbns"]
 [ext_resource type="Resource" uid="uid://cacwbg4n7p3q" path="res://object/weapon_bowgun.tres" id="12_cgtdq"]
 [ext_resource type="Resource" uid="uid://bbqeo4cdcc6sr" path="res://object/item_grenade.tres" id="13_ock6s"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="13_oj32u"]
 [ext_resource type="Resource" uid="uid://cffmcbg60hetr" path="res://object/item_molotov.tres" id="14_ps8nn"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="14_vpsco"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="15_8depf"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="16_723xh"]
 [ext_resource type="Resource" uid="uid://bq7fryp4nw1k2" path="res://object/weapon_frypan.tres" id="16_oa472"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="17_flfka"]
 [ext_resource type="Resource" uid="uid://coh2o038kbxsu" path="res://object/weapon_magnum.tres" id="18_o8gq4"]
@@ -278,7 +272,6 @@ cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 horde_total_max = 20
 front_max_offset = 116.0
-zombie_pool = Array[ExtResource("11_y2uxk")]([ExtResource("12_5fbns"), ExtResource("13_oj32u"), ExtResource("14_vpsco"), ExtResource("15_8depf"), ExtResource("16_723xh")])
 special_pool = Array[ExtResource("17_flfka")]([ExtResource("18_t3ys5"), ExtResource("19_4shf0"), ExtResource("20_543jk"), ExtResource("90_90_gm"), ExtResource("91_demos")])
 special_first_delay_min = 5.0
 special_max_alive = 3

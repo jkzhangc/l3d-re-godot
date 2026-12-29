@@ -5,12 +5,6 @@
 [ext_resource type="Script" uid="uid://wp7keldpd8cm" path="res://script/director/teleport_point.gd" id="3_kdun3"]
 [ext_resource type="Texture2D" uid="uid://brc5ldb1n0udt" path="res://art/misc/[2K-VX]-cps_obj01.png" id="4_spybu"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="8_ofr5a"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="9_kdun3"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="10_spybu"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="11_a38cv"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="12_teagj"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="13_e5qjk"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="14_ulyi5"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="17_e5qjk"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="18_ulyi5"]
 [ext_resource type="Resource" uid="uid://dtwr8d4xchwiw" path="res://tres/specials/ハンターβ.tres" id="19_k4wsa"]
@@ -94,7 +88,6 @@ scatter_interval_min = 22.0
 scatter_interval_max = 36.0
 horde_total_min = 3
 horde_total_max = 10
-zombie_pool = Array[ExtResource("9_kdun3")]([ExtResource("10_spybu"), ExtResource("11_a38cv"), ExtResource("12_teagj"), ExtResource("13_e5qjk"), ExtResource("14_ulyi5")])
 special_pool = Array[ExtResource("17_e5qjk")]([ExtResource("18_ulyi5"), ExtResource("19_k4wsa"), ExtResource("20_2hjff"), ExtResource("90_90_gm"), ExtResource("91_demos")])
 special_max_alive = 2
 drop_pool = SubResource("Resource_21b8x")

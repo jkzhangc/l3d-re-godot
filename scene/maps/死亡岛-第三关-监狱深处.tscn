@@ -13,12 +13,6 @@
 [ext_resource type="PackedScene" path="res://object/hint_marker.tscn" id="9_s00mk"]
 [ext_resource type="Texture2D" uid="uid://ursu57d754qa" path="res://art/Characters/[2K-VX]-栴報.png" id="10_s00mk"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="13_s8bbl"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="14_4prry"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="15_45750"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="16_5nm0a"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="17_88o3q"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="18_7684k"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="19_tt3ks"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="20_nnbp4"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="21_se3n5"]
 [ext_resource type="Resource" uid="uid://dtwr8d4xchwiw" path="res://tres/specials/ハンターβ.tres" id="22_ukluy"]
@@ -262,7 +256,6 @@ cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 scatter_interval_min = 22.0
 scatter_interval_max = 36.0
-zombie_pool = Array[ExtResource("14_4prry")]([ExtResource("15_45750"), ExtResource("16_5nm0a"), ExtResource("17_88o3q"), ExtResource("18_7684k"), ExtResource("19_tt3ks")])
 special_pool = Array[ExtResource("20_nnbp4")]([ExtResource("21_se3n5"), ExtResource("22_ukluy"), ExtResource("23_jo3u6"), ExtResource("24_p5j32"), ExtResource("25_kcxbl")])
 special_first_delay_min = 5.0
 special_max_alive = 3

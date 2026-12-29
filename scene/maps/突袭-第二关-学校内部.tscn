@@ -18,12 +18,6 @@
 [ext_resource type="Resource" uid="uid://sedjpfqlx8eb" path="res://object/weapon_sniper.tres" id="15_sdj3s"]
 [ext_resource type="PackedScene" uid="uid://om55cuudhhrx" path="res://object/safe_door.tscn" id="16_g714n"]
 [ext_resource type="Script" uid="uid://b7i7kpp78wjwq" path="res://script/director/spawn_zone.gd" id="20_6h55x"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="22_fip0u"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="23_ofivu"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="24_u4r11"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="25_bf637"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="26_bnwod"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="27_ofivu"]
 [ext_resource type="Resource" uid="uid://dpvwesq5my6dx" path="res://tres/specials/タイラントT002.tres" id="28_u4r11"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="29_8ufbj"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="30_ewla6"]
@@ -358,7 +352,6 @@ horde_total_max = 10
 front_target_ahead = 9
 front_batch = 2
 front_max_offset = 256.0
-zombie_pool = Array[ExtResource("22_fip0u")]([ExtResource("23_ofivu"), ExtResource("24_u4r11"), ExtResource("25_bf637"), ExtResource("26_bnwod"), ExtResource("27_ofivu")])
 special_pool = Array[ExtResource("29_8ufbj")]([ExtResource("30_ewla6"), ExtResource("31_kbwfp"), ExtResource("32_sa5qe"), ExtResource("90_90_gm"), ExtResource("91_demos"), ExtResource("92_nemesis"), ExtResource("93_biogeras"), ExtResource("94_tiger"), ExtResource("95_tindalos")])
 tank_data = ExtResource("28_u4r11")
 holdout_tank_enabled = false

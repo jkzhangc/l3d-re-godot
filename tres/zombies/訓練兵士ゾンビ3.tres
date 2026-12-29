@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ZombieVariant" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Characters/訓練兵士ゾンビ3.png" id="1_b48ul"]
+[ext_resource type="AudioStream" path="res://sound/クリム_叫び.ogg" id="2_lvnfl"]
+[ext_resource type="Script" path="res://script/enemy/zombie_variant.gd" id="3_83os3"]
+
+[resource]
+script = ExtResource("3_83os3")
+id = &"kunren_heishi_3"
+normal_texture = ExtResource("1_b48ul")

@@ -7,16 +7,10 @@
 [ext_resource type="Texture2D" uid="uid://crpedrbtswxr" path="res://art/misc/[2K-VX]-item02.png" id="4_a5wkx"]
 [ext_resource type="PackedScene" uid="uid://c06omikap4ndl" path="res://object/random_pickup.tscn" id="4_mjsi6"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="5_sgxcq"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="6_6l5tr"]
 [ext_resource type="Script" uid="uid://wp7keldpd8cm" path="res://script/director/teleport_point.gd" id="6_qf73s"]
 [ext_resource type="Texture2D" uid="uid://brc5ldb1n0udt" path="res://art/misc/[2K-VX]-cps_obj01.png" id="7_gm7ss"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="7_o3paa"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="8_a5wkx"]
 [ext_resource type="Resource" uid="uid://cacwbg4n7p3q" path="res://object/weapon_bowgun.tres" id="9_b61dl"]
 [ext_resource type="PackedScene" uid="uid://om55cuudhhrx" path="res://object/safe_door.tscn" id="9_p4ki0"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="9_r1liq"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="10_qf73s"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="11_gm7ss"]
 [ext_resource type="Script" uid="uid://rqmn6wtvlb65" path="res://script/director/blast_wall.gd" id="15_sgxcq"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="18_wluwv"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="19_6536t"]
@@ -198,7 +192,6 @@ scatter_interval_min = 22.0
 scatter_interval_max = 36.0
 horde_total_min = 3
 horde_total_max = 10
-zombie_pool = Array[ExtResource("6_6l5tr")]([ExtResource("7_o3paa"), ExtResource("8_a5wkx"), ExtResource("9_r1liq"), ExtResource("10_qf73s"), ExtResource("11_gm7ss")])
 special_pool = Array[ExtResource("18_wluwv")]([ExtResource("19_6536t"), ExtResource("20_gtvkb"), ExtResource("21_uxwhm"), ExtResource("90_90_gm"), ExtResource("91_demos")])
 special_max_alive = 2
 holdout_tank_enabled = false

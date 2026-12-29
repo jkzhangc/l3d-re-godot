@@ -5,17 +5,11 @@
 [ext_resource type="TileSet" uid="uid://yc02eodijbho" path="res://tres/Map0031_upper_tileset.tres" id="3_txtvl"]
 [ext_resource type="PackedScene" path="res://object/story_sequence.tscn" id="3_v2i0a"]
 [ext_resource type="Script" uid="uid://blx0cs5m3w80f" path="res://script/director/director_config.gd" id="4_ghkwb"]
-[ext_resource type="Script" uid="uid://dnughnmx1dc5y" path="res://script/enemy/zombie_variant.gd" id="5_gum06"]
 [ext_resource type="Texture2D" uid="uid://nlt0cxc8ut1i" path="res://art/Characters/[2K-VX]-オブジェクト4.png" id="5_qr3kw"]
 [ext_resource type="PackedScene" path="res://object/key_item_pickup.tscn" id="6_3vh18"]
-[ext_resource type="Resource" uid="uid://dqopj8jt5spmw" path="res://tres/zombies/女性ゾンビ.tres" id="6_jd6ib"]
-[ext_resource type="Resource" uid="uid://bjsfi6r2o0ulo" path="res://tres/zombies/男性ゾンビ.tres" id="7_pgjb4"]
 [ext_resource type="Resource" path="res://object/item_dorayaki.tres" id="8_dkxa8"]
-[ext_resource type="Resource" uid="uid://ycwi6hulksfl" path="res://tres/zombies/学生ゾンビ.tres" id="8_tsw4k"]
 [ext_resource type="Texture2D" uid="uid://c6jpjxi1rqxdh" path="res://art/Characters/木箱.png" id="9_4binu"]
-[ext_resource type="Resource" uid="uid://cf1ay21u0ekph" path="res://tres/zombies/女子学生ゾンビ.tres" id="9_nxeah"]
 [ext_resource type="Texture2D" uid="uid://6elbkmj16g4x" path="res://art/Characters/!オブジェクト6.png" id="9_veu0j"]
-[ext_resource type="Resource" path="res://tres/zombies/職員ゾンビ.tres" id="10_cbmvx"]
 [ext_resource type="PackedScene" path="res://object/choice_door.tscn" id="10_yfala"]
 [ext_resource type="Script" uid="uid://cw81g8ykpdnns" path="res://script/director/special_enemy_data.gd" id="11_uotj0"]
 [ext_resource type="Resource" uid="uid://dfqkujph8xko0" path="res://tres/specials/ハンター.tres" id="12_d0taa"]
@@ -259,7 +253,6 @@ cooldown_max = 35.0
 cooldown_intensity_threshold = 0.75
 scatter_interval_min = 22.0
 scatter_interval_max = 36.0
-zombie_pool = Array[ExtResource("5_gum06")]([ExtResource("6_jd6ib"), ExtResource("7_pgjb4"), ExtResource("8_tsw4k"), ExtResource("9_nxeah"), ExtResource("10_cbmvx")])
 special_pool = Array[ExtResource("11_uotj0")]([ExtResource("12_d0taa"), ExtResource("13_smn7h"), ExtResource("14_veu0j"), ExtResource("15_fpllq"), ExtResource("16_n1dgs")])
 special_first_delay_min = 5.0
 special_max_alive = 3

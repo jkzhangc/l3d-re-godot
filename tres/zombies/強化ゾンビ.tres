@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ZombieVariant" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Characters/[2K-VX]-強化ゾンビ.png" id="1_pj0k4"]
+[ext_resource type="AudioStream" path="res://sound/クリム_叫び.ogg" id="2_iract"]
+[ext_resource type="Script" path="res://script/enemy/zombie_variant.gd" id="3_7c1wd"]
+
+[resource]
+script = ExtResource("3_7c1wd")
+id = &"kyoka"
+normal_texture = ExtResource("1_pj0k4")

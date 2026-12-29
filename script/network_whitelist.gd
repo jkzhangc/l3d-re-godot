@@ -243,6 +243,28 @@ const NETWORK_VARIANT_JIKKENTAI: ZombieVariant = preload("res://tres/zombies/実
 const NETWORK_VARIANT_KENKYUIN: ZombieVariant = preload("res://tres/zombies/研究員ゾンビ.tres")
 const NETWORK_VARIANT_SHOKUIN: ZombieVariant = preload("res://tres/zombies/職員ゾンビ.tres")
 const NETWORK_VARIANT_KUNRENSEI: ZombieVariant = preload("res://tres/zombies/訓練生ゾンビ.tres")
+const NETWORK_VARIANT_STUDENT_2: ZombieVariant = preload("res://tres/zombies/学生ゾンビ2.tres")
+const NETWORK_VARIANT_JOSHI_2: ZombieVariant = preload("res://tres/zombies/女子学生ゾンビ2.tres")
+const NETWORK_VARIANT_KUNRENSEI_2: ZombieVariant = preload("res://tres/zombies/訓練生ゾンビ2.tres")
+const NETWORK_VARIANT_KUNRENSEI_3: ZombieVariant = preload("res://tres/zombies/訓練生ゾンビ3.tres")
+const NETWORK_VARIANT_KUNRENSEI_4: ZombieVariant = preload("res://tres/zombies/訓練生ゾンビ4.tres")
+const NETWORK_VARIANT_KUNRENSEI_5: ZombieVariant = preload("res://tres/zombies/訓練生ゾンビ5.tres")
+const NETWORK_VARIANT_KUNRENSEI_FEMALE: ZombieVariant = preload("res://tres/zombies/訓練生女ゾンビ.tres")
+const NETWORK_VARIANT_KUNRENSEI_FEMALE_2: ZombieVariant = preload("res://tres/zombies/訓練生女ゾンビ2.tres")
+const NETWORK_VARIANT_KUNREN_HEISHI: ZombieVariant = preload("res://tres/zombies/訓練兵士ゾンビ.tres")
+const NETWORK_VARIANT_KUNREN_HEISHI_2: ZombieVariant = preload("res://tres/zombies/訓練兵士ゾンビ2.tres")
+const NETWORK_VARIANT_KUNREN_HEISHI_3: ZombieVariant = preload("res://tres/zombies/訓練兵士ゾンビ3.tres")
+const NETWORK_VARIANT_BUKEI: ZombieVariant = preload("res://tres/zombies/武警ゾンビ.tres")
+const NETWORK_VARIANT_TOKKEI: ZombieVariant = preload("res://tres/zombies/特警ゾンビ.tres")
+const NETWORK_VARIANT_TOKKEI_YELLOW: ZombieVariant = preload("res://tres/zombies/特警黄发ゾンビ.tres")
+const NETWORK_VARIANT_TOKKEI_BLACK: ZombieVariant = preload("res://tres/zombies/特警黑发ゾンビ.tres")
+const NETWORK_VARIANT_HEISHI: ZombieVariant = preload("res://tres/zombies/士兵ゾンビ.tres")
+const NETWORK_VARIANT_MAID: ZombieVariant = preload("res://tres/zombies/女仆ゾンビ.tres")
+const NETWORK_VARIANT_CHUSEI_1: ZombieVariant = preload("res://tres/zombies/中世纪男ゾンビ1.tres")
+const NETWORK_VARIANT_CHUSEI_2: ZombieVariant = preload("res://tres/zombies/中世纪男ゾンビ2.tres")
+const NETWORK_VARIANT_KUNREN_JIKKENTAI: ZombieVariant = preload("res://tres/zombies/训练生実験体ゾンビ.tres")
+const NETWORK_VARIANT_OSSAN: ZombieVariant = preload("res://tres/zombies/おっさんゾンビ.tres")
+const NETWORK_VARIANT_KYOKA: ZombieVariant = preload("res://tres/zombies/強化ゾンビ.tres")
 const NETWORK_VARIANT_RUNNER: ZombieVariant = preload("res://enemys/疾走体.tres")
 const NETWORK_VARIANT_TANK: ZombieVariant = preload("res://enemys/重装体.tres")
 const NETWORK_VARIANTS: Dictionary = {
@@ -256,6 +278,28 @@ const NETWORK_VARIANTS: Dictionary = {
 	"kenkyuin": NETWORK_VARIANT_KENKYUIN,
 	"shokuin": NETWORK_VARIANT_SHOKUIN,
 	"kunrensei": NETWORK_VARIANT_KUNRENSEI,
+	"student_2": NETWORK_VARIANT_STUDENT_2,
+	"joshi_gakusei_2": NETWORK_VARIANT_JOSHI_2,
+	"kunrensei_2": NETWORK_VARIANT_KUNRENSEI_2,
+	"kunrensei_3": NETWORK_VARIANT_KUNRENSEI_3,
+	"kunrensei_4": NETWORK_VARIANT_KUNRENSEI_4,
+	"kunrensei_5": NETWORK_VARIANT_KUNRENSEI_5,
+	"kunrensei_female": NETWORK_VARIANT_KUNRENSEI_FEMALE,
+	"kunrensei_female_2": NETWORK_VARIANT_KUNRENSEI_FEMALE_2,
+	"kunren_heishi": NETWORK_VARIANT_KUNREN_HEISHI,
+	"kunren_heishi_2": NETWORK_VARIANT_KUNREN_HEISHI_2,
+	"kunren_heishi_3": NETWORK_VARIANT_KUNREN_HEISHI_3,
+	"bukei": NETWORK_VARIANT_BUKEI,
+	"tokkei": NETWORK_VARIANT_TOKKEI,
+	"tokkei_yellow": NETWORK_VARIANT_TOKKEI_YELLOW,
+	"tokkei_black": NETWORK_VARIANT_TOKKEI_BLACK,
+	"heishi": NETWORK_VARIANT_HEISHI,
+	"maid": NETWORK_VARIANT_MAID,
+	"chusei_1": NETWORK_VARIANT_CHUSEI_1,
+	"chusei_2": NETWORK_VARIANT_CHUSEI_2,
+	"kunren_jikkentai": NETWORK_VARIANT_KUNREN_JIKKENTAI,
+	"ossan": NETWORK_VARIANT_OSSAN,
+	"kyoka": NETWORK_VARIANT_KYOKA,
 	"runner": NETWORK_VARIANT_RUNNER,
 	"tank": NETWORK_VARIANT_TANK,
 }
