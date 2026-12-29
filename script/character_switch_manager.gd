@@ -280,6 +280,11 @@ func _try_switch(target_index: int) -> void:
 	if player and "is_heat_active" in player and player.is_heat_active():
 		print("[状态] Heat 中切人不可！")
 		return
+	# 燃烧中切人不可（2026-12-29 用户）：燃烧计时挂在玩家实体上，切人会让新角色继承 buff；
+	# 同样只挡手动切换，燃烧致死时由 _die() 先清掉燃烧再自动切人。
+	if player and "is_burning" in player and player.is_burning():
+		print("[状态] 燃烧中，不能切换角色！")
+		return
 	if not _is_online_session() and player and player.current_character and player.current_character.lock_solo_switch:
 		return
 	if player and player.has_method("is_sa_active") and bool(player.call("is_sa_active")):

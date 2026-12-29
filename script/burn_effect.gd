@@ -30,7 +30,11 @@ static func attach(host: Node2D) -> BurnEffect:
 		return null
 	var existing := host.get_node_or_null(^"BurnEffect") as BurnEffect
 	if existing:
-		return existing
+		if not existing.is_queued_for_deletion():
+			return existing
+		## detach 走 queue_free，节点要到帧末才真正消失；同帧再次点燃时必须丢掉旧节点，
+		## 否则会复用「马上被释放的火焰」→ 新火焰立刻消失。立即移除也让新节点能沿用原名。
+		existing.free()
 	var effect := BurnEffect.new()
 	effect.name = "BurnEffect"
 	host.add_child(effect)

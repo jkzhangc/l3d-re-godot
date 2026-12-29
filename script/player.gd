@@ -2047,7 +2047,8 @@ func refresh_after_switch() -> void:
 
 
 # ── 灼烧状态（火属性 DoT）──
-# 状态挂在玩家实体上：切人后延续剩余时间继续烧新角色（2026-09-15 用户定稿选项三）。
+# 状态挂在玩家实体上；但死亡时清除，不随死亡切人传给下一名角色（2026-12-29 用户定稿），
+# 且燃烧期间禁止手动切换角色（见 character_switch_manager._try_switch）。
 # 每秒伤害按难度缩放（复用 Global.difficulty_multipliers.enemy_damage）：
 # 每 0.5 秒：简单 7.5 / 普通 15 / 困难 22.5 / 专家 30。
 const BURN_STATUS := preload("res://script/burning_status.gd")
@@ -2060,6 +2061,18 @@ var _burn_tick: float = 0.0
 
 func _get_burn_dps() -> float:
 	return BURN_STATUS.tick_damage() / BURN_TICK_INTERVAL
+
+
+## 是否处于燃烧状态（角色切换管理器用它阻止燃烧中手动切人）。
+func is_burning() -> bool:
+	return _burning_time > 0.0
+
+
+## 清除燃烧计时与火焰视觉（死亡时调用：燃烧不随死亡切人传给下一名角色）。
+func clear_burn_status() -> void:
+	_burning_time = 0.0
+	_burn_tick = 0.0
+	BurnEffect.detach(self)
 
 
 ## 受到火属性伤害时点燃（重复点燃=持续时间重置，旧状态覆盖）。

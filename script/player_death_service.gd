@@ -152,7 +152,9 @@ func apply_weapon_attrition(extra: float = 0.0) -> void:
 
 
 func _die() -> void:
-	BurnEffect.detach(_p)  ## 死亡不留火焰（_update_burn_status 死态早退不摘，在此统一摘）
+	## 死亡即清除灼烧：燃烧不随死亡切人传给下一名角色；
+	## 同时避免只摘火焰不摘计时导致复活/换人后「buff 还在但特效消失」。
+	_p.clear_burn_status()
 	if _p.network_controlled:
 		# D2 实测修复：联机此前直接进躺地/死亡流程，オートスプレー（HP=0 自动喷雾
 		# 满血复活）永远不会触发——表现为「空血条后急救喷雾没起作用」。原作语义
