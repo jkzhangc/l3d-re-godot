@@ -184,6 +184,7 @@ offset_top = 32.0
 offset_right = 236.0
 offset_bottom = 149.0
 mouse_filter = 2
+metadata/rm_no_skin = true
 theme_override_styles/panel = SubResource("HoldoutPanel")
 
 [node name="Margin" type="MarginContainer" parent="HoldoutCountdown" unique_id=1830518122]

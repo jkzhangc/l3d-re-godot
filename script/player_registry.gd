@@ -258,7 +258,7 @@ func scale_ambient_count(base: int, minimum: int = 1) -> int:
 
 ## ── 区域刷怪倍率（**吃难度，比例同血量**）──
 ## 2026-10-29 三次定稿：区域游荡者 / SpawnZone 保底这类"按区域铺人"的数量，
-## 用和敌人血量同一条曲线（简单 0.7 / 普通 1.0 / 困难 1.5 / 最高 2.0）。
+## 用和敌人血量同一条曲线（简单 0.75 / 普通 1.0 / 困难 1.25 / 最高 1.5）。
 ## 与"常态补怪"（ambient，各难度一致）分开，是为了让区域密度也参与难度差异。
 func area_spawn_scale() -> float:
 	var n: int = spawn_player_count()

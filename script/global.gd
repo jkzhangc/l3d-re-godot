@@ -1027,8 +1027,8 @@ const ANIM_BASE_FRAME_DURATION: float = 0.18
 # ═══════════════════════════════════════
 var selected_campaign: CampaignData = null
 var selected_difficulty: int = 0  ## 0=Easy, 1=Normal, 2=Hard, 3=Expert
-## 难度倍率表（2026-10-29 晚 用户二次定稿）。
-##   enemy_hp / enemy_damage —— 敌人血量 / 对玩家伤害（比例回到原档）
+## 难度倍率表（2026-12-29 用户调整敌人血量/伤害曲线）。
+##   enemy_hp / enemy_damage —— 敌人血量 / 对玩家伤害：0.75 / 1.0 / 1.25 / 1.5（等差 0.25，普通保持 1.0×）
 ##   director_intensity      —— 紧张度换算（高难度更快攒压力 → 特感更早出现）
 ##   spawn_scale             —— **尸潮相关**的刷怪量（多人只按人数；单人再乘难度）
 ##   active_cap              —— 同屏存活上限（给高难度更大的尸潮留余量）
@@ -1044,16 +1044,16 @@ var selected_difficulty: int = 0  ## 0=Easy, 1=Normal, 2=Hard, 3=Expert
 ## ⚠ 普通档的紧张度加成刻意压低（压力 +22%、规模 +15% 上限）：用户 2026-10-31 要求
 ##   「普通难度加压不要太大」—— 紧张度在普通档只做微调，高难度才明显放大。
 var difficulty_multipliers: Dictionary = {
-	0: {"enemy_hp": 0.7, "enemy_damage": 0.5, "director_intensity": 0.6, "spawn_scale": 0.5,
+	0: {"enemy_hp": 0.75, "enemy_damage": 0.75, "director_intensity": 0.6, "spawn_scale": 0.5,
 		"active_cap": 0.8, "horde_interval_min": 125.0, "horde_interval_max": 170.0,
 		"intensity_pressure": 0.10, "intensity_mob": 0.08},
 	1: {"enemy_hp": 1.0, "enemy_damage": 1.0, "director_intensity": 1.0, "spawn_scale": 0.75,
 		"active_cap": 1.0, "horde_interval_min": 110.0, "horde_interval_max": 145.0,
 		"intensity_pressure": 0.22, "intensity_mob": 0.15},
-	2: {"enemy_hp": 1.5, "enemy_damage": 1.5, "director_intensity": 1.5, "spawn_scale": 1.0,
+	2: {"enemy_hp": 1.25, "enemy_damage": 1.25, "director_intensity": 1.5, "spawn_scale": 1.0,
 		"active_cap": 1.15, "horde_interval_min": 80.0, "horde_interval_max": 112.0,
 		"intensity_pressure": 0.40, "intensity_mob": 0.28},
-	3: {"enemy_hp": 2.0, "enemy_damage": 2.0, "director_intensity": 2.0, "spawn_scale": 1.25,
+	3: {"enemy_hp": 1.5, "enemy_damage": 1.5, "director_intensity": 2.0, "spawn_scale": 1.25,
 		"active_cap": 1.3, "horde_interval_min": 65.0, "horde_interval_max": 95.0,
 		"intensity_pressure": 0.55, "intensity_mob": 0.40},
 }

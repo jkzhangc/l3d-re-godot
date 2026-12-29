@@ -5,6 +5,8 @@ const FRAME_PATH := "res://art/System/Window frame.png"
 const SHEET := preload("res://art/System/RMVA Window.png")
 const GROUP := &"rm_skin_windows"
 const STATE := &"_rm_window_state"
+## 节点带此 meta 时不套 RM 窗口皮肤（例如 HUD 左上角倒计时只要数字，不要背板窗口）。
+const NO_SKIN := &"rm_no_skin"
 
 ## Panel 与旧式 WindowBg 共用同一绘制路径。仅 B 使用重复采样。
 class WindowBox extends StyleBox:
@@ -58,6 +60,8 @@ func cursor(node: NinePatchRect, original: Texture2D) -> Texture2D:
 func inspect(id: int) -> void:
 	var node := instance_from_id(id) as Control
 	if not is_instance_valid(node) or not node.is_inside_tree():
+		return
+	if bool(node.get_meta(NO_SKIN, false)):
 		return
 	if not node.has_meta(STATE):
 		if node is PanelContainer or node is Panel:
