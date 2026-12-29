@@ -132,9 +132,6 @@ var _preview_tex: TextureRect = null
 var _preview_placeholder: Label = null
 var _preview_info: Label = null
 var _zoom_label: Label = null
-var _zoom_out_btn: Button = null
-var _zoom_in_btn: Button = null
-var _fit_btn: Button = null
 var _zoom: float = 1.0
 var _preview_texture: Texture2D = null
 var _open_in_browser_btn: Button = null
@@ -167,15 +164,14 @@ func _ready() -> void:
 		hint.visible = false
 		hint.queue_free()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	custom_minimum_size = Vector2(1200, 720)
 	_build_theme()
 	_init_regex()
-	EDITOR_UI.fit(self)
 	_build_ui()
 	_scan_resources()
 	_rebuild_list()
 	_show_empty_inspector()
 	resized.connect(_layout)
-	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_layout()
 
 
@@ -209,19 +205,19 @@ func _build_ui() -> void:
 	add_child(top)
 
 	var title := _label("物品可视化编辑器", 20, C_TEXT)
-	title.position = Vector2(18, 14)
-	title.size = Vector2(280, 40)
+	title.position = Vector2(16, 12)
+	title.size = Vector2(240, 32)
 	top.add_child(title)
 
 	_path_label = _label("", 12, C_MUTED)
-	_path_label.position = Vector2(306, 14)
-	_path_label.size = Vector2(400, 24)
+	_path_label.position = Vector2(258, 18)
+	_path_label.size = Vector2(400, 22)
 	_path_label.clip_text = true
 	top.add_child(_path_label)
 
 	_dirty_label = _label("", 12, C_MUTED)
-	_dirty_label.position = Vector2(306, 40)
-	_dirty_label.size = Vector2(400, 24)
+	_dirty_label.position = Vector2(258, 38)
+	_dirty_label.size = Vector2(400, 18)
 	top.add_child(_dirty_label)
 
 	var reload := _button("重新加载", false)
@@ -241,33 +237,33 @@ func _build_ui() -> void:
 	add_child(left)
 
 	var list_title := _label("资源列表", 16, C_TEXT)
-	list_title.position = Vector2(14, 14)
-	list_title.size = Vector2(160, 30)
+	list_title.position = Vector2(14, 12)
+	list_title.size = Vector2(160, 24)
 	left.add_child(list_title)
 
 	_left_count = _label("", 12, C_MUTED)
-	_left_count.position = Vector2(160, 18)
-	_left_count.size = Vector2(168, 26)
+	_left_count.position = Vector2(140, 16)
+	_left_count.size = Vector2(158, 20)
 	_left_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	left.add_child(_left_count)
 
 	_search_edit = LineEdit.new()
-	_search_edit.position = Vector2(14, 54)
-	_search_edit.size = Vector2(230, 40)
+	_search_edit.position = Vector2(14, 46)
+	_search_edit.size = Vector2(220, 30)
 	_search_edit.placeholder_text = "搜索名称 / id / 路径…"
 	_search_edit.clear_button_enabled = true
 	_search_edit.text_changed.connect(_on_search_changed)
 	left.add_child(_search_edit)
 
 	var filter_btn := _button("筛选…", false)
-	filter_btn.position = Vector2(252, 54)
-	filter_btn.size = Vector2(112, 40)
+	filter_btn.position = Vector2(244, 46)
+	filter_btn.size = Vector2(96, 30)
 	filter_btn.pressed.connect(_open_filter)
 	left.add_child(filter_btn)
 
 	var rescan := _button("↻", false)
-	rescan.position = Vector2(338, 14)
-	rescan.size = Vector2(36, 34)
+	rescan.position = Vector2(312, 12)
+	rescan.size = Vector2(28, 26)
 	rescan.tooltip_text = "重新扫描项目里的 .tres"
 	rescan.pressed.connect(func():
 		_scan_resources()
@@ -276,7 +272,7 @@ func _build_ui() -> void:
 	left.add_child(rescan)
 
 	_list_scroll = ScrollContainer.new()
-	_list_scroll.position = Vector2(8, 106)
+	_list_scroll.position = Vector2(8, 86)
 	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(_list_scroll)
 
@@ -308,14 +304,14 @@ func _build_ui() -> void:
 	add_child(right)
 
 	_preview_title = _label("预览", 16, C_TEXT)
-	_preview_title.position = Vector2(14, 14)
-	_preview_title.size = Vector2(380, 28)
+	_preview_title.position = Vector2(14, 12)
+	_preview_title.size = Vector2(360, 24)
 	_preview_title.clip_text = true
 	right.add_child(_preview_title)
 
 	_preview_clip = Control.new()
-	_preview_clip.position = Vector2(14, 52)
-	_preview_clip.size = Vector2(382, 330)
+	_preview_clip.position = Vector2(14, 44)
+	_preview_clip.size = Vector2(360, 300)
 	_preview_clip.clip_contents = true
 	_preview_clip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_preview_clip.gui_input.connect(_on_preview_gui_input)
@@ -325,9 +321,9 @@ func _build_ui() -> void:
 	checker.texture = _checker_texture()
 	checker.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	checker.stretch_mode = TextureRect.STRETCH_TILE
+	checker.size = _preview_clip.size
 	checker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview_clip.add_child(checker)
-	checker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_preview_tex = TextureRect.new()
 	_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -336,156 +332,115 @@ func _build_ui() -> void:
 	_preview_clip.add_child(_preview_tex)
 
 	_preview_placeholder = _label("选择资源后在这里预览图像", 13, C_MUTED)
-	_preview_placeholder.position = Vector2(20, 150)
-	_preview_placeholder.size = Vector2(342, 60)
+	_preview_placeholder.position = Vector2(20, 130)
+	_preview_placeholder.size = Vector2(320, 40)
 	_preview_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_preview_clip.add_child(_preview_placeholder)
 
-	_zoom_out_btn = _button("－", false)
-	_zoom_out_btn.position = Vector2(14, 394)
-	_zoom_out_btn.size = Vector2(40, 36)
-	_zoom_out_btn.pressed.connect(func(): _zoom_by(0.8))
-	right.add_child(_zoom_out_btn)
+	var zoom_out := _button("－", false)
+	zoom_out.position = Vector2(14, 352)
+	zoom_out.size = Vector2(34, 28)
+	zoom_out.pressed.connect(func(): _zoom_by(0.8))
+	right.add_child(zoom_out)
 
 	_zoom_label = _label("100%", 12, C_MUTED)
-	_zoom_label.position = Vector2(58, 398)
-	_zoom_label.size = Vector2(64, 26)
+	_zoom_label.position = Vector2(52, 356)
+	_zoom_label.size = Vector2(56, 20)
 	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(_zoom_label)
 
-	_zoom_in_btn = _button("＋", false)
-	_zoom_in_btn.position = Vector2(126, 394)
-	_zoom_in_btn.size = Vector2(40, 36)
-	_zoom_in_btn.pressed.connect(func(): _zoom_by(1.25))
-	right.add_child(_zoom_in_btn)
+	var zoom_in := _button("＋", false)
+	zoom_in.position = Vector2(112, 352)
+	zoom_in.size = Vector2(34, 28)
+	zoom_in.pressed.connect(func(): _zoom_by(1.25))
+	right.add_child(zoom_in)
 
-	_fit_btn = _button("适应", false)
-	_fit_btn.position = Vector2(172, 394)
-	_fit_btn.size = Vector2(64, 36)
-	_fit_btn.pressed.connect(_fit_zoom)
-	right.add_child(_fit_btn)
+	var fit := _button("适应", false)
+	fit.position = Vector2(154, 352)
+	fit.size = Vector2(52, 28)
+	fit.pressed.connect(_fit_zoom)
+	right.add_child(fit)
 
 	_open_in_browser_btn = _button("在浏览器中打开", false)
-	_open_in_browser_btn.position = Vector2(242, 394)
-	_open_in_browser_btn.size = Vector2(154, 36)
+	_open_in_browser_btn.position = Vector2(214, 352)
+	_open_in_browser_btn.size = Vector2(150, 28)
 	_open_in_browser_btn.pressed.connect(_open_current_texture_browser)
 	right.add_child(_open_in_browser_btn)
 
 	_offset_preview_btn = _button("偏移预览", false)
-	_offset_preview_btn.position = Vector2(14, 436)
-	_offset_preview_btn.size = Vector2(186, 36)
+	_offset_preview_btn.position = Vector2(14, 384)
+	_offset_preview_btn.size = Vector2(180, 28)
 	_offset_preview_btn.tooltip_text = "可视化调整子弹 / 武器动作 / 特效偏移（仅武器）"
 	_offset_preview_btn.pressed.connect(func(): _open_offset_preview())
 	right.add_child(_offset_preview_btn)
 
 	_region_preview_btn = _button("区域预览", false)
-	_region_preview_btn.position = Vector2(206, 436)
-	_region_preview_btn.size = Vector2(190, 36)
+	_region_preview_btn.position = Vector2(202, 384)
+	_region_preview_btn.size = Vector2(152, 28)
 	_region_preview_btn.tooltip_text = "可视化调整攻击判定区域：近战矩形 / 推击矩形+溅射圈 / 子弹射程（仅武器）"
 	_region_preview_btn.pressed.connect(func(): _open_region_preview())
 	right.add_child(_region_preview_btn)
 
 	_preview_info = _label("", 12, C_MUTED)
-	_preview_info.position = Vector2(14, 484)
-	_preview_info.size = Vector2(382, 120)
+	_preview_info.position = Vector2(14, 420)
+	_preview_info.size = Vector2(360, 200)
 	_preview_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_preview_info)
 
 	# Toast
 	_toast = _label("", 13, C_OK)
 	_toast.position = Vector2(0, 0)
-	_toast.size = Vector2(520, 36)
+	_toast.size = Vector2(400, 28)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.visible = false
 	add_child(_toast)
-
-
-func _on_viewport_size_changed() -> void:
-	EDITOR_UI.fit(self)
-	_layout()
 
 
 func _layout() -> void:
 	var w: float = size.x
 	var h: float = size.y
 	if w < 100.0 or h < 100.0:
-		w = EDITOR_UI.DESIGN_SIZE.x
-		h = EDITOR_UI.DESIGN_SIZE.y
+		w = get_viewport_rect().size.x
+		h = get_viewport_rect().size.y
 
 	var top: Control = get_node_or_null("TopBar")
 	if top != null:
 		top.position = Vector2(0, 0)
-		top.size = Vector2(w, 68)
+		top.size = Vector2(w, 56)
 	var save: Control = get_node_or_null("TopBar/SaveBtn")
 	if save != null:
-		save.position = Vector2(w - 182, 14)
-		save.size = Vector2(166, 40)
+		save.position = Vector2(w - 150, 12)
+		save.size = Vector2(134, 32)
 	var reload: Control = get_node_or_null("TopBar/ReloadBtn")
 	if reload != null:
-		reload.position = Vector2(w - 310, 14)
-		reload.size = Vector2(118, 40)
+		reload.position = Vector2(w - 260, 12)
+		reload.size = Vector2(100, 32)
 	if _path_label != null:
-		_path_label.size = Vector2(maxf(200.0, w - 620.0), 24)
+		_path_label.size = Vector2(maxf(200.0, w - 520.0), 22)
 
-	var left_w: float = 384.0
 	var left: Control = get_node_or_null("LeftPanel")
 	if left != null:
-		left.position = Vector2(14, 78)
-		left.size = Vector2(left_w, h - 92)
+		left.position = Vector2(14, 66)
+		left.size = Vector2(356, h - 80)
 	if _list_scroll != null:
-		_list_scroll.size = Vector2(left_w - 16, h - 92 - 114)
+		_list_scroll.size = Vector2(340, h - 80 - 92)
 
 	var right: Control = get_node_or_null("PreviewPanel")
-	var right_w: float = 410.0
-	var panel_h: float = h - 92.0
+	var right_w: float = 390.0
 	if right != null:
-		right.position = Vector2(w - 14 - right_w, 78)
-		right.size = Vector2(right_w, panel_h)
-		_layout_preview_panel(panel_h)
+		right.position = Vector2(w - 14 - right_w, 66)
+		right.size = Vector2(right_w, h - 80)
 
 	var insp: Control = get_node_or_null("InspectorPanel")
-	var insp_x: float = 14.0 + left_w + 12.0
 	if insp != null:
-		insp.position = Vector2(insp_x, 78)
-		insp.size = Vector2(maxf(300.0, w - 14 - right_w - insp_x - 12), panel_h)
+		insp.position = Vector2(382, 66)
+		insp.size = Vector2(maxf(300.0, w - 14 - right_w - 382 - 12), h - 80)
 	if _inspector_scroll != null:
-		_inspector_scroll.size = insp.size - Vector2(20, 20)
+		_inspector_scroll.size = insp.size - Vector2(16, 16)
 
 	if _toast != null:
-		_toast.position = Vector2((w - _toast.size.x) * 0.5, h - 56)
-
-
-## 右栏随窗口高度伸缩：预览区吃掉剩余高度，按钮组和说明贴在底部。
-func _layout_preview_panel(panel_h: float) -> void:
-	var inner_w: float = 382.0
-	var info_h: float = 60.0
-	var info_y: float = panel_h - 14.0 - info_h
-	var row2_y: float = info_y - 8.0 - 36.0
-	var row1_y: float = row2_y - 6.0 - 36.0
-	if _preview_clip != null:
-		_preview_clip.position = Vector2(14, 52)
-		_preview_clip.size = Vector2(inner_w, maxf(120.0, row1_y - 10.0 - 52.0))
-		if _preview_placeholder != null:
-			_preview_placeholder.position = Vector2(20, _preview_clip.size.y * 0.5 - 30.0)
-			_preview_placeholder.size = Vector2(inner_w - 40.0, 60)
-	if _zoom_out_btn != null:
-		_zoom_out_btn.position = Vector2(14, row1_y)
-	if _zoom_label != null:
-		_zoom_label.position = Vector2(58, row1_y + 4.0)
-	if _zoom_in_btn != null:
-		_zoom_in_btn.position = Vector2(126, row1_y)
-	if _fit_btn != null:
-		_fit_btn.position = Vector2(172, row1_y)
-	if _open_in_browser_btn != null:
-		_open_in_browser_btn.position = Vector2(242, row1_y)
-	if _offset_preview_btn != null:
-		_offset_preview_btn.position = Vector2(14, row2_y)
-	if _region_preview_btn != null:
-		_region_preview_btn.position = Vector2(206, row2_y)
-	if _preview_info != null:
-		_preview_info.position = Vector2(14, info_y)
-		_preview_info.size = Vector2(inner_w, info_h)
+		_toast.position = Vector2((w - 400) * 0.5, h - 46)
 
 
 # ═══════════════════════════════════════
@@ -719,7 +674,7 @@ func _rebuild_list() -> void:
 func _make_row(entry: Dictionary) -> Control:
 	var path: String = str(entry.get("path", ""))
 	var row := Control.new()
-	row.custom_minimum_size = Vector2(0, 64)
+	row.custom_minimum_size = Vector2(0, 50)
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.gui_input.connect(_on_row_gui_input.bind(entry))
 
@@ -732,16 +687,16 @@ func _make_row(entry: Dictionary) -> Control:
 
 	var mark := ColorRect.new()
 	mark.color = C_ACCENT
-	mark.position = Vector2(0, 5)
-	mark.size = Vector2(4, 54)
+	mark.position = Vector2(0, 4)
+	mark.size = Vector2(3, 42)
 	mark.visible = path == _selected_path
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(mark)
 	_row_marks[path] = mark
 
 	var icon := TextureRect.new()
-	icon.position = Vector2(10, 8)
-	icon.size = Vector2(46, 46)
+	icon.position = Vector2(10, 6)
+	icon.size = Vector2(38, 38)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -750,9 +705,9 @@ func _make_row(entry: Dictionary) -> Control:
 		icon.texture = tex
 	row.add_child(icon)
 
-	var name_label := _label(str(entry.get("name", "")), 15, C_TEXT)
-	name_label.position = Vector2(64, 6)
-	name_label.size = Vector2(190, 30)
+	var name_label := _label(str(entry.get("name", "")), 14, C_TEXT)
+	name_label.position = Vector2(56, 5)
+	name_label.size = Vector2(200, 22)
 	name_label.clip_text = true
 	name_label.tooltip_text = path
 	row.add_child(name_label)
@@ -760,15 +715,15 @@ func _make_row(entry: Dictionary) -> Control:
 	var sub: String = str(entry.get("id", ""))
 	if sub.is_empty():
 		sub = str(entry.get("path", "")).replace("res://", "")
-	var sub_label := _label(sub, 12, C_MUTED)
-	sub_label.position = Vector2(64, 38)
-	sub_label.size = Vector2(190, 24)
+	var sub_label := _label(sub, 11, C_MUTED)
+	sub_label.position = Vector2(56, 28)
+	sub_label.size = Vector2(200, 18)
 	sub_label.clip_text = true
 	row.add_child(sub_label)
 
-	var kind_label := _label(str(KIND_SHORT.get(str(entry.get("kind", K_OTHER)), "其它")), 11, C_MUTED)
-	kind_label.position = Vector2(262, 10)
-	kind_label.size = Vector2(84, 24)
+	var kind_label := _label(str(KIND_SHORT.get(str(entry.get("kind", K_OTHER)), "其它")), 10, C_MUTED)
+	kind_label.position = Vector2(258, 6)
+	kind_label.size = Vector2(62, 16)
 	kind_label.tooltip_text = str(KIND_LABELS.get(str(entry.get("kind", K_OTHER)), "其它"))
 	kind_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(kind_label)
@@ -1097,7 +1052,7 @@ func _add_group(group_name: String, fields: Array) -> void:
 	head.text = "▾  " + group_name
 	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	head.focus_mode = Control.FOCUS_NONE
-	head.custom_minimum_size = Vector2(0, 40)
+	head.custom_minimum_size = Vector2(0, 30)
 	head.add_theme_font_override("font", _font)
 	head.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	head.add_theme_color_override("font_color", C_TEXT)
@@ -1133,7 +1088,7 @@ func _add_property_row(parent: VBoxContainer, prop: String) -> void:
 	row.add_child(hbox)
 
 	var name_label := _label(prop, 12, C_MUTED)
-	name_label.custom_minimum_size = Vector2(176, 0)
+	name_label.custom_minimum_size = Vector2(156, 0)
 	name_label.clip_text = true
 	name_label.tooltip_text = "%s\n类型：%s" % [prop, _type_name(int(info.get("type", 0)))]
 	if prop == "item_id":
@@ -1204,7 +1159,7 @@ func _build_editor(prop: String, info: Dictionary) -> Control:
 			if hint == PROPERTY_HINT_MULTILINE_TEXT:
 				var te := TextEdit.new()
 				te.text = str(value)
-				te.custom_minimum_size = Vector2(0, 108)
+				te.custom_minimum_size = Vector2(0, 84)
 				te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 				te.add_theme_font_override("font", _font)
 				te.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -1226,7 +1181,7 @@ func _build_editor(prop: String, info: Dictionary) -> Control:
 		TYPE_COLOR:
 			var cp := ColorPickerButton.new()
 			cp.color = value if value is Color else Color.WHITE
-			cp.custom_minimum_size = Vector2(110, 36)
+			cp.custom_minimum_size = Vector2(90, 30)
 			cp.edit_alpha = true
 			cp.color_changed.connect(func(c: Color): _set_prop(prop, c))
 			return cp
@@ -1319,7 +1274,7 @@ func _build_spin(prop: String, value: Variant, hint: int, hint_string: String, i
 	sb.step = 1.0 if is_int else 0.01
 	sb.allow_greater = true
 	sb.allow_lesser = true
-	sb.custom_minimum_size = Vector2(136, 36)
+	sb.custom_minimum_size = Vector2(120, 28)
 	if hint == PROPERTY_HINT_RANGE and not hint_string.is_empty():
 		var p: PackedStringArray = hint_string.split(",")
 		if p.size() >= 2:
@@ -1348,13 +1303,13 @@ func _build_vector2(prop: String, value: Variant) -> Control:
 	sx.max_value = 100000.0
 	sx.step = 1.0
 	sx.value = v.x
-	sx.custom_minimum_size = Vector2(100, 36)
+	sx.custom_minimum_size = Vector2(86, 28)
 	var sy := SpinBox.new()
 	sy.min_value = -100000.0
 	sy.max_value = 100000.0
 	sy.step = 1.0
 	sy.value = v.y
-	sy.custom_minimum_size = Vector2(100, 36)
+	sy.custom_minimum_size = Vector2(86, 28)
 	sx.value_changed.connect(func(x: float): _set_prop(prop, Vector2(x, sy.value)))
 	sy.value_changed.connect(func(y: float): _set_prop(prop, Vector2(sx.value, y)))
 	box.add_child(sx)
@@ -1381,7 +1336,7 @@ func _build_asset_row(prop: String, obj: Resource, mode: int) -> Control:
 	var thumb: TextureRect = null
 	if mode == MODE_TEXTURE:
 		thumb = TextureRect.new()
-		thumb.custom_minimum_size = Vector2(52, 52)
+		thumb.custom_minimum_size = Vector2(44, 44)
 		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		thumb.texture = obj as Texture2D
@@ -1401,13 +1356,13 @@ func _build_asset_row(prop: String, obj: Resource, mode: int) -> Control:
 	box.add_child(path_label)
 
 	var pick := _button("…", false)
-	pick.custom_minimum_size = Vector2(40, 36)
+	pick.custom_minimum_size = Vector2(30, 28)
 	pick.pressed.connect(func(): _open_browser_for_prop(prop, mode))
 	box.add_child(pick)
 
 	if mode == MODE_AUDIO:
 		var play := _button("▶", false)
-		play.custom_minimum_size = Vector2(40, 36)
+		play.custom_minimum_size = Vector2(30, 28)
 		play.pressed.connect(func():
 			if obj is AudioStream and obj != null:
 				var player := AudioStreamPlayer.new()
@@ -1418,7 +1373,7 @@ func _build_asset_row(prop: String, obj: Resource, mode: int) -> Control:
 		box.add_child(play)
 
 	var clear := _button("✕", false)
-	clear.custom_minimum_size = Vector2(40, 36)
+	clear.custom_minimum_size = Vector2(30, 28)
 	clear.pressed.connect(func(): _set_prop(prop, null))
 	box.add_child(clear)
 
@@ -1438,7 +1393,7 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 		for v: Variant in arr:
 			lines.append(str(v))
 		te.text = "\n".join(lines)
-		te.custom_minimum_size = Vector2(0, 92)
+		te.custom_minimum_size = Vector2(0, 74)
 		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 		te.add_theme_font_override("font", _font)
 		te.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -1523,19 +1478,19 @@ func _build_bullet_list_editor(arr: Array) -> Control:
 		summary.clip_text = true
 		row.add_child(summary)
 		var edit := _button("编辑", false)
-		edit.custom_minimum_size = Vector2(66, 34)
+		edit.custom_minimum_size = Vector2(52, 26)
 		edit.pressed.connect(func(): _open_bullet_editor(bd, idx))
 		row.add_child(edit)
 		var up := _button("↑", false)
-		up.custom_minimum_size = Vector2(36, 34)
+		up.custom_minimum_size = Vector2(28, 26)
 		up.pressed.connect(func(): _move_bullet(idx, -1))
 		row.add_child(up)
 		var down := _button("↓", false)
-		down.custom_minimum_size = Vector2(36, 34)
+		down.custom_minimum_size = Vector2(28, 26)
 		down.pressed.connect(func(): _move_bullet(idx, 1))
 		row.add_child(down)
 		var del := _button("删", false)
-		del.custom_minimum_size = Vector2(42, 34)
+		del.custom_minimum_size = Vector2(32, 26)
 		del.pressed.connect(func(): _delete_bullet(idx))
 		row.add_child(del)
 		box.add_child(row)
@@ -1607,7 +1562,7 @@ func _delete_bullet(index: int) -> void:
 func _open_bullet_editor(bd: BulletData, index: int) -> void:
 	if _bullet_overlay != null:
 		return
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1849,7 +1804,7 @@ func _bullet_field_control(bd: BulletData, prop: String, info: Dictionary) -> Co
 		te.text_submitted.connect(func(_t: String): apply_tex.call())
 		te.focus_exited.connect(func(): apply_tex.call())
 		var pick := _button("…", false)
-		pick.custom_minimum_size = Vector2(40, 34)
+		pick.custom_minimum_size = Vector2(34, 26)
 		pick.pressed.connect(func():
 			_open_browser(MODE_TEXTURE, te.text, func(path: String):
 				te.text = path
@@ -1895,7 +1850,7 @@ func _build_dict_editor(prop: String, dict: Dictionary) -> Control:
 	box.add_child(summary)
 	var editable: bool = _dict_is_json_editable(dict)
 	var btn := _button("编辑…", false)
-	btn.custom_minimum_size = Vector2(78, 36)
+	btn.custom_minimum_size = Vector2(64, 28)
 	btn.disabled = not editable
 	if not editable:
 		btn.tooltip_text = "字典里的值类型不一致或无法用 JSON / 行式编辑器表示，请在 Godot 检查器编辑"
@@ -2052,12 +2007,12 @@ func _build_generic_dict_editor(prop: String, dict: Dictionary, ti: Dictionary) 
 	box.add_child(summary)
 	if prop.ends_with("_offsets"):
 		var pv := _button("预览", false)
-		pv.custom_minimum_size = Vector2(66, 36)
+		pv.custom_minimum_size = Vector2(52, 28)
 		pv.tooltip_text = "可视化调整偏移（拖黄点 / 武器图）"
 		pv.pressed.connect(func(): _open_offset_preview(prop))
 		box.add_child(pv)
 	var btn := _button("编辑…", false)
-	btn.custom_minimum_size = Vector2(78, 36)
+	btn.custom_minimum_size = Vector2(64, 28)
 	btn.pressed.connect(func(): _open_generic_dict_dialog(prop, dict, ti))
 	box.add_child(btn)
 	return box
@@ -2075,7 +2030,7 @@ func _build_texture_dict_editor(prop: String, dict: Dictionary) -> Control:
 		summary.tooltip_text = "\n".join(keys)
 	box.add_child(summary)
 	var btn := _button("编辑…", false)
-	btn.custom_minimum_size = Vector2(78, 36)
+	btn.custom_minimum_size = Vector2(64, 28)
 	btn.pressed.connect(func(): _open_texture_dict_dialog(prop, dict))
 	box.add_child(btn)
 	return box
@@ -2388,7 +2343,7 @@ func _on_preview_gui_input(event: InputEvent) -> void:
 func _open_filter() -> void:
 	if _filter_overlay != null:
 		return
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2403,13 +2358,13 @@ func _open_filter() -> void:
 
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
-	panel.size = Vector2(520, 640)
+	panel.size = Vector2(470, 590)
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
 
 	var title := _label("筛选资源", 18, C_TEXT)
-	title.position = Vector2(20, 16)
-	title.size = Vector2(320, 34)
+	title.position = Vector2(18, 14)
+	title.size = Vector2(300, 28)
 	panel.add_child(title)
 
 	var counts: Dictionary = {}
@@ -2418,49 +2373,49 @@ func _open_filter() -> void:
 		counts[k] = int(counts.get(k, 0)) + 1
 
 	var checks: Dictionary = {}
-	var y: float = 64.0
+	var y: float = 56.0
 	for k: String in KIND_ORDER:
 		var cb := CheckBox.new()
 		cb.text = str(KIND_LABELS.get(k, k))
 		cb.button_pressed = bool(_filter.get(k, true))
-		cb.position = Vector2(22, y)
-		cb.size = Vector2(360, 36)
+		cb.position = Vector2(20, y)
+		cb.size = Vector2(300, 28)
 		cb.add_theme_font_override("font", _font)
 		cb.add_theme_font_size_override("font_size", EDITOR_UI.fs(14))
 		panel.add_child(cb)
 		checks[k] = cb
 		var cnt := _label("(%d)" % int(counts.get(k, 0)), 12, C_MUTED)
-		cnt.position = Vector2(410, y + 6)
-		cnt.size = Vector2(86, 26)
+		cnt.position = Vector2(360, y + 5)
+		cnt.size = Vector2(80, 20)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		panel.add_child(cnt)
-		y += 44.0
+		y += 38.0
 
 	var all_btn := _button("全选", false)
 	all_btn.position = Vector2(20, y + 8)
-	all_btn.size = Vector2(86, 40)
+	all_btn.size = Vector2(80, 30)
 	all_btn.pressed.connect(func():
 		for k: String in checks.keys():
 			(checks[k] as CheckBox).button_pressed = true)
 	panel.add_child(all_btn)
 
 	var none_btn := _button("全不选", false)
-	none_btn.position = Vector2(114, y + 8)
-	none_btn.size = Vector2(86, 40)
+	none_btn.position = Vector2(108, y + 8)
+	none_btn.size = Vector2(80, 30)
 	none_btn.pressed.connect(func():
 		for k: String in checks.keys():
 			(checks[k] as CheckBox).button_pressed = false)
 	panel.add_child(none_btn)
 
 	var cancel := _button("取消", false)
-	cancel.position = Vector2(208, y + 8)
-	cancel.size = Vector2(86, 40)
+	cancel.position = Vector2(190, y + 8)
+	cancel.size = Vector2(80, 30)
 	cancel.pressed.connect(func(): overlay.queue_free(); _filter_overlay = null)
 	panel.add_child(cancel)
 
 	var apply := _button("应用", true)
-	apply.position = Vector2(302, y + 8)
-	apply.size = Vector2(198, 40)
+	apply.position = Vector2(300, y + 8)
+	apply.size = Vector2(150, 30)
 	apply.pressed.connect(func():
 		for k: String in checks.keys():
 			_filter[k] = (checks[k] as CheckBox).button_pressed
@@ -2477,7 +2432,7 @@ func _open_filter() -> void:
 func _open_json_dialog(prop: String, dict: Dictionary) -> void:
 	if _json_overlay != null:
 		return
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2491,18 +2446,18 @@ func _open_json_dialog(prop: String, dict: Dictionary) -> void:
 
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
-	panel.size = Vector2(800, 640)
+	panel.size = Vector2(760, 600)
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
 
 	var title := _label("编辑字典：%s" % prop, 16, C_TEXT)
-	title.position = Vector2(20, 16)
-	title.size = Vector2(680, 32)
+	title.position = Vector2(18, 14)
+	title.size = Vector2(600, 26)
 	panel.add_child(title)
 
 	var text := TextEdit.new()
-	text.position = Vector2(20, 56)
-	text.size = Vector2(760, 486)
+	text.position = Vector2(18, 48)
+	text.size = Vector2(724, 470)
 	text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	text.add_theme_font_override("font", _font)
 	text.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -2510,19 +2465,19 @@ func _open_json_dialog(prop: String, dict: Dictionary) -> void:
 	panel.add_child(text)
 
 	var err_label := _label("", 12, C_ERR)
-	err_label.position = Vector2(20, 550)
-	err_label.size = Vector2(540, 28)
+	err_label.position = Vector2(18, 526)
+	err_label.size = Vector2(500, 20)
 	panel.add_child(err_label)
 
 	var cancel := _button("取消", false)
-	cancel.position = Vector2(530, 586)
-	cancel.size = Vector2(106, 40)
+	cancel.position = Vector2(500, 550)
+	cancel.size = Vector2(100, 32)
 	cancel.pressed.connect(func(): overlay.queue_free(); _json_overlay = null)
 	panel.add_child(cancel)
 
 	var apply := _button("应用", true)
-	apply.position = Vector2(648, 586)
-	apply.size = Vector2(132, 40)
+	apply.position = Vector2(620, 550)
+	apply.size = Vector2(122, 32)
 	apply.pressed.connect(func():
 		var parsed: Variant = JSON.parse_string(text.text)
 		if not (parsed is Dictionary):
@@ -2575,7 +2530,7 @@ func _json_to_dict(parsed: Dictionary, original: Dictionary) -> Dictionary:
 func _open_texture_dict_dialog(prop: String, dict: Dictionary) -> void:
 	if _texture_dict_overlay != null:
 		return
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2691,12 +2646,12 @@ func _add_texture_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 		key_text: String, tex: Texture2D) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	row.custom_minimum_size = Vector2(0, 64)
+	row.custom_minimum_size = Vector2(0, 52)
 	list.add_child(row)
 
 	var key_edit := LineEdit.new()
 	key_edit.text = key_text
-	key_edit.custom_minimum_size = Vector2(170, 38)
+	key_edit.custom_minimum_size = Vector2(150, 30)
 	key_edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	key_edit.placeholder_text = "如 Pistol / Melee"
 	key_edit.add_theme_font_override("font", _font)
@@ -2706,7 +2661,7 @@ func _add_texture_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	var menu := MenuButton.new()
 	menu.text = "▾"
 	menu.tooltip_text = "从项目里出现过的 weapon_state_name 选择"
-	menu.custom_minimum_size = Vector2(40, 38)
+	menu.custom_minimum_size = Vector2(32, 30)
 	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu.add_theme_font_override("font", _font)
 	menu.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -2723,7 +2678,7 @@ func _add_texture_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	row.add_child(menu)
 
 	var thumb := TextureRect.new()
-	thumb.custom_minimum_size = Vector2(54, 54)
+	thumb.custom_minimum_size = Vector2(48, 48)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumb.texture = tex
@@ -2737,19 +2692,19 @@ func _add_texture_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	row.add_child(path_label)
 
 	var pick := _button("…", false)
-	pick.custom_minimum_size = Vector2(38, 38)
+	pick.custom_minimum_size = Vector2(30, 30)
 	pick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pick.tooltip_text = "打开项目图像浏览器"
 	row.add_child(pick)
 
 	var clear := _button("✕", false)
-	clear.custom_minimum_size = Vector2(38, 38)
+	clear.custom_minimum_size = Vector2(30, 30)
 	clear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	clear.tooltip_text = "清除贴图（保留键）"
 	row.add_child(clear)
 
 	var del := _button("−", false)
-	del.custom_minimum_size = Vector2(38, 38)
+	del.custom_minimum_size = Vector2(30, 30)
 	del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	del.tooltip_text = "删除这一项"
 	row.add_child(del)
@@ -2803,7 +2758,7 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary) -
 		info["step_key"] = true
 		info["step_count"] = _weapon_step_count(prop)
 		info["char_ids"] = _player_ids_for_step_key()
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3064,7 +3019,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	var kind: String = str(info.get("kind", DV_STRING))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	row.custom_minimum_size = Vector2(0, 64)
+	row.custom_minimum_size = Vector2(0, 50)
 	list.add_child(row)
 
 	var key_ctrl: Control = null
@@ -3081,7 +3036,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 			if not chars.has(cid):
 				chars.append(cid)
 		var char_opt := OptionButton.new()
-		char_opt.custom_minimum_size = Vector2(150, 38)
+		char_opt.custom_minimum_size = Vector2(132, 30)
 		char_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		char_opt.add_theme_font_override("font", _font)
 		char_opt.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
@@ -3091,7 +3046,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 			if chars[i] == cur_char:
 				char_opt.select(i)
 		var step_opt := OptionButton.new()
-		step_opt.custom_minimum_size = Vector2(110, 38)
+		step_opt.custom_minimum_size = Vector2(96, 30)
 		step_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		step_opt.add_theme_font_override("font", _font)
 		step_opt.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
@@ -3110,7 +3065,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 		ks.max_value = 999999
 		ks.step = 1
 		ks.value = int(key_val)
-		ks.custom_minimum_size = Vector2(140, 38)
+		ks.custom_minimum_size = Vector2(120, 30)
 		ks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ks.add_theme_font_override("font", _font)
 		ks.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
@@ -3119,7 +3074,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 		var ke := LineEdit.new()
 		ke.text = str(key_val)
 		ke.placeholder_text = "键（如 nobita）"
-		ke.custom_minimum_size = Vector2(170, 38)
+		ke.custom_minimum_size = Vector2(150, 30)
 		ke.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ke.add_theme_font_override("font", _font)
 		ke.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -3129,7 +3084,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 			var menu := MenuButton.new()
 			menu.text = "▾"
 			menu.tooltip_text = "从项目里的角色 id 选择"
-			menu.custom_minimum_size = Vector2(38, 38)
+			menu.custom_minimum_size = Vector2(30, 30)
 			menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			menu.add_theme_font_override("font", _font)
 			menu.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
@@ -3161,7 +3116,7 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	rows.append(entry)
 
 	var del := _button("−", false)
-	del.custom_minimum_size = Vector2(38, 38)
+	del.custom_minimum_size = Vector2(30, 30)
 	del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	del.tooltip_text = "删除这一项"
 	del.pressed.connect(func():
@@ -3260,7 +3215,7 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 			sx.max_value = 99999.0
 			sx.step = 0.1
 			sx.value = v.x
-			sx.custom_minimum_size = Vector2(112, 38)
+			sx.custom_minimum_size = Vector2(100, 30)
 			sx.add_theme_font_override("font", _font)
 			sx.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 			var sy := SpinBox.new()
@@ -3268,7 +3223,7 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 			sy.max_value = 99999.0
 			sy.step = 0.1
 			sy.value = v.y
-			sy.custom_minimum_size = Vector2(112, 38)
+			sy.custom_minimum_size = Vector2(100, 30)
 			sy.add_theme_font_override("font", _font)
 			sy.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 			var lx := _label("x", 11, C_MUTED)
@@ -3284,7 +3239,7 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 		DV_COLOR:
 			var cp := ColorPickerButton.new()
 			cp.color = val if val is Color else Color.WHITE
-			cp.custom_minimum_size = Vector2(156, 38)
+			cp.custom_minimum_size = Vector2(140, 30)
 			cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row["value"] = cp
 			return cp
@@ -3294,7 +3249,7 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var tex: Texture2D = val as Texture2D
 			var thumb := TextureRect.new()
-			thumb.custom_minimum_size = Vector2(50, 50)
+			thumb.custom_minimum_size = Vector2(42, 42)
 			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			thumb.texture = tex
@@ -3304,9 +3259,9 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 			path_label.mouse_filter = Control.MOUSE_FILTER_PASS
 			path_label.tooltip_text = "" if tex == null else tex.resource_path
 			var pick := _button("…", false)
-			pick.custom_minimum_size = Vector2(38, 38)
+			pick.custom_minimum_size = Vector2(30, 30)
 			var clear := _button("✕", false)
-			clear.custom_minimum_size = Vector2(38, 38)
+			clear.custom_minimum_size = Vector2(30, 30)
 			box.add_child(thumb)
 			box.add_child(path_label)
 			box.add_child(pick)
@@ -3342,7 +3297,7 @@ func _make_dict_value_control(kind: String, val: Variant, info: Dictionary,
 			summary.clip_text = true
 			summary.mouse_filter = Control.MOUSE_FILTER_PASS
 			var edit := _button("编辑…", false)
-			edit.custom_minimum_size = Vector2(78, 38)
+			edit.custom_minimum_size = Vector2(64, 30)
 			edit.disabled = res == null
 			box.add_child(summary)
 			box.add_child(edit)
@@ -3412,7 +3367,7 @@ func _open_resource_dialog(display_name: String, res: Resource, on_ok: Callable)
 				TYPE_VECTOR2, TYPE_COLOR, TYPE_OBJECT]:
 			fields.append(p)
 
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var panel_h: float = clampf(170.0 + float(fields.size()) * 66.0, 280.0, 780.0)
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3566,7 +3521,7 @@ func _make_resource_field_editor(res: Resource, prop: String, info: Dictionary) 
 			sx.max_value = 99999.0
 			sx.step = 0.1
 			sx.value = v.x
-			sx.custom_minimum_size = Vector2(136, 38)
+			sx.custom_minimum_size = Vector2(120, 30)
 			sx.add_theme_font_override("font", _font)
 			sx.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 			var sy := SpinBox.new()
@@ -3574,7 +3529,7 @@ func _make_resource_field_editor(res: Resource, prop: String, info: Dictionary) 
 			sy.max_value = 99999.0
 			sy.step = 0.1
 			sy.value = v.y
-			sy.custom_minimum_size = Vector2(136, 38)
+			sy.custom_minimum_size = Vector2(120, 30)
 			sy.add_theme_font_override("font", _font)
 			sy.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 			box.add_child(_label("x", 11, C_MUTED))
@@ -3589,7 +3544,7 @@ func _make_resource_field_editor(res: Resource, prop: String, info: Dictionary) 
 		TYPE_COLOR:
 			var cp := ColorPickerButton.new()
 			cp.color = value if value is Color else Color.WHITE
-			cp.custom_minimum_size = Vector2(176, 38)
+			cp.custom_minimum_size = Vector2(160, 30)
 			cp.color_changed.connect(func(c: Color): res.set(prop, c))
 			return cp
 		TYPE_OBJECT:
@@ -3600,7 +3555,7 @@ func _make_resource_field_editor(res: Resource, prop: String, info: Dictionary) 
 			box.add_theme_constant_override("separation", 6)
 			var tex: Texture2D = value as Texture2D
 			var thumb := TextureRect.new()
-			thumb.custom_minimum_size = Vector2(50, 50)
+			thumb.custom_minimum_size = Vector2(42, 42)
 			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			thumb.texture = tex
@@ -3609,9 +3564,9 @@ func _make_resource_field_editor(res: Resource, prop: String, info: Dictionary) 
 			path_label.clip_text = true
 			path_label.mouse_filter = Control.MOUSE_FILTER_PASS
 			var pick := _button("…", false)
-			pick.custom_minimum_size = Vector2(38, 38)
+			pick.custom_minimum_size = Vector2(30, 30)
 			var clear := _button("✕", false)
-			clear.custom_minimum_size = Vector2(38, 38)
+			clear.custom_minimum_size = Vector2(30, 30)
 			box.add_child(thumb)
 			box.add_child(path_label)
 			box.add_child(pick)
@@ -3795,7 +3750,7 @@ func _offset_preview_row(text: String, ctrl: Control) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var l := _label(text, 12, C_MUTED)
-	l.custom_minimum_size = Vector2(104, 0)
+	l.custom_minimum_size = Vector2(92, 0)
 	h.add_child(l)
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(ctrl)
@@ -3980,7 +3935,7 @@ func _open_offset_preview(focus_prop: String = "") -> void:
 		"second": focus_second,
 	}
 
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -4099,7 +4054,7 @@ func _open_offset_preview(focus_prop: String = "") -> void:
 	var second_box := HBoxContainer.new()
 	second_box.add_theme_constant_override("separation", 8)
 	var second_label := _label("第二击素材", 12, C_MUTED)
-	second_label.custom_minimum_size = Vector2(104, 0)
+	second_label.custom_minimum_size = Vector2(92, 0)
 	second_box.add_child(second_label)
 	var second_check := CheckBox.new()
 	second_check.button_pressed = false
@@ -4117,7 +4072,7 @@ func _open_offset_preview(focus_prop: String = "") -> void:
 	var scope_box := HBoxContainer.new()
 	scope_box.add_theme_constant_override("separation", 8)
 	var scope_label := _label("按步号分别设置", 12, C_MUTED)
-	scope_label.custom_minimum_size = Vector2(104, 0)
+	scope_label.custom_minimum_size = Vector2(92, 0)
 	scope_box.add_child(scope_label)
 	var scope_check := CheckBox.new()
 	scope_check.button_pressed = true
@@ -4282,7 +4237,7 @@ func _open_region_preview(focus_mode: String = "") -> void:
 	var state: Dictionary = {"mode": mode, "char_id": cid, "direction": 0, "frame": 1,
 		"bullet_index": 0}
 
-	var vp: Vector2 = size
+	var vp: Vector2 = get_viewport_rect().size
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
