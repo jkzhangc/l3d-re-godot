@@ -39,6 +39,12 @@ func _ready() -> void:
 	print("      文件=%s 帧数=%d fps=%.1f" % [original_path.get_file(), seq_len, data.fps])
 
 	print("=== 2) 点格子换当前帧 ===")
+	## 现有动画都带 cell_data，载入后「多格」默认开启（点格子只选中图案、不改帧）。
+	## 本节验证单格模式的「点格子换帧」，先关掉多格。
+	var multi: CheckBox = editor.get("_multi_check")
+	if multi != null and multi.button_pressed:
+		multi.button_pressed = false
+		await get_tree().process_frame
 	var sel: int = int(editor.get("_sel_frame"))
 	var old_pat: int = data.frame_sequence[sel]
 	var sheet = editor.get("_sheet")

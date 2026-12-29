@@ -38,6 +38,9 @@ const WINDOW_BG_PATH := "res://art/System/Window background color.png"
 const WINDOW_FRAME_PATH := "res://art/System/Window frame.png"
 const ARROW_UP_PATH := "res://art/System/arrow_up.png"
 const ARROW_DOWN_PATH := "res://art/System/arrow_down.png"
+## 选中框与单人「选择战役」同款：窗口光标框 + 两帧闪烁。
+const CURSOR_FRAME_PATH := "res://art/System/Frames for command cursor 2 types (each 32 x 32).png"
+const CURSOR_BLINK_INTERVAL: float = 0.3
 
 # ── 字号（像素字体铁律：只能是 12 的整倍）──
 const FONT_TITLE: int = 36
@@ -76,7 +79,9 @@ var _visible: int = VISIBLE_ROWS
 var _cells: Array[Control] = []      ## 每行的容器（与槽位一一对应，20 个）
 var _rows_root: Control = null       ## 滚动容器（整体上下平移）
 var _list_clip: Control = null       ## 裁剪框
-var _cursor_box: Panel = null
+var _cursor_frame: NinePatchRect = null
+var _cursor_atlas: Array[AtlasTexture] = []
+var _cursor_frame_idx: int = 0
 var _hint: Label = null
 var _arrow_up: TextureRect = null
 var _arrow_down: TextureRect = null
@@ -193,20 +198,20 @@ func _build() -> void:
 		_cells.append(cell)
 		Pointer.hit(cell, _click_slot.bind(i), _hover_slot.bind(i))
 
-	## 光标框：白色描边（与视频里的选中框一致），套在「档案 N」外面 → 必须挂在
-	## _rows_root 下，才能随列表一起滚动。
-	_cursor_box = Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.10)
-	sb.border_color = Color(1, 1, 1, 0.95)
-	sb.set_border_width_all(2)
-	sb.corner_radius_top_left = 3
-	sb.corner_radius_top_right = 3
-	sb.corner_radius_bottom_left = 3
-	sb.corner_radius_bottom_right = 3
-	_cursor_box.add_theme_stylebox_override("panel", sb)
-	_cursor_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rows_root.add_child(_cursor_box)
+	## 光标框：与单人「选择战役」同款（窗口光标框，套住整行），随列表一起滚动。
+	_cursor_frame = NinePatchRect.new()
+	_cursor_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cursor_frame.patch_margin_left = 16
+	_cursor_frame.patch_margin_top = 16
+	_cursor_frame.patch_margin_right = 16
+	_cursor_frame.patch_margin_bottom = 16
+	_cursor_frame.axis_stretch_horizontal = 1
+	_cursor_frame.axis_stretch_vertical = 1
+	_create_cursor_frames()
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[0]) \
+		if not _cursor_atlas.is_empty() else null
+	_rows_root.add_child(_cursor_frame)
+	_start_cursor_blink()
 
 	# ── 右侧滚动箭头（原作：列表右上 ▲ / 右下 ▼）──
 	_arrow_up = _make_arrow(ARROW_UP_PATH)
@@ -515,14 +520,42 @@ func _refresh_arrows() -> void:
 		_arrow_down.modulate = Color(1, 1, 1, 0.95 if more_down else 0.20)
 
 
+func _create_cursor_frames() -> void:
+	var src: Texture2D = load(CURSOR_FRAME_PATH) as Texture2D
+	if src == null:
+		return
+	for i: int in range(2):
+		var at := AtlasTexture.new()
+		at.atlas = src
+		at.region = Rect2(i * 64, 0, 64, 64)
+		at.filter_clip = true
+		_cursor_atlas.append(at)
+
+
+func _start_cursor_blink() -> void:
+	var timer := Timer.new()
+	timer.name = "CursorBlinkTimer"
+	timer.wait_time = CURSOR_BLINK_INTERVAL
+	timer.timeout.connect(_on_cursor_blink)
+	add_child(timer)
+	timer.start()
+
+
+func _on_cursor_blink() -> void:
+	if _cursor_atlas.is_empty() or _cursor_frame == null:
+		return
+	_cursor_frame_idx = 1 - _cursor_frame_idx
+	_cursor_frame.texture = Global.window_skin.cursor(_cursor_frame, _cursor_atlas[_cursor_frame_idx])
+
+
 func _refresh_cursor() -> void:
-	if _cursor_box == null or _cursor >= _cells.size():
+	if _cursor_frame == null or _cursor >= _cells.size():
 		return
 	var c: Control = _cells[_cursor]
-	var hp: Vector2 = c.get_meta("head_pos", Vector2(16, 6))
-	var hw: float = float(c.get_meta("head_w", 160.0))
-	_cursor_box.position = c.position + hp + Vector2(-8.0, -4.0)
-	_cursor_box.size = Vector2(hw + 16.0, 54.0)
+	## 整行外框（上下各留 3px 呼吸），与单人「选择战役」光标同款，随列表滚动。
+	_cursor_frame.position = c.position + Vector2(0.0, -3.0)
+	_cursor_frame.size = c.size + Vector2(0.0, 6.0)
+	_rows_root.move_child(_cursor_frame, _rows_root.get_child_count() - 1)
 
 
 func _close() -> void:

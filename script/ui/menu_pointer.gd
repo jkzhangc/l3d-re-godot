@@ -38,6 +38,8 @@ static func action(parent: Node, callback: Callable, caption := "返回") -> But
 	var button := UI.button(parent, caption, callback)
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(120, 44)
+	## 与标题菜单 / 联机大厅统一：常态透明底灰字 + 上下灰边，悬停亮红条。
+	UI.apply_title_button(button, 24, false, HORIZONTAL_ALIGNMENT_CENTER, 8.0)
 	button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	button.offset_left = -152
 	button.offset_right = -32

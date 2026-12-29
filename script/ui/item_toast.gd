@@ -22,11 +22,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root.visible = false
 	_label.add_theme_color_override("font_color", C_TEXT)
-	_label.add_theme_font_size_override("font_size", 20)
+	_label.add_theme_font_size_override("font_size", 24)
 	var g: Node = get_node_or_null("/root/Global")
 	if g != null:
 		if g.has_method("apply_hint_font"):
-			g.call("apply_hint_font", _label, 20)
+			g.call("apply_hint_font", _label, 24)
 		if g.has_method("apply_text_shadow"):
 			g.call("apply_text_shadow", _label)
 

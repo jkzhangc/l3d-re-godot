@@ -28,6 +28,7 @@ const BEGIN_MARK := "# ==== STORY_DATA_BEGIN ===="
 const END_MARK := "# ==== STORY_DATA_END ===="
 const BROWSER := preload("res://script/tools/asset_browser.gd")
 const CATALOG := preload("res://script/character_catalog.gd")
+const EDITOR_UI := preload("res://script/tools/editor_ui.gd")
 
 const C_BG := Color("#1e1e1e")
 const C_PANEL := Color("#252526")
@@ -56,9 +57,16 @@ var _safehouse_editor: Control = null
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
+	_font = EDITOR_UI.system_font()
+	theme = EDITOR_UI.make_theme(15)
+	EDITOR_UI.fit(self)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_build_ui()
 	_reload()
+
+
+func _on_viewport_size_changed() -> void:
+	EDITOR_UI.fit(self)
 
 
 # ═══════════════════════════════════════
@@ -107,13 +115,13 @@ func _build_ui() -> void:
 	_search = LineEdit.new()
 	_search.placeholder_text = "搜索 key / NPC 名"
 	_search.add_theme_font_override("font", _font)
-	_search.add_theme_font_size_override("font_size", 13)
+	_search.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	_search.text_changed.connect(func(_t: String): _rebuild_list())
 	left.add_child(_search)
 	_list = ItemList.new()
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.add_theme_font_override("font", _font)
-	_list.add_theme_font_size_override("font_size", 13)
+	_list.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	_list.item_selected.connect(_on_list_selected)
 	left.add_child(_list)
 
@@ -150,7 +158,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 	var out := Label.new()
 	out.text = text
 	out.add_theme_font_override("font", _font)
-	out.add_theme_font_size_override("font_size", size)
+	out.add_theme_font_size_override("font_size", EDITOR_UI.fs(size))
 	out.add_theme_color_override("font_color", color)
 	return out
 
@@ -166,7 +174,7 @@ func _button(text: String, action: Callable) -> Button:
 	out.text = text
 	out.focus_mode = Control.FOCUS_NONE
 	out.add_theme_font_override("font", _font)
-	out.add_theme_font_size_override("font_size", 13)
+	out.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	out.custom_minimum_size = Vector2(0, 30)
 	out.add_theme_stylebox_override("normal", _panel_sb(C_PANEL2, C_BORDER, 3))
 	out.add_theme_stylebox_override("hover", _panel_sb(Color("#343438"), C_BORDER, 3))
@@ -177,8 +185,8 @@ func _button(text: String, action: Callable) -> Button:
 
 func _small_button(text: String, action: Callable) -> Button:
 	var out := _button(text, action)
-	out.custom_minimum_size = Vector2(0, 24)
-	out.add_theme_font_size_override("font_size", 11)
+	out.custom_minimum_size = Vector2(0, 34)
+	out.add_theme_font_size_override("font_size", EDITOR_UI.fs(11))
 	return out
 
 
@@ -205,7 +213,7 @@ func _section(title: String) -> VBoxContainer:
 	var head := Label.new()
 	head.text = title
 	head.add_theme_font_override("font", _font)
-	head.add_theme_font_size_override("font_size", 13)
+	head.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	head.add_theme_color_override("font_color", C_ACCENT)
 	outer.add_child(head)
 	var body := VBoxContainer.new()
@@ -424,7 +432,7 @@ func _add_text_field(parent: VBoxContainer, label_text: String, value: String,
 	le.placeholder_text = hint
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	le.add_theme_font_override("font", _font)
-	le.add_theme_font_size_override("font_size", 13)
+	le.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	row.add_child(le)
 	var last: String = value
 	var commit := func():
@@ -601,7 +609,7 @@ func _build_page_step(card: VBoxContainer, entry: Dictionary) -> void:
 	speaker.text = str(entry.get("speaker", ""))
 	speaker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speaker.add_theme_font_override("font", _font)
-	speaker.add_theme_font_size_override("font_size", 12)
+	speaker.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	sp_row.add_child(speaker)
 	var speaker_last: String = speaker.text
 	speaker.text_changed.connect(func(t: String):
@@ -616,7 +624,7 @@ func _build_page_step(card: VBoxContainer, entry: Dictionary) -> void:
 	lines_edit.custom_minimum_size = Vector2(0, 62)
 	lines_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	lines_edit.add_theme_font_override("font", _font)
-	lines_edit.add_theme_font_size_override("font_size", 12)
+	lines_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	var lines: Variant = entry.get("lines", [])
 	if lines is Array:
 		var parts: Array[String] = []
@@ -644,7 +652,7 @@ func _build_page_step(card: VBoxContainer, entry: Dictionary) -> void:
 	portrait_edit.placeholder_text = "留空 = 无头像；可点 … 选贴图"
 	portrait_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	portrait_edit.add_theme_font_override("font", _font)
-	portrait_edit.add_theme_font_size_override("font_size", 12)
+	portrait_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	portrait_row.add_child(portrait_edit)
 	var apply_portrait := func():
 		var t: String = portrait_edit.text.strip_edges()
@@ -696,7 +704,7 @@ func _build_sound_step(card: VBoxContainer, entry: Dictionary) -> void:
 	path_edit.placeholder_text = "res://sound/xxx.ogg"
 	path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	path_edit.add_theme_font_override("font", _font)
-	path_edit.add_theme_font_size_override("font_size", 12)
+	path_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	path_row.add_child(path_edit)
 	var apply_path := func():
 		entry["path"] = path_edit.text.strip_edges()
@@ -721,7 +729,7 @@ func _build_sound_step(card: VBoxContainer, entry: Dictionary) -> void:
 	volume.set_value_no_signal(float(entry.get("volume_db", 0.0)))
 	volume.custom_minimum_size = Vector2(100, 0)
 	volume.add_theme_font_override("font", _font)
-	volume.add_theme_font_size_override("font_size", 12)
+	volume.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	volume.value_changed.connect(func(v: float):
 		entry["volume_db"] = v
 		_mark_dirty())
@@ -736,7 +744,7 @@ func _build_sound_step(card: VBoxContainer, entry: Dictionary) -> void:
 	pitch.set_value_no_signal(float(entry.get("pitch", 1.0)))
 	pitch.custom_minimum_size = Vector2(100, 0)
 	pitch.add_theme_font_override("font", _font)
-	pitch.add_theme_font_size_override("font_size", 12)
+	pitch.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 	pitch.value_changed.connect(func(v: float):
 		entry["pitch"] = v
 		_mark_dirty())
@@ -812,7 +820,7 @@ func _build_container_step(card: VBoxContainer, entry: Dictionary, depth: int, h
 		name_edit.placeholder_text = "例：のび太"
 		name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_edit.add_theme_font_override("font", _font)
-		name_edit.add_theme_font_size_override("font_size", 12)
+		name_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 		row.add_child(name_edit)
 		var last: String = name_edit.text
 		var commit := func():

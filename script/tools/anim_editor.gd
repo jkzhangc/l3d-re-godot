@@ -26,6 +26,7 @@ const FRAME_STRIP_SCRIPT := preload("res://script/tools/anim_frame_strip.gd")
 const CELL_OVERLAY_SCRIPT := preload("res://script/tools/anim_cell_overlay.gd")
 const ASSET_BROWSER := preload("res://script/tools/asset_browser.gd")
 const SPRITE_SCRIPT := preload("res://script/vx_anim_sprite.gd")
+const EDITOR_UI := preload("res://script/tools/editor_ui.gd")
 
 const ANIM_DIR := "res://anim"
 
@@ -91,7 +92,9 @@ var _preview_drag_origin: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = EDITOR_UI.make_theme(16)
+	EDITOR_UI.fit(self)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_build_ui()
 	_scan_files()
 	## 允许命令行指定要打开的动画：godot --path . res://scene/anim_editor.tscn -- <res://...tscn>
@@ -104,6 +107,10 @@ func _ready() -> void:
 		_load_file(start)
 	elif not _file_paths.is_empty():
 		_load_file(_file_paths[0])
+
+
+func _on_viewport_size_changed() -> void:
+	EDITOR_UI.fit(self)
 
 
 func _process(_delta: float) -> void:
@@ -157,7 +164,7 @@ func _build_top_bar() -> Control:
 	_title = Label.new()
 	_title.text = "动画编辑器"
 	_title.add_theme_color_override("font_color", C_ACCENT)
-	_title.add_theme_font_size_override("font_size", 20)
+	_title.add_theme_font_size_override("font_size", EDITOR_UI.fs(20))
 	_title.custom_minimum_size = Vector2(128, 0)
 	h.add_child(_title)
 
@@ -184,7 +191,7 @@ func _build_top_bar() -> Control:
 
 	_status = Label.new()
 	_status.add_theme_color_override("font_color", C_MUTED)
-	_status.add_theme_font_size_override("font_size", 14)
+	_status.add_theme_font_size_override("font_size", EDITOR_UI.fs(14))
 	## 状态栏吃掉剩余宽度并允许裁剪：否则长路径会把标题挤到文件下拉框底下。
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true

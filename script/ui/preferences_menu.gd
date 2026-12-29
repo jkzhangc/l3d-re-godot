@@ -47,7 +47,9 @@ func _ready() -> void:
 	_status = UI.label(head, "", 24, UI.GOLD)
 	_apply_button = UI.button(head, "  应用并保存  ", _apply_and_save)
 	_apply_button.focus_mode = FOCUS_NONE
-	UI.button(head, "  返回  ", _back).focus_mode = FOCUS_NONE
+	var back := UI.button(head, "  返回  ", _back)
+	back.focus_mode = FOCUS_NONE
+	UI.apply_title_button(back, 24, false, HORIZONTAL_ALIGNMENT_CENTER, 8.0)
 	var tabs := HBoxContainer.new()
 	box.add_child(tabs)
 	for i in TABS.size():

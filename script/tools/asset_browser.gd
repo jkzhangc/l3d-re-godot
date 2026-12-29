@@ -17,6 +17,8 @@ signal closed
 
 enum Mode { TEXTURE, AUDIO, SCENE, RESOURCE }
 
+const EDITOR_UI := preload("res://script/tools/editor_ui.gd")
+
 const IMG_EXTS: Array[String] = ["png", "jpg", "jpeg", "svg", "webp"]
 const AUDIO_EXTS: Array[String] = ["ogg", "wav", "mp3"]
 const SCENE_EXTS: Array[String] = ["tscn"]
@@ -43,9 +45,9 @@ const C_MUTED := Color("#9a9a9a")
 const C_ACCENT := Color("#4a9eff")
 const C_ACCENT_DIM := Color("#264f78")
 
-const THUMB_SIZE: int = 96
-const CELL_W: int = 112
-const CELL_H: int = 136
+const THUMB_SIZE: int = 104
+const CELL_W: int = 124
+const CELL_H: int = 160
 ## 每页显示多少个结果（2026-11-02 用户反馈：原先直接截断到 400，多的图片根本看不到）。
 ## 现在按页切：仍是一次只建 400 个格子（缩略图不卡），但可以翻页看到全部。
 const PAGE_SIZE: int = 400
@@ -142,7 +144,7 @@ func _build_theme() -> void:
 	_font.font_weight = 400
 	var th := Theme.new()
 	th.default_font = _font
-	th.default_font_size = 14
+	th.default_font_size = EDITOR_UI.fs(14)
 	theme = th
 
 
@@ -151,7 +153,8 @@ func _build_theme() -> void:
 # ═══════════════════════════════════════
 
 func _build_ui() -> void:
-	var vp: Vector2 = get_viewport_rect().size
+	## 父编辑器根节点已按 1280×720 设计稿缩放，这里自己的 size 就是设计尺寸。
+	var vp: Vector2 = size
 
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.66)
@@ -170,55 +173,55 @@ func _build_ui() -> void:
 
 	# 标题栏
 	var title := _label(_mode_title(), 18, C_TEXT)
-	title.position = Vector2(18, 14)
-	title.size = Vector2(pw - 120, 30)
+	title.position = Vector2(20, 14)
+	title.size = Vector2(pw - 140, 36)
 	_panel.add_child(title)
 
 	var close := _button("✕", false)
-	close.position = Vector2(pw - 46, 12)
-	close.size = Vector2(32, 30)
+	close.position = Vector2(pw - 58, 12)
+	close.size = Vector2(42, 38)
 	close.pressed.connect(_close)
 	_panel.add_child(close)
 
 	var sep := ColorRect.new()
 	sep.color = C_BORDER
-	sep.position = Vector2(0, 54)
+	sep.position = Vector2(0, 64)
 	sep.size = Vector2(pw, 1)
 	_panel.add_child(sep)
 
-	var body_h: float = ph - 54.0 - 54.0
-	var left_w: float = 240.0
-	var right_w: float = 330.0
+	var body_h: float = ph - 64.0 - 64.0
+	var left_w: float = 264.0
+	var right_w: float = 356.0
 	var center_w: float = pw - left_w - right_w
 
 	# 左：文件夹树
 	_tree = Tree.new()
-	_tree.position = Vector2(10, 64)
-	_tree.size = Vector2(left_w - 20, body_h - 10)
+	_tree.position = Vector2(10, 74)
+	_tree.size = Vector2(left_w - 20, body_h - 12)
 	_tree.hide_root = false
 	_tree.allow_reselect = true
 	_tree.item_selected.connect(_on_folder_selected)
-	_tree.add_theme_font_size_override("font_size", 13)
+	_tree.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	_panel.add_child(_tree)
 
 	# 中：搜索 + 网格
 	_search = LineEdit.new()
-	_search.position = Vector2(left_w + 10, 64)
-	_search.size = Vector2(center_w - 130, 30)
+	_search.position = Vector2(left_w + 10, 74)
+	_search.size = Vector2(center_w - 148, 38)
 	_search.placeholder_text = "搜索文件名…（清空后按文件夹浏览）"
 	_search.clear_button_enabled = true
 	_search.text_changed.connect(_on_search_changed)
 	_panel.add_child(_search)
 
 	_status = _label("", 12, C_MUTED)
-	_status.position = Vector2(left_w + 10 + center_w - 170, 70)
-	_status.size = Vector2(160, 20)
+	_status.position = Vector2(left_w + 10 + center_w - 180, 82)
+	_status.size = Vector2(170, 26)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_panel.add_child(_status)
 
 	_grid_scroll = ScrollContainer.new()
-	_grid_scroll.position = Vector2(left_w + 10, 102)
-	_grid_scroll.size = Vector2(center_w - 20, body_h - 48)
+	_grid_scroll.position = Vector2(left_w + 10, 118)
+	_grid_scroll.size = Vector2(center_w - 20, body_h - 60)
 	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	# ★ScrollContainer 里的内容必须自己撑宽，否则 GridContainer 会挤成一列。
 	_grid_root = VBoxContainer.new()
@@ -228,8 +231,8 @@ func _build_ui() -> void:
 	_panel.add_child(_grid_scroll)
 
 	_hint_label = _label("", 14, C_MUTED)
-	_hint_label.position = Vector2(left_w + 30, 120)
-	_hint_label.size = Vector2(center_w - 60, 60)
+	_hint_label.position = Vector2(left_w + 30, 140)
+	_hint_label.size = Vector2(center_w - 60, 80)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel.add_child(_hint_label)
@@ -238,18 +241,18 @@ func _build_ui() -> void:
 	var rx: float = left_w + center_w
 	var vsep := ColorRect.new()
 	vsep.color = C_BORDER
-	vsep.position = Vector2(rx, 54)
-	vsep.size = Vector2(1, body_h + 54)
+	vsep.position = Vector2(rx, 64)
+	vsep.size = Vector2(1, body_h + 64)
 	_panel.add_child(vsep)
 
 	_preview_title = _label("预览", 14, C_TEXT)
-	_preview_title.position = Vector2(rx + 14, 64)
-	_preview_title.size = Vector2(right_w - 28, 22)
+	_preview_title.position = Vector2(rx + 14, 74)
+	_preview_title.size = Vector2(right_w - 28, 28)
 	_preview_title.clip_text = true
 	_panel.add_child(_preview_title)
 
 	_preview_clip = Control.new()
-	_preview_clip.position = Vector2(rx + 14, 92)
+	_preview_clip.position = Vector2(rx + 14, 106)
 	_preview_clip.size = Vector2(right_w - 28, 260)
 	_preview_clip.clip_contents = true
 	_preview_clip.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -271,48 +274,48 @@ func _build_ui() -> void:
 	_preview_clip.add_child(_preview_tex)
 
 	_preview_placeholder = _label("选择文件后在这里放大预览", 13, C_MUTED)
-	_preview_placeholder.position = Vector2(10, 112)
+	_preview_placeholder.position = Vector2(10, 104)
 	_preview_placeholder.size = Vector2(_preview_clip.size.x - 20, 40)
 	_preview_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_preview_clip.add_child(_preview_placeholder)
 
 	# 缩放行
-	var zy: float = _preview_clip.position.y + _preview_clip.size.y + 8.0
+	var zy: float = _preview_clip.position.y + _preview_clip.size.y + 10.0
 	var zoom_out := _button("－", false)
 	zoom_out.position = Vector2(rx + 14, zy)
-	zoom_out.size = Vector2(34, 28)
+	zoom_out.size = Vector2(40, 36)
 	zoom_out.pressed.connect(func(): _zoom_by(0.8))
 	_panel.add_child(zoom_out)
 
 	_zoom_label = _label("100%", 12, C_MUTED)
-	_zoom_label.position = Vector2(rx + 52, zy + 4)
-	_zoom_label.size = Vector2(56, 20)
+	_zoom_label.position = Vector2(rx + 58, zy + 4)
+	_zoom_label.size = Vector2(64, 26)
 	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel.add_child(_zoom_label)
 
 	var zoom_in := _button("＋", false)
-	zoom_in.position = Vector2(rx + 112, zy)
-	zoom_in.size = Vector2(34, 28)
+	zoom_in.position = Vector2(rx + 126, zy)
+	zoom_in.size = Vector2(40, 36)
 	zoom_in.pressed.connect(func(): _zoom_by(1.25))
 	_panel.add_child(zoom_in)
 
 	var fit := _button("适应", false)
-	fit.position = Vector2(rx + 154, zy)
-	fit.size = Vector2(52, 28)
+	fit.position = Vector2(rx + 172, zy)
+	fit.size = Vector2(68, 36)
 	fit.pressed.connect(func(): _fit_zoom())
 	_panel.add_child(fit)
 
 	_play_btn = _button("▶ 试听", false)
-	_play_btn.position = Vector2(rx + 214, zy)
-	_play_btn.size = Vector2(76, 28)
+	_play_btn.position = Vector2(rx + 246, zy)
+	_play_btn.size = Vector2(96, 36)
 	_play_btn.visible = false
 	_play_btn.pressed.connect(_toggle_play)
 	_panel.add_child(_play_btn)
 
 	_preview_info = _label("", 12, C_MUTED)
-	_preview_info.position = Vector2(rx + 14, zy + 36)
-	_preview_info.size = Vector2(right_w - 28, body_h - (zy - 54.0) - 44.0)
+	_preview_info.position = Vector2(rx + 14, zy + 44)
+	_preview_info.size = Vector2(right_w - 28, body_h - (zy - 64.0) - 48.0)
 	_preview_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_preview_info.clip_text = true
 	_panel.add_child(_preview_info)
@@ -320,37 +323,37 @@ func _build_ui() -> void:
 	# 底栏
 	var fsep := ColorRect.new()
 	fsep.color = C_BORDER
-	fsep.position = Vector2(0, ph - 54.0)
+	fsep.position = Vector2(0, ph - 64.0)
 	fsep.size = Vector2(pw, 1)
 	_panel.add_child(fsep)
 
 	var hint := _label("双击文件直接确定 · Esc 取消", 12, C_MUTED)
-	hint.position = Vector2(18, ph - 38.0)
-	hint.size = Vector2(240, 24)
+	hint.position = Vector2(20, ph - 48.0)
+	hint.size = Vector2(250, 28)
 	_panel.add_child(hint)
 
 	## 分页控件（2026-11-02）：只有一页时隐藏，不占视觉噪音。
 	_prev_btn = _button("◀ 上一页", false)
-	_prev_btn.position = Vector2(270, ph - 42.0)
-	_prev_btn.size = Vector2(78, 30)
+	_prev_btn.position = Vector2(290, ph - 52.0)
+	_prev_btn.size = Vector2(104, 40)
 	_prev_btn.pressed.connect(_page_step.bind(-1))
 	_panel.add_child(_prev_btn)
 
 	_page_label = _label("1 / 1", 12, C_MUTED)
-	_page_label.position = Vector2(354, ph - 38.0)
-	_page_label.size = Vector2(96, 20)
+	_page_label.position = Vector2(398, ph - 46.0)
+	_page_label.size = Vector2(100, 26)
 	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel.add_child(_page_label)
 
 	_next_btn = _button("下一页 ▶", false)
-	_next_btn.position = Vector2(456, ph - 42.0)
-	_next_btn.size = Vector2(78, 30)
+	_next_btn.position = Vector2(502, ph - 52.0)
+	_next_btn.size = Vector2(104, 40)
 	_next_btn.pressed.connect(_page_step.bind(1))
 	_panel.add_child(_next_btn)
 
 	_confirm_btn = _button(_mode_confirm_text(), true)
-	_confirm_btn.position = Vector2(pw - 150, ph - 42.0)
-	_confirm_btn.size = Vector2(132, 32)
+	_confirm_btn.position = Vector2(pw - 176, ph - 52.0)
+	_confirm_btn.size = Vector2(158, 40)
 	_confirm_btn.disabled = true
 	_confirm_btn.pressed.connect(_confirm)
 	_panel.add_child(_confirm_btn)
@@ -600,8 +603,8 @@ func _make_texture_cell(path: String) -> Control:
 	cell.add_child(thumb)
 
 	var name_label := _label(path.get_file(), 12, C_TEXT)
-	name_label.position = Vector2(4, CELL_H - 30)
-	name_label.size = Vector2(CELL_W - 8, 26)
+	name_label.position = Vector2(4, CELL_H - 48)
+	name_label.size = Vector2(CELL_W - 8, 42)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	name_label.max_lines_visible = 2
@@ -631,7 +634,7 @@ func _rebuild_rows() -> void:
 
 	for path: String in _visible:
 		var row := Control.new()
-		row.custom_minimum_size = Vector2(0, 40)
+		row.custom_minimum_size = Vector2(0, 56)
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
 		row.gui_input.connect(_on_item_gui_input.bind(path))
 
@@ -642,13 +645,13 @@ func _rebuild_rows() -> void:
 		row.add_child(bg)
 
 		var icon := _label(_mode_icon(), 14, C_MUTED)
-		icon.position = Vector2(10, 8)
-		icon.size = Vector2(24, 24)
+		icon.position = Vector2(14, 12)
+		icon.size = Vector2(32, 30)
 		row.add_child(icon)
 
 		var text := _label(path.replace("res://", ""), 13, C_TEXT)
-		text.position = Vector2(38, 9)
-		text.size = Vector2(_grid_scroll.size.x - 70, 22)
+		text.position = Vector2(52, 12)
+		text.size = Vector2(_grid_scroll.size.x - 88, 32)
 		text.clip_text = true
 		text.tooltip_text = path
 		row.add_child(text)
@@ -911,7 +914,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", _font)
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", EDITOR_UI.fs(size))
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
@@ -922,7 +925,7 @@ func _button(text: String, primary: bool) -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", _font)
-	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
 	if primary:
 		var normal := _panel_sb(Color("#0e639c"), Color("#1177bb"), 3)
 		var hover := _panel_sb(Color("#1177bb"), Color("#1a8ad4"), 3)

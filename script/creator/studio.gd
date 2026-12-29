@@ -60,7 +60,7 @@ func _apply_responsive_layout() -> void:
 		if content_host != null:
 			content_host.add_theme_constant_override("separation", 4)
 		if status_label != null:
-			status_label.add_theme_font_size_override("font_size", 18)
+			status_label.add_theme_font_size_override("font_size", 24)
 	else:
 		if status_label != null:
 			status_label.add_theme_font_size_override("font_size", 24)
@@ -316,24 +316,20 @@ func _build_header() -> Control:
 
 func _build_sidebar() -> Control:
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(240, 0)
+	box.custom_minimum_size = Vector2(300, 0)
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_theme_constant_override("separation", 6)
 	var new_button := Button.new()
 	new_button.text = "＋ 新建地图"
 	new_button.pressed.connect(open_new_map_panel)
 	box.add_child(new_button)
-	var row := HBoxContainer.new()
 	var refresh := Button.new()
 	refresh.text = "刷新"
 	refresh.pressed.connect(refresh_projects)
-	row.add_child(refresh)
+	box.add_child(refresh)
 	var hint := Label.new()
 	hint.text = "新建或打开后进入编辑器"
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(hint)
-	box.add_child(row)
+	box.add_child(hint)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -374,7 +370,7 @@ func _build_new_map_panel() -> Control:
 	var panel := PanelContainer.new()
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(420, 0)
+	box.custom_minimum_size = Vector2(480, 0)
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	for spec: Array in [
@@ -387,7 +383,7 @@ func _build_new_map_panel() -> Control:
 		var row := HBoxContainer.new()
 		var label := Label.new()
 		label.text = str(spec[1])
-		label.custom_minimum_size = Vector2(90, 0)
+		label.custom_minimum_size = Vector2(140, 0)
 		row.add_child(label)
 		var edit := LineEdit.new()
 		edit.name = "Field_%s" % str(spec[0])
