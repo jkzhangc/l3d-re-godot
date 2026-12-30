@@ -15,6 +15,7 @@ enum SkillType {
 	SA_RECITAL = 2,    ## ジャイアンリサイタル（ジャイアン）：半径内全体敌人踉跄
 	SA_CROUCH = 3,     ## しゃがみ回避（静香）：一定时间无敌，按住 SA 键持续蹲（急速耗 TP）
 	SA_BACKPACK = 4,   ## バックパック（スネ夫）：背包与手持互换（背包系统未实装，占位）
+	SA_DEVIL_BRINGER = 5, ## デビルブリンガー（咲夜）：抓取前方敌人，Z 前投 / X 背投，投掷中无敌
 }
 
 @export var skill_type: int = SkillType.GENERIC  ## 技能类型（决定实际效果）
@@ -32,6 +33,19 @@ enum SkillType {
 @export var crouch_tp_drain: float = 15.0
 ## 发动音效（如 ジャイアンリサイタル 的歌声、静香_ＳＡ）。
 @export var sa_sound: AudioStream = null
+
+@export_group("SA_DEVIL_BRINGER 参数（咲夜）")
+## 抓取范围（像素）：面前该距离内最近的普通敌人。
+@export var grab_range: float = 84.0
+## 抓住后等待玩家选择 Z / X 的最长秒数（超时自动放开）。
+@export var hold_seconds: float = 2.0
+## 投掷伤害的作用半径（像素）。
+@export var throw_radius: float = 120.0
+## 投掷伤害倍率（× 角色基础攻击力）。
+@export var throw_damage_mult: float = 8.0
+## 投掷击退力度 / 硬直。
+@export var throw_knockback: float = 520.0
+@export var throw_stun: float = 0.8
 
 @export var skill_id: String = ""               ## 唯一标识
 @export var skill_name: String = "新技能"        ## 显示名称

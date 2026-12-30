@@ -43,8 +43,9 @@ extends Resource
 @export var rage_move_speed: float = 240.0
 ## 普通攻击伤害。
 @export var attack_damage: float = 10.0
-## 狂暴攻击伤害。默认 1.6×普通。
-@export var rage_attack_damage: float = 16.0
+## 狂暴攻击伤害**增量**（相对普通 `attack_damage` 的加值）。
+## 2026-12-30 用户要求：狂暴只比普通丧尸攻击伤害 +0.5，不要高太多（不再用倍率/独立高伤害）。
+@export var rage_attack_damage: float = 0.5
 ## 狂暴力竭阈值（秒）：狂暴态累计移动达到该值 → 力竭倒地（EnemyExhaustedState）。
 ## 原作说明书：クリムゾンヘッド「１０秒ほど走り回されると倒れてしまう」。
 ## 0 = 该变体禁用力竭。

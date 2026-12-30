@@ -72,7 +72,19 @@ func process_update(delta: float) -> void:
 					character.set_weapon_frame(_seq_idx)
 
 		Phase.READY:
-			if Input.is_action_just_pressed("覚醒键") and character.current_character and character.current_character.can_awaken_unarmed():
+			## 咲夜动作锁定中（デビルブリンガー抓取 / ショウダウン / マキシマムベッド蓄力）：
+			## 吞掉武器/消耗品/攻击输入，Z・X 由 player_sakuya_service 自己读取；仅更新移动外观。
+			if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
+				if character.sakuya_is_max_charging() and not Input.is_action_pressed("确定键"):
+					var fired: bool = character.sakuya_release_maximum()
+					if not fired:
+						## 轻点（蓄力不足 0.5 秒）：回退为普通近战攻击
+						transition_requested.emit(_wd.get_attack_state_node_name())
+					return
+				var busy_move: Vector2 = Global.move_input()
+				character.update_appearance(busy_move != Vector2.ZERO, false)
+				return
+			if Input.is_action_just_pressed("覚醒键"):
 				if character.try_activate_awaken():
 					return
 			# （旧「按住技能键搓招」已移除：技能键动作删除，主动技 = SA 键 C，见 player._update_sa_state）
@@ -135,7 +147,17 @@ func process_update(delta: float) -> void:
 			## 推击要能打断**任何**武器状态（攻击中/换弹中…），收敛为 Player 层唯一入口。
 			## 详见 player.gd 的 `_try_shove_interrupt` 注释。
 
+			## 咲夜：ウィルス活性化中、举着近战武器长按确定键 = マキシマムベッド蓄力
+			## （必须在普通攻击判定之前；按下即进入蓄力，松开由上面的锁定分支放出）。
+			if character.has_method("sakuya_can_maximum") and character.sakuya_can_maximum(_wd):
+				if Input.is_action_just_pressed("确定键"):
+					character.sakuya_begin_maximum()
+					return
+
 			if Input.is_action_just_pressed("确定键"):
+				# 咲夜：ウィルス活性化中的推击→推击→确定键收尾 → ショウダウン（代替普通攻击）
+				if character.has_method("sakuya_try_showdown_finish") and character.sakuya_try_showdown_finish():
+					return
 				# 同远程：武器替换已改「按住功能键(D)」，拾取物旁点按 Z 照常攻击
 				# 路由按武器类型（近战 → MeleeAttack）。
 				transition_requested.emit(_wd.get_attack_state_node_name())
@@ -154,7 +176,10 @@ func process_update(delta: float) -> void:
 
 func physics_update(delta: float) -> void:
 	if _phase == Phase.READY:
-		character.velocity = Global.move_input() * character.run_speed
+		if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
+			character.velocity = Vector2.ZERO
+		else:
+			character.velocity = Global.move_input() * character.run_speed
 	else:
 		character.velocity = Vector2.ZERO
 	character.move_with_corner_assist()

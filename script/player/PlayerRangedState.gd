@@ -72,6 +72,11 @@ func process_update(delta: float) -> void:
 					character.set_weapon_frame(_seq_idx)
 
 		Phase.READY:
+			## 咲夜动作锁定中（抓取投掷 / 连段 / 蓄力）：吞掉射击与物品输入，Z・X 由服务处理。
+			if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
+				var busy_move: Vector2 = Global.move_input()
+				character.update_appearance(busy_move != Vector2.ZERO, false)
+				return
 			# （旧「按住技能键搓招」已移除：技能键动作删除，主动技 = SA 键 C，见 player._update_sa_state）
 
 			# --- 覚醒键（空格，2026-09-13 用户改版）：構え中按空格 = 发动集中射撃 ---
@@ -175,7 +180,10 @@ func process_update(delta: float) -> void:
 
 func physics_update(delta: float) -> void:
 	if _phase == Phase.READY:
-		character.velocity = Global.move_input() * character.run_speed
+		if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
+			character.velocity = Vector2.ZERO
+		else:
+			character.velocity = Global.move_input() * character.run_speed
 	else:
 		character.velocity = Vector2.ZERO
 	character.move_with_corner_assist()

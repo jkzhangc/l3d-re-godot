@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SkillData" format=3]
+
+[ext_resource type="Script" path="res://script/skill_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://sound/咲夜_キック・掴み.ogg" id="2"]
+
+[resource]
+script = ExtResource("1")
+skill_type = 5
+grab_range = 84.0
+hold_seconds = 2.0
+throw_radius = 120.0
+throw_damage_mult = 8.0
+throw_knockback = 520.0
+throw_stun = 0.8
+sa_sound = ExtResource("2")
+skill_id = "sa_devil_bringer"
+skill_name = "デビルブリンガー"
+description = "（咲夜 SA，TP0）抓取前方敌人：确定键前投、取消键背投，动作中无敌。"
+tp_cost = 0
+cooldown = 1.5
+command_trigger = "SA键"
+command_motion = ""

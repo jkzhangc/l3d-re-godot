@@ -94,6 +94,9 @@ var shove_fatigue_count: int = 0        ## 连续推击计数
 var shove_cooldown_timer: float = 0.0   ## 推击冷却倒计时（>0=冷却中）
 var shove_idle_timer: float = 0.0       ## 自上次推击以来的空闲时间
 var tp_regen_timer: float = 0.0         ## TP 自动回复计时
+## 咲夜专属运行时（2026-12-30）：イクシード蓄力层数（0~3）与伤害积攒 TP 的余量。
+var sakuya_exceed_charges: int = 0
+var sakuya_tp_damage_accum: float = 0.0
 
 # ═══════════════════════════════════════
 # 座位归属（联机预留；单人下 owner_peer_id 恒为 0）
@@ -133,6 +136,13 @@ func init_from_character(cd: CharacterData, source_path: String = "") -> void:
 	## 第二背包（スネ夫）从背包 1 开始；重开/换角色时清空。
 	equipment_alt = {"primary": null, "secondary": null}
 	backpack_index = 0
+	sakuya_exceed_charges = 0
+	sakuya_tp_damage_accum = 0.0
+	## 固定副装备角色（咲夜：initial_weapon 为空 + innate_secondary = レッドクイーン）：
+	## 不发放默认手枪，直接以 secondary 槽空置 → get_active_weapon() 派生固定装备出战。
+	if cd.initial_weapon == null and cd.innate_secondary != null:
+		active_weapon_slot = "secondary"
+		return
 	# 初始武器：角色资源可配 initial_weapon，未配置时统一给手枪 ——
 	# 单机与联机共用本入口，保证每个角色出场都有一把可举起的武器（满弹匣）。
 	# 入槽按 WeaponData.weapon_slot 走（现有手枪/小刀都是 secondary 副武器），
@@ -584,6 +594,8 @@ func clone() -> PlayerState:
 	c.shove_cooldown_timer = shove_cooldown_timer
 	c.shove_idle_timer = shove_idle_timer
 	c.tp_regen_timer = tp_regen_timer
+	c.sakuya_exceed_charges = sakuya_exceed_charges
+	c.sakuya_tp_damage_accum = sakuya_tp_damage_accum
 	c.seat_index = seat_index
 	c.owner_peer_id = owner_peer_id
 	return c
@@ -635,6 +647,8 @@ func to_dict() -> Dictionary:
 		"position_x": position.x,
 		"position_y": position.y,
 		"shove_fatigue_count": shove_fatigue_count,
+		"sakuya_exceed_charges": sakuya_exceed_charges,
+		"sakuya_tp_damage_accum": sakuya_tp_damage_accum,
 		"seat_index": seat_index,
 		"owner_peer_id": owner_peer_id,
 	}
@@ -707,6 +721,8 @@ func from_dict(d: Dictionary) -> void:
 	facing = int(d.get("facing", 0))
 	position = Vector2(d.get("position_x", 0.0), d.get("position_y", 0.0))
 	shove_fatigue_count = int(d.get("shove_fatigue_count", 0))
+	sakuya_exceed_charges = int(d.get("sakuya_exceed_charges", 0))
+	sakuya_tp_damage_accum = float(d.get("sakuya_tp_damage_accum", 0.0))
 	seat_index = int(d.get("seat_index", 0))
 	owner_peer_id = int(d.get("owner_peer_id", 0))
 

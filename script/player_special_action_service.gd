@@ -184,6 +184,9 @@ func _execute_skill_effect(skill: SkillData, trigger: String = "") -> void:
 					print("[SA] バックパック：切换到背包 %d（%s）" % [
 						bp_state.backpack_index + 1,
 						new_weapon.item_name if new_weapon else "空手"])
+		SkillData.SkillType.SA_DEVIL_BRINGER:
+			# 咲夜「デビルブリンガー」：抓取前方敌人，Z 前投 / X 背投，动作中无敌（服务实现）。
+			_p.sakuya_start_devil_bringer(skill)
 		_:
 			print("[技能] %s：无绑定效果（GENERIC 占位）" % skill.skill_name)
 	# 联机（C2）：Host 侧结算完成后广播表现（Client 解析本地同名技能：
@@ -361,6 +364,18 @@ func _activate_awaken_core() -> bool:
 	if state == null or state.current_tp <= 0:
 		print("[覚醒] TP 不足，无法发动")
 		return false
+	if source.awaken_type == "virus":
+		## 咲夜「ウィルス活性化」：格斗威力上升、防御上升（受伤减半）、HP 缓慢回复；持续消耗 TP。
+		_p._awaken_active = true
+		_awaken_tp_accum = 0.0
+		if _p.sprite:
+			_p.sprite.modulate = Color(1.8, 0.78, 0.86)
+			_p._awaken_tint_applied = true
+		Global.play_player_sfx(AWAKEN_ACTIVATE_SOUND, _p)
+		print("[覚醒] ウィルス活性化発動！每秒 TP -%.1f、格闘威力 ×%.1f、被伤 ×%.2f、每秒 HP +%.1f" % [
+			source.virus_tp_drain_per_sec, source.virus_melee_mult,
+			source.virus_incoming_scale, source.virus_hp_regen_per_sec])
+		return true
 	_p._awaken_active = true
 	_awaken_tp_accum = 0.0
 	if _p.sprite:
@@ -441,6 +456,9 @@ func is_sa_active() -> bool:
 ## 静态类型为 CharacterBody2D，读不到本脚本的 const（2026-09-24：Host 权威弹补上
 ## 覚醒伤害倍率时使用，避免在 network_world 里再写一份硬编码常量）。
 func get_awaken_damage_mult() -> float:
+	## ウィルス活性化只强化格斗，不强化射击（近战倍率在 player_sakuya_service / 近战状态里乘）。
+	if _p.current_character != null and _p.current_character.awaken_type == "virus":
+		return 1.0
 	return AWAKEN_DAMAGE_MULT
 
 
@@ -455,11 +473,16 @@ func _update_awaken(delta: float) -> void:
 		return
 	var state: PlayerState = Players.get_state_for_entity(_p)
 	var tp_left: int = state.current_tp if state else 0
+	var cd: CharacterData = _p.current_character
+	var is_virus: bool = cd != null and cd.awaken_type == "virus"
 	if state:
 		## ★2026-10-30 修复：旧实现 `change_tp(-int(round(5.0 * delta)))` 在 60fps 下
 		## 每帧只有 0.083 点 → round 成 0 → TP 永远不掉。改用小数累加器，
-		## 不足 1 点的部分留到下一帧，长期平均速率恒等于 AWAKEN_TP_DRAIN_PER_SEC。
-		_awaken_tp_accum += AWAKEN_TP_DRAIN_PER_SEC * delta
+		## 不足 1 点的部分留到下一帧，长期平均速率恒等于设计值。
+		var drain_rate: float = AWAKEN_TP_DRAIN_PER_SEC
+		if is_virus:
+			drain_rate = cd.virus_tp_drain_per_sec
+		_awaken_tp_accum += drain_rate * delta
 		var whole: int = int(_awaken_tp_accum)
 		if whole > 0:
 			_awaken_tp_accum -= float(whole)
@@ -468,7 +491,7 @@ func _update_awaken(delta: float) -> void:
 	if tp_left <= 0 or _p._is_dying:
 		_deactivate_awaken()
 		if tp_left <= 0:
-			print("[覚醒] TP 耗尽，集中射撃解除")
+			print("[覚醒] TP 耗尽，%s解除" % ("ウィルス活性化" if is_virus else "集中射撃"))
 
 
 ## 公开包装：供**武器状态**在"玩家主动放下武器"时调用（见 `PlayerPistolState._begin_lower`）。
@@ -483,6 +506,9 @@ func _deactivate_awaken() -> void:
 	if not _p._awaken_active:
 		return
 	_p._awaken_active = false
+	## 咲夜：觉醒结束时取消未放出的マキシマムベッド蓄力。
+	if _p.has_method("sakuya_cancel_maximum"):
+		_p.sakuya_cancel_maximum()
 	# 还原染色：Heat 的红色染色优先（两者可能并存）
 	if _p.sprite and _p._awaken_tint_applied:
 		_p.sprite.modulate = _p.status_tint_color()
@@ -618,6 +644,11 @@ func _update_sa_state(delta: float) -> void:
 ## 见切成功时对实际伤害（>0）触发反击。
 func _should_negate_hit(damage: float) -> bool:
 	var now: int = Time.get_ticks_msec()
+	# 咲夜：デビルブリンガー投掷中 / ショウダウン发动后无敌
+	if _p.sakuya_is_invincible():
+		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
+		print("[咲夜] 无敌动作中：攻击无效化")
+		return true
 	# しゃがみ回避（无敌）
 	if _p._sa_crouch_active or now < _p._sa_crouch_until_msec:
 		_p._play_hit_feedback(Color(2.0, 2.0, 2.0, 1.0), 0.08)
@@ -711,6 +742,9 @@ func _try_counter() -> void:
 			## ★2026-10-30 用户定稿：一闪伤害加高，即死从 100% 改为 50%。
 			dmg_mult = 6.0; push_force = 720.0; push_stun = 1.2
 			instant_kill = randf() < 0.5
+		"high_kick":
+			## 咲夜「ハイキック」（原作 §6）：前方踢飞，超Push + 回复 TP2，威力适中。
+			dmg_mult = 2.5; push_force = 520.0; push_stun = 0.6
 	var base: float = float(_p.current_character.get_effective_attack()) if _p.current_character else 10.0
 	var hit_count: int = 0
 	for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
@@ -736,6 +770,8 @@ func _try_counter() -> void:
 		"，50% 即死判定成功" if instant_kill else ("，50% 即死判定失败" if ctype == "issen" else "")])
 	## 成就「カウンター免許皆伝」：计发动次数（命中至少一个敌人才算一次有效反击）
 	if hit_count > 0:
+		if ctype == "high_kick":
+			_p.restore_tp(2)
 		var cst: PlayerState = Players.get_state_for_entity(_p)
 		ACHIEVEMENTS.on_counter(cst.seat_index if cst else ACHIEVEMENTS.TEAM_SEAT)
 

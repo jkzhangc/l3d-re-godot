@@ -30,7 +30,7 @@ func _ready() -> void:
 	_check("正式目录开放普通哆啦A梦", "res://object/character_doraemon.tres" in CATALOG.get_available_character_paths(), true)
 	Global.debug_enabled = true
 	var chars: Array[CharacterData] = CATALOG.load_available_characters()
-	_check("角色数量", chars.size(), 6 + int("doraemon" in Global.play_stats.get("expert_party", [])))
+	_check("角色数量", chars.size(), 7 + int("doraemon" in Global.play_stats.get("expert_party", [])))
 	Global.debug_enabled = debug_before
 
 	var ids: Array[String] = []
@@ -38,6 +38,7 @@ func _ready() -> void:
 		ids.append(cd.character_id)
 	_check("含安雄 yasuo", ids.has("yasuo"), true)
 	_check("含哆啦A梦 doraemon", ids.has("doraemon"), true)
+	_check("含咲夜 sakuya", ids.has("sakuya"), true)
 	print("  · 名册: %s" % str(ids))
 
 	print("=== 1) 每个角色都有行走图 ===")

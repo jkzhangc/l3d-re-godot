@@ -10,6 +10,8 @@ extends Node
 
 const COLLECTION := preload("res://script/ui/collection_menu.gd")
 const PLAYER := preload("res://script/player.gd")
+const CATALOG_DATA := preload("res://script/item_catalog_data.gd")
+const CHAR_CATALOG := preload("res://script/character_catalog.gd")
 const SELECT_SCENE := "res://scene/character_select.tscn"
 
 var _fail := 0
@@ -53,10 +55,17 @@ func _check_collection() -> void:
 
 	var groups: Array = menu.get("_groups")
 	var entries: Dictionary = menu.get("_entries")
-	_check("页签数量", groups.size(), 7)
+	## 页签 = 角色 + 状态 + 物品总表里非空的分类（跟随目录动态计算，加角色/加分类不再硬编码）。
+	var item_group_set: Dictionary = {}
+	for e: Dictionary in CATALOG_DATA.collection_entries():
+		var eg: String = str(e.get("group", ""))
+		if not eg.is_empty():
+			item_group_set[eg] = true
+	_check("页签数量", groups.size(), 2 + item_group_set.size())
 	_check("第 1 页", str(groups[0]), "角色")
 	_check("第 2 页", str(groups[1]), "状态")
-	_check("角色条目数", (entries["角色"] as Array).size(), 5)
+	var expected_chars: int = CHAR_CATALOG.load_available_characters().size()
+	_check("角色条目数", (entries["角色"] as Array).size(), expected_chars)
 	_check("状态条目数", (entries["状态"] as Array).size(), 8)
 	_check("状态页恒可见（不看收集进度）", bool(menu.call("_is_unlocked", (entries["状态"] as Array)[0])), true)
 

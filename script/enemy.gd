@@ -183,7 +183,7 @@ var _chase_acquired: bool = false
 ## 狂暴形态行走图（クリムゾンヘッド）。null = 该外观没有狂暴形态。
 var variant_rage_texture: Texture2D = null
 var variant_rage_move_speed: float = 0.0        ## 狂暴移动速度（0 = 沿用当前值不变）
-var variant_rage_attack_damage: float = 0.0     ## 狂暴攻击伤害（0 = 沿用当前值不变）
+var variant_rage_attack_damage: float = 0.0     ## 狂暴攻击伤害**增量**（0 = 不增加；>0 时攻击力 = 普通 + 该值）
 var variant_rage_discover_sound: AudioStream = null  ## 狂暴状态下的发现/吼叫音效
 ## 狂暴发现音效随机池（ZombieVariant 注入；非空时等概率抽一条）。
 var variant_rage_discover_sound_pool: Array[AudioStream] = []
@@ -3001,7 +3001,7 @@ func set_rage(on: bool) -> void:
 		if variant_rage_move_speed > 0.0:
 			move_speed = variant_rage_move_speed
 		if variant_rage_attack_damage > 0.0:
-			attack_damage = variant_rage_attack_damage
+			attack_damage = _base_attack_damage + variant_rage_attack_damage
 		if variant_rage_discover_sound != null or not variant_rage_discover_sound_pool.is_empty():
 			_play_pool(variant_rage_discover_sound_pool, variant_rage_discover_sound,
 				variant_rage_discover_pitch if variant_rage_discover_pitch > 0.0 else 1.0)  ## 狂暴化瞬间的吼叫

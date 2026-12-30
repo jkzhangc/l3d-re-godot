@@ -867,6 +867,9 @@ func _record_chapter_damage(hp_before: float, hp_after: float, is_headshot: bool
 	var actual_damage: float = maxf(0.0, hp_before - hp_after)
 	if chapter_stats.has_method("record_damage_dealt"):
 		chapter_stats.record_damage_dealt(shooter_state.seat_index, actual_damage)
+	## 咲夜：射击伤害同样积攒 TP（每 50 伤害 +1 TP；ウィルス活性化中不积攒）。
+	if actual_damage > 0.0 and _shooter.has_method("sakuya_on_damage_dealt"):
+		_shooter.sakuya_on_damage_dealt(actual_damage)
 	if hp_before > 0.0 and hp_after <= 0.0 and chapter_stats.has_method("record_kill"):
 		chapter_stats.record_kill(shooter_state.seat_index, is_headshot, target)
 	## 成就：击杀计数 + 即死击杀（觉醒集中射撃 or 背刺都算即死级手段）

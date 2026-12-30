@@ -1,0 +1,101 @@
+[gd_resource type="Resource" script_class="CharacterData" format=3]
+
+[ext_resource type="Script" path="res://script/character_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/Face/主人公顔2.png" id="7_qd3fp"]
+[ext_resource type="Texture2D" path="res://art/misc/キャラ選択アイコン.png" id="10_8bskh"]
+[ext_resource type="Script" path="res://script/skill_data.gd" id="skill_data"]
+[ext_resource type="Resource" path="res://object/skill_sa_devil_bringer.tres" id="skill_sa"]
+[ext_resource type="AudioStream" path="res://sound/咲夜_キック・掴み.ogg" id="s_counter"]
+[ext_resource type="AudioStream" path="res://sound/咲夜_やられ.ogg" id="s_death"]
+[ext_resource type="AudioStream" path="res://sound/咲夜_ダメージ.ogg" id="s_hurt"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットボウガン.png" id="t_bowgun"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット包丁.png" id="t_cleaver"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜やられセット.png" id="t_death"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット素手.png" id="t_fist"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットフライパン.png" id="t_frypan"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット日本刀.png" id="t_katana"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットナイフ.png" id="t_knife"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットグレネードランチャー.png" id="t_launcher"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器１.png" id="t_m1"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器２.png" id="t_m2"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器３.png" id="t_m3"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマグナム.png" id="t_magnum"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器Ｃ.png" id="t_mc"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器.png" id="t_melee"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットソートオフ.png" id="t_pistol"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアサルトライフル.png" id="t_rifle"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットRPG7.png" id="t_rpg"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_rq"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜歩行セット.png" id="t_run"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットショットガン.png" id="t_shotgun"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット２丁マシンガン.png" id="t_smg"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアルテミス.png" id="t_sniper"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマインスロアー.png" id="t_stinger"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット.png" id="t_walk"]
+[ext_resource type="Resource" path="res://object/weapon_red_queen.tres" id="weapon_rq"]
+
+[resource]
+script = ExtResource("1")
+character_name = "咲夜"
+character_id = "sakuya"
+is_female = true
+max_hp = 190
+max_mp = 30
+tp_regen_amount = 0
+tp_regen_interval = 0.0
+base_attack = 14
+base_defense = 4
+innate_secondary = ExtResource("weapon_rq")
+mp_growth = 3
+portrait = ExtResource("7_qd3fp")
+walk_texture = ExtResource("t_walk")
+run_texture = ExtResource("t_run")
+death_texture = ExtResource("t_death")
+weapon_walk_textures = {
+"Bat": ExtResource("t_m2"),
+"Bowgun": ExtResource("t_bowgun"),
+"Cleaver": ExtResource("t_cleaver"),
+"CombatKnife": ExtResource("t_cleaver"),
+"Extinguisher": ExtResource("t_mc"),
+"FireAxe": ExtResource("t_m1"),
+"Fists": ExtResource("t_fist"),
+"Frypan": ExtResource("t_frypan"),
+"Knife": ExtResource("t_knife"),
+"Knuckles": ExtResource("t_fist"),
+"Launcher": ExtResource("t_launcher"),
+"Magnum": ExtResource("t_magnum"),
+"Melee": ExtResource("t_melee"),
+"Melee_LR": ExtResource("t_melee"),
+"Pipe": ExtResource("t_m3"),
+"Pistol": ExtResource("t_pistol"),
+"RLauncher": ExtResource("t_rpg"),
+"RLauncher2": ExtResource("t_rpg"),
+"RedQueen": ExtResource("t_rq"),
+"Rifle": ExtResource("t_rifle"),
+"Shotgun": ExtResource("t_shotgun"),
+"Shovel": ExtResource("t_m3"),
+"Sledgehammer": ExtResource("t_m2"),
+"Smg": ExtResource("t_smg"),
+"Sniper": ExtResource("t_sniper"),
+"Stinger": ExtResource("t_stinger"),
+"Uchigatana": ExtResource("t_katana")
+}
+weapon_attack_walk_textures = {
+"Uchigatana": ExtResource("t_katana")
+}
+allowed_primary_weapons = Array[String](["rifle_01", "rifle_02", "rifle_03", "shotgun_01", "shotgun_02", "shotgun_03", "smg_01", "smg_02", "smg_03", "bowgun_01", "mg_01"])
+allowed_secondary_weapons = Array[String](["pistol_01", "pistol_02", "pistol_03", "pistol_04", "magnum_01", "magnum_02", "magnum_03", "knife_01", "frypan_01", "combat_knife", "uchigatana", "knuckles", "bat_01", "fire_axe", "sledgehammer", "shovel", "pipe", "red_queen", "fists"])
+fist_walk_texture = ExtResource("t_fist")
+shove_walk_texture = ExtResource("t_melee")
+select_icon_sheet = ExtResource("10_8bskh")
+select_icon_index = 2
+select_icon_direction = 3
+hurt_sound = ExtResource("s_hurt")
+death_sound = ExtResource("s_death")
+safehouse_lines = Array[String](["……先确保退路吧。", "别大意，它们还会再来。", "红之女皇的状态还不错。"])
+skills = Array[ExtResource("skill_data")]([ExtResource("skill_sa")])
+counter_type = "high_kick"
+counter_sound = ExtResource("s_counter")
+awaken_type = "virus"
+taunt_enabled = true
+tp_gain_damage_threshold = 50.0

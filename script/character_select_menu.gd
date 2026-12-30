@@ -382,6 +382,8 @@ func _get_counter_text(cd: CharacterData) -> String:
 			effect = "强打（3倍攻击+大推）"
 		"issen":
 			effect = "一闪（6倍攻击+超推，50%秒杀）"
+		"high_kick":
+			effect = "ハイキック（2.5倍攻击+超推，命中回复 TP2）"
 		_:
 			effect = "无"
 	return "见切(%s): 0.3秒内被击中=无伤，未举武器时反击｜%s: %s" % [Global.key_hint(&"推击键"), short_name, effect]
@@ -473,6 +475,11 @@ func _get_awaken_text(cd: CharacterData) -> String:
 			if Global.has_key_hint(&"覚醒键"):
 				cast = "%s发动，" % Global.key_hint(&"覚醒键")
 			return "觉醒: 集中射撃——%s威力×1.5、子弹即死（Boss 免疫）" % cast
+		"virus":
+			var cast_v: String = ""
+			if Global.has_key_hint(&"覚醒键"):
+				cast_v = "%s发动，" % Global.key_hint(&"覚醒键")
+			return "觉醒: ウィルス活性化——%s格斗×3、受伤减半、缓慢回血（持续耗TP）" % cast_v
 		_:
 			if cd.yasuo_soul:
 				if Global.has_key_hint(&"覚醒键"):

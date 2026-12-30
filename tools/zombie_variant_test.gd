@@ -100,8 +100,8 @@ func _test_rage_toggle() -> void:
 		"狂暴：行走图切换为クリムゾンヘッド（%s）" % _src(e.walk_texture).resource_path.get_file())
 	_check(is_equal_approx(e.move_speed, V_ZHOKUIN.rage_move_speed),
 		"狂暴：速度 %.0f → %.0f" % [V_ZHOKUIN.move_speed, e.move_speed])
-	_check(is_equal_approx(e.attack_damage, V_ZHOKUIN.rage_attack_damage),
-		"狂暴：伤害 %.0f → %.0f" % [V_ZHOKUIN.attack_damage, e.attack_damage])
+	_check(is_equal_approx(e.attack_damage, V_ZHOKUIN.attack_damage + V_ZHOKUIN.rage_attack_damage),
+		"狂暴：伤害 %.0f → %.1f（普通 + 增量 %.1f）" % [V_ZHOKUIN.attack_damage, e.attack_damage, V_ZHOKUIN.rage_attack_damage])
 	_check(e.get_discover_sound() == V_ZHOKUIN.rage_discover_sound,
 		"狂暴：发现音效 = 狂暴叫声（クリム_叫び）")
 	e.set_rage(false)

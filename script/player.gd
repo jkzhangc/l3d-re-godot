@@ -142,6 +142,8 @@ var _debug_drawer: DebugDrawer = null
 var _special_action: SpecialAction = null
 ## 死亡系统服务（_ready 创建；见 script/player_death_service.gd）。
 var _death_service: DeathService = null
+## 咲夜专属机制服务（_init 创建；运行期状态全在服务内部，PlayerState 只存跨图蓄力层数）。
+var _sakuya: SakuyaService = null
 
 # ═══════════════════════════════════════
 # 内部状态
@@ -255,6 +257,8 @@ const DebugDrawer := preload("res://script/player_debug_drawer.gd")
 const SpecialAction := preload("res://script/player_special_action_service.gd")
 ## 死亡系统服务（2026-10-08 拆分：死亡流程/丢弃武器抽到 player_death_service.gd）。
 const DeathService := preload("res://script/player_death_service.gd")
+## 咲夜专属机制服务（2026-12-30）：デビルブリンガー / 挑発 / イクシード / ショウダウン / マキシマムベッド。
+const SakuyaService := preload("res://script/player_sakuya_service.gd")
 
 ## 远端玩家位置插值：快照样本按**自适应**固定延迟渲染，取代旧的指数平滑。
 ## 2026-10-10（用户："客户端要体感上没延迟，最小延迟控制在 20ms"）：下限从 37ms 降到 22ms
@@ -374,6 +378,7 @@ func _init() -> void:
 	_debug_drawer = DebugDrawer.new(self)
 	_special_action = SpecialAction.new(self)
 	_death_service = DeathService.new(self)
+	_sakuya = SakuyaService.new(self)
 
 
 func _ready() -> void:
@@ -628,6 +633,9 @@ func _process(delta: float) -> void:
 	_update_burn_status(delta)  # 灼烧 DoT（本机/远端实体均结算，死态内部早退）
 	## 卡墙自救：放在联机分支**之前** —— 联机实体在下面会提前 return，放后面就只管单机了。
 	_rescue_if_stuck(delta)
+	## 咲夜专属机制（抓取/连段调度/ウィルス活性化回血）：联机远端实体不读本机键盘。
+	if _sakuya != null:
+		_sakuya.update(delta, (not network_controlled) or network_local_prediction)
 	if network_controlled:
 		_update_shove_fatigue(delta)
 		_update_tp_regen(delta)
@@ -726,6 +734,12 @@ func _try_shove_interrupt() -> void:
 	## 投掷物瞄准中不推（要与投掷/取消键区分开）；空手状态**允许**推击。
 	if _throwable_mode:
 		return
+	## 咲夜：ウィルス活性化中「推击键→推击键→确定键」是ショウダウン输入（前两段消耗推击键）。
+	if _sakuya != null and _sakuya.try_showdown_shove():
+		return
+	## 蓄力中推击 = 取消蓄力，推击本身照常执行。
+	if _sakuya != null:
+		_sakuya.cancel_maximum()
 	var sm: Node = get_node_or_null("StateMachine")
 	if sm == null or not sm.has_method("request_state"):
 		return
@@ -2006,6 +2020,9 @@ func refresh_after_switch() -> void:
 	_special_action.end_form(false)
 	# 觉醒是角色专属能力：切人即解除（新角色可能没有觉醒）
 	_deactivate_awaken()
+	## 咲夜：切人/死亡时清掉抓取/连段/蓄力等瞬时状态（イクシード层数随座位保存在 PlayerState）。
+	if _sakuya != null:
+		_sakuya.reset_transient()
 	_apply_character_data()
 	if not animation_timer:
 		return
@@ -2147,6 +2164,10 @@ func take_damage(damage: float, _knockback_force: float, direction: Vector2, _is
 				return
 		_recent_damage_sources[source_id] = now
 
+	## 咲夜：ショウダウン前摇中的受击会取消连段（必须在见切/无敌判定之前调用；
+	## 前摇期间没有无敌，伤害照常结算）。
+	if _sakuya != null:
+		_sakuya.on_incoming_hit()
 	# ── SA/见切无效化（说明书 §4.3/§6.2）──
 	# しゃがみ回避=无敌；感覚向上=完全见切（自动反击）；见切窗口=无伤+触发反击
 	if _should_negate_hit(damage):
@@ -2156,6 +2177,9 @@ func take_damage(damage: float, _knockback_force: float, direction: Vector2, _is
 	# 不让武器伤、爆头倍率或防御把友伤放大或减成零。ガッツ仍按原规则保命。
 	if current_character and damage > 0.0:
 		damage *= current_character.incoming_damage_scale
+		## ウィルス活性化（咲夜觉醒）：防御力上升 → 受到的伤害减半（原作 #431 / 说明书）。
+		if current_character.awaken_type == "virus" and _awaken_active:
+			damage *= current_character.virus_incoming_scale
 	damage = HitResolver.resolve_player_damage_for_mode(damage, source_owner, self,
 		online, friendly_enabled, source_is_player_origin)
 	## 鎮痛剤（原作 強化アイテム）：期间伤害归零 —— 但**不能 return**，
@@ -2250,6 +2274,8 @@ func play_network_item_use_feedback(item: ItemData) -> void:
 ## 状态染色必须由**状态本身**决定，不能被一次受击反馈永久清掉。
 func status_tint_color() -> Color:
 	if _awaken_active:
+		if current_character != null and current_character.awaken_type == "virus":
+			return Color(1.8, 0.78, 0.86)
 		return Color(1.9, 1.7, 0.9)
 	if _heat_time > 0.0:
 		return Color(1.8, 0.6, 0.6)
@@ -2386,6 +2412,10 @@ func apply_nursing_passive(used: ItemData) -> void:
 func use_support_item() -> bool:
 	var state: PlayerState = Players.get_state_for_entity(self)
 	if state == null or state.support_item == null:
+		## 咲夜「挑発」（原作 §6）：举着武器且辅助品槽为空时，辅助品键改为挑衅回复 TP。
+		if current_character != null and current_character.taunt_enabled and _sakuya != null:
+			if _sakuya.try_taunt():
+				return true
 		return false
 	if _submit_network_support_use():
 		return true
@@ -2765,9 +2795,9 @@ func activate_soul_shield() -> bool:
 	return true
 
 
-## 持续型 SA 是否生效（静香蹲下 / 大雄感覚向上）。角色切换管理器用它阻止 SA 中切人。
+## 持续型 SA 是否生效（静香蹲下 / 大雄感覚向上 / 咲夜动作中）。角色切换管理器用它阻止 SA 中切人。
 func is_sa_active() -> bool:
-	return _special_action.is_sa_active()
+	return _special_action.is_sa_active() or (_sakuya != null and _sakuya.is_busy())
 
 
 func get_awaken_damage_mult() -> float:
@@ -2821,6 +2851,77 @@ func _play_mukiri_anim() -> void:
 
 func _try_counter() -> void:
 	_special_action._try_counter()
+
+
+# ═══════════════════════════════════════
+# 咲夜专属机制门面（逻辑在 player_sakuya_service.gd）
+# ═══════════════════════════════════════
+
+func sakuya_start_devil_bringer(skill: SkillData) -> bool:
+	return _sakuya.start_devil_bringer(skill) if _sakuya != null else false
+
+
+func sakuya_is_busy() -> bool:
+	return _sakuya != null and _sakuya.is_busy()
+
+
+func sakuya_is_grabbing() -> bool:
+	return _sakuya != null and _sakuya.is_grabbing()
+
+
+func sakuya_is_invincible() -> bool:
+	return _sakuya != null and _sakuya.is_invincible()
+
+
+func sakuya_try_showdown_shove() -> bool:
+	return _sakuya != null and _sakuya.try_showdown_shove()
+
+
+func sakuya_try_showdown_finish() -> bool:
+	return _sakuya != null and _sakuya.try_showdown_finish()
+
+
+func sakuya_try_taunt() -> bool:
+	return _sakuya != null and _sakuya.try_taunt()
+
+
+func sakuya_try_charge_exceed() -> bool:
+	return _sakuya != null and _sakuya.try_charge_exceed()
+
+
+func sakuya_consume_exceed_charge() -> bool:
+	return _sakuya != null and _sakuya.consume_exceed_charge()
+
+
+func sakuya_on_damage_dealt(amount: float) -> void:
+	if _sakuya != null:
+		_sakuya.on_damage_dealt(amount)
+
+
+func sakuya_get_melee_damage_mult(wd: WeaponData) -> float:
+	return _sakuya.get_melee_damage_mult(wd) if _sakuya != null else 1.0
+
+
+func sakuya_can_maximum(wd: WeaponData) -> bool:
+	return _sakuya != null and _sakuya.can_maximum(wd)
+
+
+func sakuya_begin_maximum() -> void:
+	if _sakuya != null:
+		_sakuya.begin_maximum()
+
+
+func sakuya_release_maximum() -> bool:
+	return _sakuya.release_maximum() if _sakuya != null else false
+
+
+func sakuya_is_max_charging() -> bool:
+	return _sakuya != null and _sakuya.is_max_charging()
+
+
+func sakuya_cancel_maximum() -> void:
+	if _sakuya != null:
+		_sakuya.cancel_maximum()
 
 
 func _update_network_sa_state(delta: float) -> void:
@@ -2901,6 +3002,8 @@ func apply_weapon_attrition(extra: float = 0.0) -> void:
 
 
 func _die() -> void:
+	if _sakuya != null:
+		_sakuya.reset_transient()
 	_death_service._die()
 
 
@@ -2950,6 +3053,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if network_controlled and not network_local_player:
 		return
 	get_viewport().set_input_as_handled()
+	## 咲夜：举着レッドクイーン时按丢弃键 → 改为イクシード蓄力（固定装备不可丢）。
+	if _sakuya != null and _sakuya.try_charge_exceed():
+		return
 	request_drop_all_weapons()
 
 

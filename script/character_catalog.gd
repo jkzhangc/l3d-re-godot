@@ -28,6 +28,9 @@ const _CORE_CHARACTER_RESOURCES := [
 	preload("res://object/character_anyu.tres"),
 	preload("res://object/character_doraemon.tres"),
 	preload("res://object/character_doraemon_reversal.tres"),
+	## 2026-12-30 新增咲夜（`sakuya`，原作说明书 §6「桜井咲夜」）：东方联动角色，
+	## 专属固定武器レッドクイーン + デビルブリンガー / イクシード / ウィルス活性化等。
+	preload("res://object/character_sakuya.tres"),
 ]
 
 

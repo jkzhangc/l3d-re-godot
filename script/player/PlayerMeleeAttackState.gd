@@ -40,6 +40,8 @@ var _last_backstab: bool = false   ## 本次命中是否走了背刺（供击杀
 var _is_headshot: bool = false   ## 本次攻击是否暴击（对所有命中目标生效）
 var _post_attack_active: bool = false  ## 是否正在播放攻击后动画
 var _wait_frames: int = 0              ## 攻击完成后等待帧计数器（fire rate 控制）
+## 咲夜：本次攻击是否消耗了イクシード蓄力（炎属性强化斩）
+var _exceed_fire: bool = false
 ## 当前是第几段近战（1 = 第一击，2 = 第二击）
 var _stage: int = 1
 ## 第二击输入是否已缓冲（后摇内按过确定键）
@@ -63,6 +65,10 @@ func enter() -> void:
 	_hitbox = null
 	_post_attack_active = false
 	_wait_frames = 0
+	## 咲夜：レッドクイーン斩击时若有イクシード蓄力 → 本次变炎属性强化斩（消耗 1 层）
+	_exceed_fire = false
+	if _wd.item_id == "red_queen" and character.has_method("sakuya_consume_exceed_charge"):
+		_exceed_fire = character.sakuya_consume_exceed_charge()
 
 	# 掷骰判定本次攻击是否暴击
 	_is_headshot = _roll_critical()
@@ -351,6 +357,14 @@ func _check_melee_hits() -> void:
 	damage *= _stage_damage_mult()
 	# アドレナリン（原作 強化アイテム）：15 秒内出伤 ×2
 	damage *= character.get_attack_damage_mult()
+	## 咲夜：ウィルス活性化格斗强化（×3）/ 打刀二刀流倍率
+	if character.has_method("sakuya_get_melee_damage_mult"):
+		damage *= character.sakuya_get_melee_damage_mult(_wd)
+	## 咲夜：イクシード蓄力 → 本次斩击炎属性 + 伤害 ×1.5
+	var hit_element: int = _wd.element
+	if _exceed_fire:
+		damage *= 1.5
+		hit_element = WeaponData.Element.FIRE
 	var hit_any: bool = false
 	var hit_ids: Array[int] = []  ## 已命中目标 instance_id（防双次命中）
 
@@ -365,9 +379,12 @@ func _check_melee_hits() -> void:
 				continue
 			hit_ids.append(bid)
 			var hp_before: float = float(body.get("current_hp")) if body.get("current_hp") != null else 0.0
-			body.take_damage(_backstab_damage(body, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, _wd.element)
+			body.take_damage(_backstab_damage(body, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, hit_element)
 			var hp_after: float = float(body.get("current_hp")) if body.get("current_hp") != null else hp_before
 			_record_chapter_hit(hp_before, hp_after, _last_backstab, body)
+			var dealt_body: float = maxf(0.0, hp_before - hp_after)
+			if dealt_body > 0.0 and character.has_method("sakuya_on_damage_dealt"):
+				character.sakuya_on_damage_dealt(dealt_body)
 			if _wd.hit_effect_anim:
 				var hf: Node2D = body if _wd.hit_effect_follow else null
 				## 偏移优先级：武器覆盖 > 目标自身 hurt_effect_offset（大体型敌人抬到躯干）
@@ -394,9 +411,12 @@ func _check_melee_hits() -> void:
 				continue
 			hit_ids.append(pid)
 			var hp_before: float = float(parent.get("current_hp")) if parent.get("current_hp") != null else 0.0
-			parent.take_damage(_backstab_damage(parent, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, _wd.element)
+			parent.take_damage(_backstab_damage(parent, damage), 0.0, character.get_facing_vector(), _is_headshot, 0.0, _wd.hitstun_duration, 0, hit_element)
 			var hp_after: float = float(parent.get("current_hp")) if parent.get("current_hp") != null else hp_before
 			_record_chapter_hit(hp_before, hp_after, _last_backstab, parent)
+			var dealt_area: float = maxf(0.0, hp_before - hp_after)
+			if dealt_area > 0.0 and character.has_method("sakuya_on_damage_dealt"):
+				character.sakuya_on_damage_dealt(dealt_area)
 			if _wd.hit_effect_anim:
 				var hf2: Node2D = parent if _wd.hit_effect_follow else null
 				var fx_offset2: Vector2 = _wd.hit_effect_offset_override

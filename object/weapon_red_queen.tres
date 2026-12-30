@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://script/weapon_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
+[ext_resource type="Script" path="res://script/bullet_data.gd" id="2_2nkj4"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/打刀/打刀_attack1.png" id="3"]
+[ext_resource type="Texture2D" path="res://art/Ui/装備アイコンレッドクイーン.png" id="4"]
+[ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
+[ext_resource type="AudioStream" path="res://sound/(効果音)打撃3.ogg" id="6"]
+[ext_resource type="PackedScene" path="res://anim/anim_effect_hit.tscn" id="7"]
+[ext_resource type="Texture2D" path="res://art/Weapon/A武器セット５.png" id="8"]
+[ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="9"]
+[ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
+
+[resource]
+script = ExtResource("1")
+attack_power = 78
+attack_speed = 1.25
+weapon_state_name = "RedQueen"
+weapon_walk_texture = ExtResource("2")
+weapon_raise_char_sequence = Array[int]([0])
+weapon_raise_frame_durations = Array[float]([0.1])
+is_ranged = false
+weapon_slot = 1
+critical_rate = 20.0
+attack_sound = ExtResource("5")
+empty_fire_sound = ExtResource("5")
+raise_sound = ExtResource("9")
+lower_sound = ExtResource("9")
+hit_sound = ExtResource("6")
+hit_effect_anim = ExtResource("7")
+melee_weapon_sprite = ExtResource("3")
+melee_weapon_sprite_seq_cols = {
+0: 0,
+1: 1,
+2: 2
+}
+attack_char_sequence = Array[int]([3, 4, 5, 2])
+melee_attack_char_sequence = Array[int]([4, 5, 5])
+melee_attack_frame_durations = Array[float]([0.1, 0.06, 0.18])
+melee_range_size = Vector2(64, 36)
+melee_range_forward_offset = 30.0
+item_id = "red_queen"
+item_name = "レッドクイーン"
+item_type = 3
+description = "咲夜的专属固定装备（鬼泣联动魔剑）。刀身平时暗淡，蓄力后可斩出炎之强化斩击。固定装备不可丢弃——按丢弃键会改为イクシード蓄力。"
+icon = ExtResource("4")
+max_stack = 1
+pickup_texture = ExtResource("8")
+pickup_char_idx = 1

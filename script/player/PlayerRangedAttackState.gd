@@ -200,9 +200,13 @@ func _fire_bullet() -> void:
 		var dir_vec: Vector2 = bd.get_fire_direction(base_dir, float(variation["angle_deg"]))
 		var damage: float = bd.get_effective_damage(_wd.attack_power)
 		# 覚醒「集中射撃」：射撃威力 ×1.5，子弹附带即死・怯み（bullet 侧对 Boss 自动降级为 ×1.5+怯み）
+		# 咲夜「ウィルス活性化」只强化格斗，射击不享受倍率/即死附魔。
 		var awaken: bool = character.is_awaken_active()
-		if awaken:
+		var virus_awaken: bool = character.current_character != null \
+			and String(character.current_character.awaken_type) == "virus"
+		if awaken and not virus_awaken:
 			damage *= character.AWAKEN_DAMAGE_MULT
+		var bullet_awaken: bool = awaken and not virus_awaken
 		# アドレナリン（原作 強化アイテム）：15 秒内出伤 ×2
 		damage *= character.get_attack_damage_mult()
 
@@ -217,7 +221,7 @@ func _fire_bullet() -> void:
 				print("[锁定] 开火帧无可锁定目标，跳过")
 				continue
 			var strike: Node2D = LOCK_ON_STRIKE.new()
-			strike.setup(bd, _wd, character, damage, awaken or bd.instant_kill, targets)
+			strike.setup(bd, _wd, character, damage, bullet_awaken or bd.instant_kill, targets)
 			MAP_SCENE_QUERY.get_map_root(character.get_tree()).add_child(strike)
 			fired_any = true
 			continue
@@ -227,7 +231,7 @@ func _fire_bullet() -> void:
 		if bullet.has_method("setup"):
 			# 参数由 BulletData.build_setup_params 统一给出（与联机 Host 同一入口，
 			# 避免任一侧新增字段时漏传 —— 2026-09-24「联机弓弩不爆炸」的教训）。
-			var params: Dictionary = bd.build_setup_params(_wd, damage, awaken or bd.instant_kill)
+			var params: Dictionary = bd.build_setup_params(_wd, damage, bullet_awaken or bd.instant_kill)
 			params["direction"] = dir_vec
 			params["shooter"] = character
 			params["speed"] = float(params["speed"]) * float(variation["speed_scale"])

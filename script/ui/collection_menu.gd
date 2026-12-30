@@ -832,6 +832,8 @@ func _counter_line(cd: CharacterData) -> String:
 			return "见切反击：强打（×3 + 大推）"
 		"issen":
 			return "见切反击：一闪（×6 + 超推，50% 秒杀）"
+		"high_kick":
+			return "见切反击：ハイキック（×2.5 + 超推，命中回复 TP2）"
 		_:
 			return "见切反击：无（仍可免伤）"
 
@@ -947,6 +949,8 @@ func _skill_lines(cd: CharacterData) -> Array[String]:
 			out.append("%s —— %s" % [head, body])
 	if String(cd.awaken_type) == "concentrated_fire":
 		out.append("觉醒·集中射击 —— 举枪中按%s：威力 ×1.5，子弹即死（Boss 免疫），每秒 -5 TP。" % _awaken_key_name())
+	elif String(cd.awaken_type) == "virus":
+		out.append("觉醒·病毒活性化 —— 举武器中按%s：格斗 ×3、受伤减半、缓慢回血，持续耗 TP。" % _awaken_key_name())
 	## 没有觉醒的角色不写「觉醒：无」—— 资料页高度很紧，这句话对角色的卖点没有增量。
 	return out
 

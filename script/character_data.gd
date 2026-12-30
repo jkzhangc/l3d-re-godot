@@ -160,9 +160,9 @@ class_name CharacterData extends Resource
 
 @export_group("说明书设定（L3D 原作 §6）")
 ## 反击类型：见切成功后触发的反击招式（原作每角色专属）。
-## punch=拳打（のび太/スネ夫）、heavy=强打（ジャイアン/聖奈）、issen=一闪·超Push+即死（静香/出木杉/健治）。
-## 见切/反击系统尚未实装，此字段先作为角色设定数据保存。
-@export_enum("none", "punch", "heavy", "issen") var counter_type: String = "none"
+## punch=拳打（のび太/スネ夫）、heavy=强打（ジャイアン/聖奈）、issen=一闪·超Push+即死（静香/出木杉/健治）、
+## high_kick=ハイキック（咲夜：超Push + 回复 TP2）。
+@export_enum("none", "punch", "heavy", "issen", "high_kick") var counter_type: String = "none"
 ## 反击音效（见切成功触发反击时播放，如 静香_カウンター１）。留空=不播放。
 @export var counter_sound: AudioStream = null
 
@@ -196,10 +196,32 @@ class_name CharacterData extends Resource
 ## 觉醒类型。none = 该角色没有觉醒（原作我方四人只有のび太有）。
 ## concentrated_fire = 集中射撃（のび太）：发动中 TP 缓慢消耗，射击威力上升，
 ## 子弹附带即死・怯み（对 tank_enemies 组 Boss 无效 → 伤害 ×1.5 + 怯み）。
-@export_enum("none", "concentrated_fire", "form") var awaken_type: String = "none"
+## virus = ウィルス活性化（咲夜）：发动中持续消耗 TP，格斗威力 ×virus_melee_mult、
+## 受伤 ×virus_incoming_scale、每秒回复 virus_hp_regen_per_sec HP。
+@export_enum("none", "concentrated_fire", "form", "virus") var awaken_type: String = "none"
 ## 目标角色独立配置外观与 skills。沿用座位血量、TP 和背包。
 @export var awaken_form: CharacterData
 @export var form_allow_unarmed: bool = false
+
+
+@export_group("咲夜（原作联动角色机制）")
+## 挑発：举着武器且辅助品槽为空时，按辅助品键发动；附近每个敌人回复 TP。
+@export var taunt_enabled: bool = false
+@export var taunt_tp_per_enemy: int = 5
+@export var taunt_radius: float = 120.0
+@export var taunt_max_targets: int = 6
+## 伤害积攒 TP：对敌造成伤害累计达到该阈值回复 1 TP（ウィルス活性化中不积攒）。
+## 0 = 禁用（普通角色保持原有的定时自动回复）。
+@export var tp_gain_damage_threshold: float = 0.0
+## イクシード：レッドクイーン攻击前丢弃（E）蓄力，每层让下一次斩击变为炎属性强化斩。
+@export var exceed_max_charges: int = 3
+## ウィルス活性化（觉醒）数值。
+@export var virus_melee_mult: float = 3.0
+@export var virus_incoming_scale: float = 0.5
+@export var virus_hp_regen_per_sec: float = 4.0
+@export var virus_tp_drain_per_sec: float = 4.0
+## 二刀流（咲夜同时持有打刀与固定レッドクイーン时的伤害倍率）。
+@export var dual_blade_damage_mult: float = 1.25
 
 
 func can_awaken_unarmed() -> bool:

@@ -12,6 +12,5 @@ max_hp = 280.0
 move_speed = 90.0
 rage_move_speed = 135.0
 attack_damage = 22.0
-rage_attack_damage = 30.0
 discover_sound = ExtResource("3")
 hurt_sound = ExtResource("4")
