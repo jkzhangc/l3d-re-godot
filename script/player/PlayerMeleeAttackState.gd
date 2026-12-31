@@ -65,10 +65,13 @@ func enter() -> void:
 	_hitbox = null
 	_post_attack_active = false
 	_wait_frames = 0
-	## 咲夜：レッドクイーン斩击时若有イクシード蓄力 → 本次变炎属性强化斩（消耗 1 层）
+	## 咲夜：レッドクイーン / 觉醒赤姫 斩击时若有イクシード蓄力 → 本次变炎属性强化斩（消耗 1 层）
 	_exceed_fire = false
-	if _wd.item_id == "red_queen" and character.has_method("sakuya_consume_exceed_charge"):
+	if (_wd.item_id == "red_queen" or _wd.item_id == "red_princess") \
+			and character.has_method("sakuya_consume_exceed_charge"):
 		_exceed_fire = character.sakuya_consume_exceed_charge()
+		if _exceed_fire and character.has_method("sakuya_play_fire_slash_fx"):
+			character.sakuya_play_fire_slash_fx()
 
 	# 掷骰判定本次攻击是否暴击
 	_is_headshot = _roll_critical()

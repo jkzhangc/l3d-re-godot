@@ -222,6 +222,13 @@ class_name CharacterData extends Resource
 @export var virus_tp_drain_per_sec: float = 4.0
 ## 二刀流（咲夜同时持有打刀与固定レッドクイーン时的伤害倍率）。
 @export var dual_blade_damage_mult: float = 1.25
+## 覚醒「ウィルス活性化」形态切换后的两个专属武器（原作 #446：1295 ON 时
+## 右手赤姫 + 左手閻魔刀刃）：
+##   · awaken_main_weapon   = 右手主武器「赤姫」（替换 secondary 槽的レッドクイーン）
+##   · awaken_offhand_weapon = 左手副武器「閻魔刀」（觉醒中占用 primary 槽、只做副手表现）
+## 觉醒结束后自动还原原本的レッドクイーン与槽位。
+@export var awaken_main_weapon: WeaponData = null
+@export var awaken_offhand_weapon: WeaponData = null
 
 
 func can_awaken_unarmed() -> bool:

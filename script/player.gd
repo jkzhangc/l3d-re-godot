@@ -131,6 +131,8 @@ enum FaceDir { DOWN = 0, LEFT = 1, RIGHT = 2, UP = 3 }
 ## 挂在 `sprite` 下 —— 这样它自动继承角色精灵的 position(0,-16)（画布中心天然对齐角色格中心）
 ## 与光罩/可见层。没有配动作图的武器一直 `visible = false`（= 旧行为）。
 var weapon_sprite: Sprite2D = null
+## 咲夜觉醒二刀流：左手副武器（閻魔刀）动作图。与 weapon_sprite 同构，独立叠在角色身上。
+var offhand_sprite: Sprite2D = null
 
 ## 精灵渲染服务（_ready 创建；持有本实体引用，见 script/player_sprite_renderer.gd）。
 var _sprite_renderer: SpriteRenderer = null
@@ -184,6 +186,10 @@ var in_throwable_state: bool = false
 var _throwable_mode: bool = false           ## 是否处于投掷物举起模式（使用投掷物行走图）
 var _throwable_texture: Texture2D = null    ## 投掷物举起行走图精灵表
 var _throwable_char_idx: int = 0            ## 投掷物举起行走图角色索引
+## 咲夜技能短动画（挑発 / ショウダウン姿态）：非空时 sprite 渲染改用该贴图与指定角色格，
+## 由 player_sakuya_service 按帧写入，播完清空。只影响表现，不改变状态机/权威数据。
+var _special_anim_texture: Texture2D = null
+var _special_anim_char_idx: int = 0
 var _network_throw_aim_indicator: Node2D = null
 const THROW_AIM_INDICATOR_SCRIPT := preload("res://script/throw_aim_indicator.gd")
 ## _near_pickup 已废除（2026-09-13）：武器替换改「按住功能键(D)」，拾取物旁点按 Z 照常攻击。
@@ -1427,6 +1433,24 @@ func set_attack_char_index(char_idx: int, seq_idx: int = -1) -> void:
 	_refresh_sprite()
 
 
+## 咲夜技能短动画：临时用指定贴图 + 角色格渲染角色本体（挑発 / ショウダウン姿态等）。
+func set_special_anim_override(tex: Texture2D, char_idx: int) -> void:
+	if _special_anim_texture == tex and _special_anim_char_idx == char_idx:
+		return
+	_special_anim_texture = tex
+	_special_anim_char_idx = char_idx
+	_refresh_sprite()
+
+
+## 结束技能短动画覆盖，恢复常规外观刷新。
+func clear_special_anim_override() -> void:
+	if _special_anim_texture == null:
+		return
+	_special_anim_texture = null
+	_special_anim_char_idx = 0
+	_refresh_sprite()
+
+
 ## ★切换「攻击外观」开关（2026-10-26 用户需求）。
 ## true = 本段动画属于攻击（攻击状态 enter 时置上，覆盖攻击序列 + 攻击后动画）；
 ## false = 回到举起外观（装填 / 放下 / 待机）。不传就维持原状。
@@ -1626,6 +1650,13 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 		wd.get_melee_attack2_char_sequence() if second else wd.get_melee_attack_char_sequence())
 	var impact_index := wd.fire_at_sequence_idx if wd.is_ranged else (
 		wd.get_melee_attack2_hit_idx() if second else wd.melee_hit_at_sequence_idx)
+	## 双持交替开火：开火前记下本次相位（Host 的权威开火回调成功后会把相位翻到下一把枪；
+	## 表现仍必须用发射当刻的相位，否则第二发的特效会错位到第一把枪）。
+	var shot_phase: int = 0
+	if wd.is_ranged and wd.has_alternate_shot(current_character):
+		var pre_state: PlayerState = Players.get_state_for_entity(self)
+		if pre_state != null:
+			shot_phase = pre_state.alternate_shot_phase
 	for index: int in range(sequence.size()):
 		if token != _network_attack_token or not is_instance_valid(self) or not is_inside_tree():
 			return
@@ -1639,7 +1670,7 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 			if not wd.is_ranged:
 				_play_network_attack_effects(wd, facing)
 			elif on_fire.is_valid() and bool(on_fire.call()):
-				play_network_ranged_shot(wd, facing)
+				play_network_ranged_shot(wd, facing, shot_phase)
 		var duration := wd.get_attack_frame_duration(index) if wd.is_ranged else (
 			wd.get_melee_attack2_frame_duration(index) if second else wd.get_melee_attack_frame_duration(index))
 		if not is_inside_tree():
@@ -1676,19 +1707,28 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 
 
 ## Client 只在收到 Host 的实际发射确认后调用，前摇动画不播放枪口表现。
-func play_network_ranged_shot(wd: WeaponData, shot_facing: int) -> void:
+## phase：本次发射的双持相位（-1 = 读取本地 PlayerState 当前相位）。
+func play_network_ranged_shot(wd: WeaponData, shot_facing: int, phase: int = -1) -> void:
 	SCREEN_SHAKE.weapon_fired(self, wd)
-	_play_network_attack_effects(wd, shot_facing)
+	if phase < 0:
+		phase = 0
+		if wd != null and wd.has_alternate_shot(current_character):
+			var st: PlayerState = Players.get_state_for_entity(self)
+			if st != null:
+				phase = st.alternate_shot_phase
+	_play_network_attack_effects(wd, shot_facing, phase)
 
 
-func _play_network_attack_effects(wd: WeaponData, attack_facing: int) -> void:
+func _play_network_attack_effects(wd: WeaponData, attack_facing: int, shot_phase: int = 0) -> void:
 	# 本机玩家恒满音量，队友的枪声和挥击音按距离衰减。
 	if wd.attack_sound:
 		_play_network_sfx(wd.attack_sound, wd.attack_sound_volume_db)
 	var scene: Node = MAP_SCENE_QUERY.get_map_root(get_tree())
 	var effect_scene := wd.get_attack_effect_anim(attack_facing)
 	if effect_scene and scene:
-		var offset := wd.get_attack_effect_offset(current_character, attack_facing, wd.attack_effect_offset_override)
+		## 双持交替：第二发走另一把枪的枪口特效偏移。
+		var offset := wd.get_shot_attack_effect_offset(current_character, attack_facing,
+			wd.attack_effect_offset_override, shot_phase)
 		var follow: Node2D = self if wd.attack_effect_follow else null
 		VXAnimSprite.play_scene(effect_scene, global_position, scene, 10.0, follow, offset)
 
@@ -2865,6 +2905,27 @@ func sakuya_is_busy() -> bool:
 	return _sakuya != null and _sakuya.is_busy()
 
 
+## 咲夜动作锁是否禁止移动（抓取拖行时允许移动 → false）。
+func sakuya_locks_movement() -> bool:
+	return _sakuya != null and _sakuya.locks_movement()
+
+
+## イクシード炎斩命中时播放火焰斩击特效（PlayerMeleeAttackState 调用）。
+func sakuya_play_fire_slash_fx() -> void:
+	if _sakuya != null:
+		_sakuya.play_fire_slash_fx()
+
+
+## イクシード蓄力中か（武器动作图渲染层据此切到炎强化版图集）。
+func sakuya_exceed_charge_ready() -> bool:
+	return _sakuya != null and _sakuya.get_exceed_charges() > 0
+
+
+## 当前副手武器（咲夜觉醒形态下的左手閻魔刀；其它情况 null）。
+func get_offhand_weapon() -> WeaponData:
+	return _sakuya.get_offhand_weapon() if _sakuya != null else null
+
+
 func sakuya_is_grabbing() -> bool:
 	return _sakuya != null and _sakuya.is_grabbing()
 
@@ -3112,6 +3173,14 @@ func _setup_weapon_sprite() -> void:
 	weapon_sprite.light_mask = sprite.light_mask
 	weapon_sprite.visibility_layer = sprite.visibility_layer
 	sprite.add_child(weapon_sprite)
+	offhand_sprite = Sprite2D.new()
+	offhand_sprite.name = "OffhandSprite"
+	offhand_sprite.region_enabled = true
+	offhand_sprite.centered = true
+	offhand_sprite.visible = false
+	offhand_sprite.light_mask = sprite.light_mask
+	offhand_sprite.visibility_layer = sprite.visibility_layer
+	sprite.add_child(offhand_sprite)
 
 
 ## 成就系统入口（**preload 常量而不是 class_name**：本项目 class_name 不进全局类缓存，

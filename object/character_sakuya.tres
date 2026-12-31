@@ -10,7 +10,6 @@
 [ext_resource type="AudioStream" path="res://sound/咲夜_ダメージ.ogg" id="s_hurt"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットボウガン.png" id="t_bowgun"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット包丁.png" id="t_cleaver"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜やられセット.png" id="t_death"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット素手.png" id="t_fist"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットフライパン.png" id="t_frypan"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット日本刀.png" id="t_katana"]
@@ -25,7 +24,6 @@
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットソートオフ.png" id="t_pistol"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアサルトライフル.png" id="t_rifle"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットRPG7.png" id="t_rpg"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_rq"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜歩行セット.png" id="t_run"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットショットガン.png" id="t_shotgun"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット２丁マシンガン.png" id="t_smg"]
@@ -33,6 +31,9 @@
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマインスロアー.png" id="t_stinger"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット.png" id="t_walk"]
 [ext_resource type="Resource" path="res://object/weapon_red_queen.tres" id="weapon_rq"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_melee_b"]
+[ext_resource type="Resource" path="res://object/weapon_red_princess.tres" id="weapon_rp"]
+[ext_resource type="Resource" path="res://object/weapon_enma_blade.tres" id="weapon_enma"]
 
 [resource]
 script = ExtResource("1")
@@ -50,7 +51,8 @@ mp_growth = 3
 portrait = ExtResource("7_qd3fp")
 walk_texture = ExtResource("t_walk")
 run_texture = ExtResource("t_run")
-death_texture = ExtResource("t_death")
+death_texture = ExtResource("t_walk")
+death_char_index = 6
 weapon_walk_textures = {
 "Bat": ExtResource("t_m2"),
 "Bowgun": ExtResource("t_bowgun"),
@@ -70,7 +72,9 @@ weapon_walk_textures = {
 "Pistol": ExtResource("t_pistol"),
 "RLauncher": ExtResource("t_rpg"),
 "RLauncher2": ExtResource("t_rpg"),
-"RedQueen": ExtResource("t_rq"),
+"RedPrincess": ExtResource("t_melee_b"),
+"RedQueen": ExtResource("t_melee"),
+"EnmaBlade": ExtResource("t_melee_b"),
 "Rifle": ExtResource("t_rifle"),
 "Shotgun": ExtResource("t_shotgun"),
 "Shovel": ExtResource("t_m3"),
@@ -81,10 +85,11 @@ weapon_walk_textures = {
 "Uchigatana": ExtResource("t_katana")
 }
 weapon_attack_walk_textures = {
+"RedPrincess": ExtResource("t_melee_b"),
 "Uchigatana": ExtResource("t_katana")
 }
-allowed_primary_weapons = Array[String](["rifle_01", "rifle_02", "rifle_03", "shotgun_01", "shotgun_02", "shotgun_03", "smg_01", "smg_02", "smg_03", "bowgun_01", "mg_01"])
-allowed_secondary_weapons = Array[String](["pistol_01", "pistol_02", "pistol_03", "pistol_04", "magnum_01", "magnum_02", "magnum_03", "knife_01", "frypan_01", "combat_knife", "uchigatana", "knuckles", "bat_01", "fire_axe", "sledgehammer", "shovel", "pipe", "red_queen", "fists"])
+allowed_primary_weapons = Array[String](["rifle_01", "rifle_02", "rifle_03", "shotgun_01", "shotgun_02", "shotgun_03", "smg_01", "smg_02", "smg_03", "bowgun_01", "mg_01", "enma_blade"])
+allowed_secondary_weapons = Array[String](["pistol_01", "pistol_02", "pistol_03", "pistol_04", "magnum_01", "magnum_02", "magnum_03", "knife_01", "frypan_01", "combat_knife", "uchigatana", "knuckles", "bat_01", "fire_axe", "sledgehammer", "shovel", "pipe", "red_queen", "red_princess", "fists"])
 fist_walk_texture = ExtResource("t_fist")
 shove_walk_texture = ExtResource("t_melee")
 select_icon_sheet = ExtResource("10_8bskh")
@@ -99,3 +104,5 @@ counter_sound = ExtResource("s_counter")
 awaken_type = "virus"
 taunt_enabled = true
 tp_gain_damage_threshold = 50.0
+awaken_main_weapon = ExtResource("weapon_rp")
+awaken_offhand_weapon = ExtResource("weapon_enma")

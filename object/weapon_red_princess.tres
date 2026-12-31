@@ -1,0 +1,112 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://script/weapon_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
+[ext_resource type="Texture2D" path="res://art/Ui/装備アイコンMVS ＆赤姫.png" id="4"]
+[ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
+[ext_resource type="AudioStream" path="res://sound/(効果音)打撃3.ogg" id="6"]
+[ext_resource type="PackedScene" path="res://anim/anim_effect_hit.tscn" id="7"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫/赤姫_attack1.png" id="7_2nkj4"]
+[ext_resource type="Texture2D" path="res://art/Weapon/A武器セット５.png" id="8"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫/赤姫_attack2.png" id="8_dmopn"]
+[ext_resource type="Script" path="res://script/weapon_effect_offsets.gd" id="8_y6n5v"]
+[ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png" id="10_fire1"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左炎/赤姫左炎_attack1.png" id="11_fire2"]
+
+[sub_resource type="Resource" id="Resource_2d2xd"]
+script = ExtResource("8_y6n5v")
+down = Vector2(-4, 40)
+left = Vector2(-4, 32)
+right = Vector2(4, 28)
+up = Vector2(0, 26)
+
+[sub_resource type="Resource" id="Resource_pegns"]
+script = ExtResource("8_y6n5v")
+down = Vector2(4, 28)
+left = Vector2(-2, 34)
+right = Vector2(-2, 34)
+up = Vector2(-6, 32)
+
+[sub_resource type="Resource" id="Resource_pp3tb"]
+script = ExtResource("8_y6n5v")
+down = Vector2(4, 28)
+left = Vector2(-2, 34)
+right = Vector2(-2, 34)
+up = Vector2(-6, 32)
+
+[sub_resource type="Resource" id="Resource_dmopn"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+left = Vector2(-4, 38)
+right = Vector2(2, 36)
+up = Vector2(-4, 32)
+
+[sub_resource type="Resource" id="Resource_pjj7q"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
+
+[sub_resource type="Resource" id="Resource_jqik4"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
+
+[resource]
+script = ExtResource("1")
+attack_power = 78
+attack_speed = 1.25
+weapon_state_name = "RedPrincess"
+weapon_walk_texture = ExtResource("2")
+weapon_raise_char_sequence = Array[int]([0])
+weapon_raise_frame_durations = Array[float]([0.1])
+is_ranged = false
+weapon_slot = 1
+critical_rate = 20.0
+attack_sound = ExtResource("5")
+empty_fire_sound = ExtResource("5")
+raise_sound = ExtResource("9_y6n5v")
+lower_sound = ExtResource("9_y6n5v")
+hit_sound = ExtResource("6")
+hit_effect_anim = ExtResource("7")
+melee_weapon_sprite = ExtResource("7_2nkj4")
+melee_weapon_sprite_seq_cols = {
+0: 0,
+1: 1,
+2: 2
+}
+melee_weapon_sprite_step_offsets = {
+"sakuya:0": SubResource("Resource_dmopn"),
+"sakuya:1": SubResource("Resource_pjj7q"),
+"sakuya:2": SubResource("Resource_jqik4")
+}
+attack_char_sequence = Array[int]([3, 4, 5, 2])
+melee_attack_char_sequence = Array[int]([4, 5, 5])
+melee_attack_frame_durations = Array[float]([0.1, 0.06, 0.18])
+melee_range_size = Vector2(64, 36)
+melee_range_forward_offset = 30.0
+melee_attack2_enabled = true
+melee_attack2_char_sequence = Array[int]([6, 7, 7])
+melee_attack2_frame_durations = Array[float]([0.1, 0.06, 0.18])
+melee_attack2_range_size = Vector2(64, 36)
+melee_attack2_range_forward_offset = 30.0
+melee_weapon_sprite_attack2 = ExtResource("8_dmopn")
+melee_weapon_sprite_attack2_step_offsets = {
+"sakuya:0": SubResource("Resource_2d2xd"),
+"sakuya:1": SubResource("Resource_pegns"),
+"sakuya:2": SubResource("Resource_pp3tb")
+}
+melee_weapon_sprite_charged = ExtResource("10_fire1")
+melee_weapon_sprite_charged_attack2 = ExtResource("11_fire2")
+item_id = "red_princess"
+item_name = "赤姫"
+item_type = 3
+description = "咲夜「ウィルス活性化」中替换レッドクイーン的右手专属魔剑；与左手閻魔刀组成二刀流。イクシード蓄力时刀身缠绕火焰。"
+icon = ExtResource("4")
+max_stack = 1
+pickup_texture = ExtResource("8")
+pickup_char_idx = 1

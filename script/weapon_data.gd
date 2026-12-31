@@ -222,11 +222,17 @@ func is_generic_melee_body(tex: Texture2D) -> bool:
 
 ## 该武器是否配了单独的动作图（`second=true` 看第二击那张，空则沿用第一击的）。
 func has_melee_weapon_sprite(second: bool = false) -> bool:
-	return get_melee_weapon_sprite(second) != null
+	return get_melee_weapon_sprite(second) != null or get_melee_weapon_sprite(second, true) != null
 
 
 ## 当前该用哪张动作图：第二击配了专用图就用它，否则一律回退第一击那张。
-func get_melee_weapon_sprite(second: bool = false) -> Texture2D:
+## charged=true 时（咲夜イクシード蓄力中）优先用「炎强化版」动作图，未配置则回退普通图。
+func get_melee_weapon_sprite(second: bool = false, charged: bool = false) -> Texture2D:
+	if charged:
+		if second and melee_weapon_sprite_charged_attack2 != null:
+			return melee_weapon_sprite_charged_attack2
+		if not second and melee_weapon_sprite_charged != null:
+			return melee_weapon_sprite_charged
 	if second and melee_weapon_sprite_attack2 != null:
 		return melee_weapon_sprite_attack2
 	return melee_weapon_sprite
@@ -389,6 +395,60 @@ func get_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vector2 
 	return offs.get_offset(facing)
 
 
+@export_group("双持交替开火（按角色）")
+## 双持武器（咲夜双持冲锋枪等）轮流开火：连续射击时第 1 发用基础偏移、第 2 发用
+## 第二把枪偏移（动画特效偏移 + 子弹枪口偏移各自独立），第 3 发回到第 1 发，如此循环。
+## 开关 + 该角色在下面两张 alt 表里有条目才生效（单持角色/未配置武器完全不受影响）。
+@export var alternate_shot_enabled: bool = false
+## 第二发（另一把枪）的子弹枪口偏移。键 = 角色 id，值 = WeaponEffectOffsets（四方向）。
+## 缺条目回退 `bullet_spawn_offsets`（再回退 BulletData 的逐方向 offset_*）。
+@export var alt_bullet_spawn_offsets: Dictionary = {}
+## 第二发（另一把枪）的攻击特效动画偏移。键 = 角色 id，值 = WeaponEffectOffsets（四方向）。
+## 缺条目回退 `attack_effect_offsets`（再回退 `attack_effect_offset_override`）。
+@export var alt_attack_effect_offsets: Dictionary = {}
+
+
+## 该角色在这把武器上是否启用双持交替开火（开关 ON 且 alt 表里配置了该角色任一偏移）。
+func has_alternate_shot(cd: CharacterData) -> bool:
+	if not alternate_shot_enabled or cd == null:
+		return false
+	var key: String = cd.get_character_key()
+	if key.is_empty():
+		return false
+	return alt_bullet_spawn_offsets.get(key) is WeaponEffectOffsets \
+		or alt_attack_effect_offsets.get(key) is WeaponEffectOffsets
+
+
+## 某发（phase：0=第一把枪，1=第二把枪）该角色是否有枪口偏移配置。
+func has_shot_bullet_spawn_offset(cd: CharacterData, phase: int = 0) -> bool:
+	if cd == null:
+		return false
+	if alternate_shot_enabled and (phase & 1) == 1:
+		var alt: Variant = alt_bullet_spawn_offsets.get(cd.get_character_key())
+		if alt is WeaponEffectOffsets:
+			return true
+	return has_bullet_spawn_offset(cd)
+
+
+## 某发的子弹枪口偏移。第二发优先 alt 表，未配置回退基础表。
+func get_shot_bullet_spawn_offset(cd: CharacterData, facing: int, phase: int = 0) -> Vector2:
+	if cd != null and alternate_shot_enabled and (phase & 1) == 1:
+		var alt: Variant = alt_bullet_spawn_offsets.get(cd.get_character_key())
+		if alt is WeaponEffectOffsets:
+			return (alt as WeaponEffectOffsets).get_offset(facing)
+	return get_bullet_spawn_offset(cd, facing)
+
+
+## 某发的攻击特效动画偏移。第二发优先 alt 表，未配置回退基础表 → fallback。
+func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vector2 = Vector2.ZERO,
+		phase: int = 0) -> Vector2:
+	if cd != null and alternate_shot_enabled and (phase & 1) == 1:
+		var alt: Variant = alt_attack_effect_offsets.get(cd.get_character_key())
+		if alt is WeaponEffectOffsets:
+			return (alt as WeaponEffectOffsets).get_offset(facing)
+	return get_attack_effect_offset(cd, facing, fallback)
+
+
 @export_group("远程攻击")
 @export var magazine_capacity: int = 0        ## 弹夹容量（0=无需弹药/近战武器）
 @export var ammo_item_id: String = ""         ## 对应弹药 ItemData.item_id
@@ -449,6 +509,11 @@ func get_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vector2 
 ## 第二击动作图偏移「按攻击步号」覆盖：键 = `<角色id>:<步号>`，也支持 `*:<步号>`。
 ## 空/缺条目 → 回退 melee_weapon_sprite_step_offsets → 再回退 melee_weapon_sprite_offsets。
 @export var melee_weapon_sprite_attack2_step_offsets: Dictionary = {}
+## イクシード蓄力中（咲夜专属）的炎强化版武器动作图。留空 → 沿用普通动作图。
+## 第一击用 `melee_weapon_sprite_charged`（赤姫炎_attack1），
+## 第二击用 `melee_weapon_sprite_charged_attack2`（赤姫左炎_attack1）。
+@export var melee_weapon_sprite_charged: Texture2D = null
+@export var melee_weapon_sprite_charged_attack2: Texture2D = null
 
 
 @export_group("近战推击")

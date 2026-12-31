@@ -71,6 +71,14 @@ func _refresh_character_sprite() -> void:
 	if _p._is_dying:   ## 死亡后拒绝一切刷新，防止覆盖 _die() 设置的死亡帧
 		return
 
+	# 咲夜技能短动画（挑発 / ショウダウン姿态）：优先于武器/推击/投掷外观，
+	# 只换贴图与角色格，仍按当前朝向与踏步相位取帧。
+	if _p._special_anim_texture != null:
+		sprite.texture = _p._special_anim_texture
+		var sp_frame: int = STAND_FRAME if not _p._moving else WALK_SEQUENCE[_p._anim_step]
+		sprite.region_rect = WALK.region_rect(sprite.texture, _p._special_anim_char_idx, DIR_ROWS[_p._facing], sp_frame)
+		return
+
 	# 投掷物举起模式：使用投掷物行走图（跟随朝向+踏步）
 	if _p._throwable_mode and _p._throwable_texture:
 		sprite.texture = _p._throwable_texture
@@ -116,12 +124,25 @@ func _refresh_character_sprite() -> void:
 ##   · 列 = 前摇/挥动/后摇，行 = FaceDir（下左右上），与图集布局一一对应。
 func _refresh_weapon_overlay() -> void:
 	var ws: Sprite2D = _p.weapon_sprite
-	if ws == null:
-		return
+	var oh: Sprite2D = _p.offhand_sprite
 	var wd: WeaponData = _p._weapon_data
 	var second: bool = int(_p._melee_attack_stage) == 2
 	if _p._is_dying or _p._throwable_mode or _p._shove_mode \
-			or not _p._weapon_mode or wd == null or not wd.has_melee_weapon_sprite(second):
+			or _p._special_anim_texture != null \
+			or not _p._weapon_mode or wd == null:
+		if ws != null:
+			ws.visible = false
+		if oh != null:
+			oh.visible = false
+		return
+	_refresh_main_weapon_overlay(ws, wd, second)
+	_refresh_offhand_overlay(oh, wd, second)
+
+
+func _refresh_main_weapon_overlay(ws: Sprite2D, wd: WeaponData, second: bool) -> void:
+	if ws == null:
+		return
+	if not wd.has_melee_weapon_sprite(second):
 		ws.visible = false
 		return
 	var col: int = wd.get_melee_weapon_sprite_col(_p._current_weapon_seq_idx, second)
@@ -133,7 +154,12 @@ func _refresh_weapon_overlay() -> void:
 	if not wd.melee_weapon_sprite_force and not wd.is_generic_melee_body(_current_weapon_body_texture(wd)):
 		ws.visible = false
 		return
-	var tex: Texture2D = wd.get_melee_weapon_sprite(second)
+	## 咲夜イクシード蓄力中：若有炎强化版动作图则换用（赤姫炎 / 赤姫左炎）。
+	var charged: bool = _p.has_method("sakuya_exceed_charge_ready") and bool(_p.sakuya_exceed_charge_ready())
+	var tex: Texture2D = wd.get_melee_weapon_sprite(second, charged)
+	if tex == null:
+		ws.visible = false
+		return
 	var cell_w: int = int(tex.get_width() / 3)
 	var cell_h: int = int(tex.get_height() / 4)
 	if cell_w <= 0 or cell_h <= 0:
@@ -149,6 +175,35 @@ func _refresh_weapon_overlay() -> void:
 	## 朝上时人物背对镜头 → 武器画到身后；其余方向画在身前。
 	ws.z_index = -1 if (wd.melee_weapon_sprite_behind_on_up and _p._facing == 3) else 1
 	ws.visible = true
+
+
+## 咲夜「ウィルス活性化」二刀流：左手閻魔刀独立叠层（与主武器共用攻击步号/第二击阶段）。
+func _refresh_offhand_overlay(oh: Sprite2D, _main_wd: WeaponData, second: bool) -> void:
+	if oh == null:
+		return
+	var off_wd: WeaponData = _p.get_offhand_weapon() if _p.has_method("get_offhand_weapon") else null
+	if off_wd == null or not off_wd.has_melee_weapon_sprite(second):
+		oh.visible = false
+		return
+	var col: int = off_wd.get_melee_weapon_sprite_col(_p._current_weapon_seq_idx, second)
+	if col < 0:
+		oh.visible = false
+		return
+	var tex: Texture2D = off_wd.get_melee_weapon_sprite(second, false)
+	if tex == null:
+		oh.visible = false
+		return
+	var cell_w: int = int(tex.get_width() / 3)
+	var cell_h: int = int(tex.get_height() / 4)
+	if cell_w <= 0 or cell_h <= 0:
+		oh.visible = false
+		return
+	oh.texture = tex
+	oh.region_rect = Rect2(col * cell_w, DIR_ROWS[_p._facing] * cell_h, cell_w, cell_h)
+	oh.position = off_wd.get_melee_weapon_sprite_offset(
+		_p.current_character, _p._facing, _p._current_weapon_seq_idx, second)
+	oh.z_index = -1 if (_p._facing == 3) else 0
+	oh.visible = true
 
 
 ## 角色当前拿这把武器时的行走图（角色专属 > 武器默认；都没有 → null）。

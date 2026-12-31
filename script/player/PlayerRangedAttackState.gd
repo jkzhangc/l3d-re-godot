@@ -190,6 +190,12 @@ func _fire_bullet() -> void:
 	var base_dir: Vector2 = character.get_facing_vector()
 	var base_pos: Vector2 = character.global_position
 	var fired_any: bool = false
+	## 双持交替开火（咲夜双持冲锋枪等）：第 1 发用第一把枪偏移，第 2 发用 alt 偏移，
+	## 之后 1→0→1 循环；每发只读一次相位，发射成功后才翻转（空枪/全跳过不翻）。
+	var cur_cd: CharacterData = character.current_character
+	var alt_phase: int = 0
+	if _wd.has_alternate_shot(cur_cd):
+		alt_phase = get_player_state().alternate_shot_phase
 
 	# 遍历 bullet_list，每颗子弹独立配置
 	for bd: BulletData in _wd.bullet_list:
@@ -243,8 +249,8 @@ func _fire_bullet() -> void:
 		# （显式 (0,0) = 角色中心线，合法配置）；未配置该角色时沿用 BulletData 的逐方向 offset_*。
 		# 单机与 Host（network_world._spawn_host_bullet）必须同规则。
 		var extra: Vector2 = bd.get_extra_offset(character.facing)
-		if _wd.has_bullet_spawn_offset(character.current_character):
-			extra = _wd.get_bullet_spawn_offset(character.current_character, character.facing)
+		if _wd.has_shot_bullet_spawn_offset(cur_cd, alt_phase):
+			extra = _wd.get_shot_bullet_spawn_offset(cur_cd, character.facing, alt_phase)
 		bullet.position = base_pos + dir_vec * bd.spawn_offset + extra \
 			+ dir_vec.orthogonal() * float(variation["lateral"])
 
@@ -255,6 +261,9 @@ func _fire_bullet() -> void:
 	## 一颗都没发出去（锁定打击没锁到目标）→ 不扣弹、不播开枪音效/特效。
 	if not fired_any:
 		return
+	## 双持交替：本次发射成功 → 下一发换另一把枪的偏移。
+	if _wd.has_alternate_shot(cur_cd):
+		get_player_state().advance_alternate_shot_phase()
 	SCREEN_SHAKE.weapon_fired(character, _wd)
 
 	## ★扣弹放在**子弹全部生成之后**（2026-10-25 修复「被打断时子弹没出但弹药减少」）：
@@ -270,7 +279,9 @@ func _fire_bullet() -> void:
 	var effect_scene: PackedScene = _wd.get_attack_effect_anim(character.facing)
 	if effect_scene:
 		## 特效偏移（2026-09-23 迁移）：按键改为武器数据（键=角色 id），与子弹偏移同构。
-		var effect_offset: Vector2 = _wd.get_attack_effect_offset(character.current_character, character.facing, _wd.attack_effect_offset_override)
+		## 双持交替：第二发走 alt 特效偏移（两把枪枪口火光位置不同）。
+		var effect_offset: Vector2 = _wd.get_shot_attack_effect_offset(
+			character.current_character, character.facing, _wd.attack_effect_offset_override, alt_phase)
 		var follow: Node2D = character if _wd.attack_effect_follow else null
 		VXAnimSprite.play_scene(effect_scene, character.global_position, MAP_SCENE_QUERY.get_map_root(character.get_tree()), 10.0, follow, effect_offset)
 

@@ -30,14 +30,16 @@ class FakeEnemy extends Node2D:
 	var last_damage: float = 0.0
 	var last_knockback: float = 0.0
 	var last_element: int = -1
+	var last_direction: Vector2 = Vector2.ZERO
 	var hit_count: int = 0
-	func take_damage(damage: float, knockback_force: float = 0.0, _direction: Vector2 = Vector2.ZERO,
+	func take_damage(damage: float, knockback_force: float = 0.0, direction: Vector2 = Vector2.ZERO,
 			_headshot: bool = false, _knockback_stun: float = 0.0, _hitstun: float = 0.0,
 			_source_id: int = 0, element: int = 0, _explosive: bool = false, _keep: bool = false) -> void:
 		hit_count += 1
 		last_damage = damage
 		last_knockback = knockback_force
 		last_element = element
+		last_direction = direction
 		current_hp = maxf(0.0, current_hp - damage)
 	func is_special_enemy() -> bool:
 		return false
@@ -114,6 +116,28 @@ func _ready() -> void:
 	_check("手枪可装备", cd.can_use_weapon(load("res://object/weapon_pistol.tres")), true)
 	_check("空气炮不可装备", cd.can_use_weapon(load("res://object/weapon_air_cannon.tres")), false)
 	_check("联机白名单含 red_queen", WHITELIST.weapon_by_id("red_queen") == rq, true)
+	_check("初始红后行走图为单持", cd.get_weapon_walk_texture("RedQueen") != null \
+		and not cd.get_weapon_walk_texture("RedQueen").resource_path.contains("近接武器B"), true)
+	var smg: WeaponData = load("res://object/weapon_smg.tres") as WeaponData
+	_check("冲锋枪双持交替开启（咲夜）", smg.has_alternate_shot(cd), true)
+	_check("双持第二发枪口偏移不同", smg.get_shot_bullet_spawn_offset(cd, 0, 0) \
+		!= smg.get_shot_bullet_spawn_offset(cd, 0, 1), true)
+	## 觉醒形态切换专属武器（赤姫 / 閻魔刀）
+	var rp: WeaponData = load("res://object/weapon_red_princess.tres") as WeaponData
+	var enma: WeaponData = load("res://object/weapon_enma_blade.tres") as WeaponData
+	_check("赤姫可加载", rp != null, true)
+	_check("閻魔刀可加载", enma != null, true)
+	if rp != null and enma != null:
+		_check("awaken_main_weapon = 赤姫", cd.awaken_main_weapon == rp, true)
+		_check("awaken_offhand_weapon = 閻魔刀", cd.awaken_offhand_weapon == enma, true)
+		_check("赤姫有第一击武器动作图", rp.get_melee_weapon_sprite(false) != null, true)
+		_check("赤姫有第二击武器动作图", rp.get_melee_weapon_sprite(true) != null, true)
+		_check("赤姫有炎强化动作图", rp.get_melee_weapon_sprite(false, true) != null, true)
+		_check("閻魔刀有副手动作图", enma.get_melee_weapon_sprite(false) != null, true)
+		_check("咲夜有红公主双持行走图", cd.get_weapon_walk_texture("RedPrincess") != null, true)
+		_check("咲夜觉醒双持攻击图存在", cd.get_weapon_attack_walk_texture("RedPrincess") != null, true)
+		_check("联机白名单含 red_princess", WHITELIST.weapon_by_id("red_princess") == rp, true)
+		_check("联机白名单含 enma_blade", WHITELIST.weapon_by_id("enma_blade") == enma, true)
 	var in_catalog: bool = false
 	for e: Dictionary in CATALOG.ENTRIES:
 		if str(e.get("id", "")) == "red_queen":
@@ -130,6 +154,13 @@ func _ready() -> void:
 	_check("初始 TP = 100", state.current_tp, 100)
 	var no_auto: bool = cd.tp_regen_interval <= 0.0
 	_check("TP 无自动回复", no_auto, true)
+	## 专属固定装备保护：副武器槽被红后占用且不可替换/不可写入
+	var pistol: WeaponData = load("res://object/weapon_pistol.tres") as WeaponData
+	_check("副武器槽视为固定占用", state.is_innate_locked_slot("secondary"), true)
+	_check("拾取副武器改放空的主武器槽", state.resolve_weapon_slot(pistol), "primary")
+	state.equip_weapon_in_slot(pistol, "secondary")
+	_check("固定副槽拒绝写入其它武器", state.get_equipped_weapon("secondary") == null, true)
+	_check("当前武器仍是レッドクイーン", state.get_active_weapon() == rq, true)
 
 	print("=== 3) 玩家实体与服务 ===")
 	var player: Node2D = PLAYER_SCENE.instantiate()
@@ -148,6 +179,7 @@ func _ready() -> void:
 	pst.active_weapon_slot = "secondary"
 	pst.current_hp = float(sakuya.get_effective_max_hp())
 	player.set("current_hp", pst.current_hp)
+	var svc: RefCounted = player.get("_sakuya")
 	player.call("enter_weapon_mode", rq)
 	player.call("update_facing", Vector2.RIGHT)
 	_check("举着レッドクイーン", player.call("is_weapon_mode_active"), true)
@@ -204,7 +236,14 @@ func _ready() -> void:
 	player.set("_awaken_active", false)
 	_check("觉醒发动成功", bool(player.call("_activate_awaken_core")), true)
 	_check("觉醒生效", bool(player.call("is_awaken_active")), true)
+	svc.call("update", 0.0, false)
+	_check("觉醒形态切换标志", pst.awaken_form_active, true)
+	_check("觉醒右手主武器 = 赤姫", pst.get_active_weapon() == rp, true)
+	_check("觉醒左手副武器 = 閻魔刀", pst.get_combat_weapon("primary") == enma, true)
+	_check("副手武器接口 = 閻魔刀", player.call("get_offhand_weapon") == enma, true)
+	_check("觉醒形态切换后手持武器 = 赤姫", player.get("_weapon_data") == rp, true)
 	_check("觉醒射击倍率 = 1（不强化射击）", float(player.call("get_awaken_damage_mult")), 1.0)
+	_check("格斗倍率（赤姫）= 3", float(player.call("sakuya_get_melee_damage_mult", rp)), 3.0)
 	_check("格斗倍率（红后）= 3", float(player.call("sakuya_get_melee_damage_mult", rq)), 3.0)
 	## 受伤减半：HP=150 吃 100 → 实际 50
 	player.set("current_hp", 150.0)
@@ -217,7 +256,6 @@ func _ready() -> void:
 	_check("1 秒 TP -4", pst.current_tp, 46)
 	player.set("current_hp", 100.0)
 	pst.current_hp = 100.0
-	var svc: RefCounted = player.get("_sakuya")
 	svc.call("update", 1.0, false)
 	_check("1 秒 HP +4", float(player.get("current_hp")), 104.0)
 	## ウィルス活性化中不积攒伤害 TP
@@ -228,26 +266,55 @@ func _ready() -> void:
 	## 二刀流：打刀 ×1.25（在病毒倍率之上）
 	_check("二刀流倍率 = 3 × 1.25", float(player.call("sakuya_get_melee_damage_mult", uchi)), 3.75)
 	player.call("deactivate_awaken")
+	svc.call("update", 0.0, false)
 	_check("觉醒解除", bool(player.call("is_awaken_active")), false)
+	_check("觉醒形态还原", pst.awaken_form_active, false)
+	_check("还原后主武器 = レッドクイーン", pst.get_active_weapon() == rq, true)
+	_check("还原后副手武器为空", player.call("get_offhand_weapon") == null, true)
 	_check("解除后二刀流倍率 = 1.25", float(player.call("sakuya_get_melee_damage_mult", uchi)), 1.25)
 
 	print("=== 9) デビルブリンガー ===")
 	pst.current_tp = 0
 	var grabber: FakeEnemy = _make_enemy(Vector2(50, 0))
 	var skill: SkillData = sakuya.skills[0]
+	player.call("enter_weapon_mode", rq)
 	player.call("sakuya_start_devil_bringer", skill)
 	_check("抓取成功", bool(player.call("sakuya_is_grabbing")), true)
 	_check("抓取时无敌", bool(player.call("sakuya_is_invincible")), true)
+	_check("抓取拖行允许移动", bool(player.call("sakuya_locks_movement")), false)
 	_check("按住方向时朝向 = 右", player.call("get_facing_vector"), Vector2.RIGHT)
 	svc.call("update", 0.016, false)
 	var expect_pos: Vector2 = (player as Node2D).global_position + Vector2(26, 0)
 	_check("目标被拉到面前", grabber.global_position.distance_to(expect_pos) < 4.0, true)
 	svc.call("_throw_grab", true)
+	_check("投掷后不再抓取", bool(player.call("sakuya_is_grabbing")), false)
+	_check("投掷飞行中禁止移动", bool(player.call("sakuya_locks_movement")), true)
+	var pending_front: Array = svc.get("_pending_throws")
+	_check("前投飞行轨迹已调度", pending_front.size(), 1)
+	if pending_front.size() > 0:
+		(pending_front[0] as Dictionary)["start_msec"] = Time.get_ticks_msec() - 400
+	svc.call("update", 0.0, false)
+	_check("前投落地后清空轨迹", (svc.get("_pending_throws") as Array).size(), 0)
 	_check("前投伤害命中", grabber.hit_count >= 1, true)
 	_check_range("投掷伤害 = 攻击×8", grabber.last_damage, 110.0, 114.0)
-	_check("投掷后不再抓取", bool(player.call("sakuya_is_grabbing")), false)
+	var forward_end: Vector2 = (player as Node2D).global_position + Vector2(92, 0)
+	_check("前投落点在玩家前方", grabber.global_position.distance_to(forward_end) < 4.0, true)
 	_check("投掷收招仍无敌", bool(player.call("sakuya_is_invincible")), true)
 	grabber.free()
+	## 背投：目标应被扔到玩家背后并有飞行轨迹
+	var back_target: FakeEnemy = _make_enemy(Vector2(45, 0))
+	player.call("sakuya_start_devil_bringer", skill)
+	svc.call("update", 0.016, false)
+	svc.call("_throw_grab", false)
+	var pending_back: Array = svc.get("_pending_throws")
+	_check("背投飞行轨迹已调度", pending_back.size(), 1)
+	if pending_back.size() > 0:
+		(pending_back[0] as Dictionary)["start_msec"] = Time.get_ticks_msec() - 400
+	svc.call("update", 0.0, false)
+	var behind_end: Vector2 = (player as Node2D).global_position + Vector2(-82, 0)
+	_check("背投落点在玩家背后", back_target.global_position.distance_to(behind_end) < 4.0, true)
+	_check("背投命中并朝背后击退", back_target.last_direction.x < -0.5, true)
+	back_target.free()
 	## 没有目标时 SA 失败（挥空）
 	var none: bool = bool(player.call("sakuya_start_devil_bringer", skill))
 	_check("无目标不进入抓取", none, false)
@@ -261,6 +328,8 @@ func _ready() -> void:
 	svc.set("_invincible_from_msec", 0)
 	player.call("enter_weapon_mode", rq)
 	player.call("_activate_awaken_core")
+	svc.call("update", 0.0, false)
+	_check("ショウダウン时已切换赤姫", pst.get_active_weapon() == rp, true)
 	player.set("current_hp", 150.0)
 	pst.current_hp = 150.0
 	var dummy: FakeEnemy = _make_enemy(Vector2(50, 0), 2000.0)
@@ -293,11 +362,15 @@ func _ready() -> void:
 	svc.set("_invincible_from_msec", 0)
 	svc.set("_busy_until_msec", 0)
 	player.call("deactivate_awaken")
+	svc.call("update", 0.0, false)
+	_check("ショウダウン后还原红后", pst.get_active_weapon() == rq, true)
 
 	print("=== 11) マキシマムベッド ===")
 	player.call("enter_weapon_mode", rq)
 	pst.current_tp = 50
 	player.call("_activate_awaken_core")
+	svc.call("update", 0.0, false)
+	_check("蓄力前已切换赤姫", pst.get_active_weapon() == rp, true)
 	player.call("sakuya_begin_maximum")
 	_check("蓄力中", bool(player.call("sakuya_is_max_charging")), true)
 	_check("蓄力中锁定", bool(player.call("sakuya_is_busy")), true)
@@ -311,11 +384,47 @@ func _ready() -> void:
 	max_target.free()
 	svc.set("_busy_until_msec", 0)
 	player.call("deactivate_awaken")
+	svc.call("update", 0.0, false)
+	_check("觉醒解除后还原红后", pst.get_active_weapon() == rq, true)
 
 	print("=== 12) 无觉醒时不可蓄力/连段 ===")
 	_check("未觉醒不可蓄力", bool(player.call("sakuya_can_maximum", rq)), false)
 	_check("未觉醒不可进入连段", bool(player.call("sakuya_try_showdown_shove")), false)
 
+	print("=== 13) 觉醒二刀流武器表现（主手赤姫 + 副手閻魔刀叠层） ===")
+	pst.current_tp = 50
+	player.set("_awaken_active", false)
+	player.call("_activate_awaken_core")
+	svc.call("update", 0.0, false)
+	player.call("enter_weapon_mode", rp)
+	var ws: Sprite2D = player.get("weapon_sprite") as Sprite2D
+	var oh: Sprite2D = player.get("offhand_sprite") as Sprite2D
+	_check("主手武器精灵存在", ws != null, true)
+	_check("副手武器精灵存在", oh != null, true)
+	if ws != null and oh != null:
+		player.set("_weapon_attack_pose", true)
+		player.set("_melee_attack_stage", 1)
+		player.set("_current_weapon_seq_idx", 1)
+		player.call("_refresh_sprite")
+		_check("攻击时主手赤姫动作图可见", ws.visible, true)
+		_check("主手使用赤姫_attack1（挥动列）", ws.texture == rp.get_melee_weapon_sprite(false), true)
+		_check("攻击时副手閻魔刀动作图可见", oh.visible, true)
+		_check("副手使用閻魔刀刃(咲夜)动作图", oh.texture == enma.get_melee_weapon_sprite(false), true)
+		_check("武器叠层列 = 挥动（列1）", int(ws.region_rect.position.x / (ws.texture.get_width() / 3.0)), 1)
+		## イクシード蓄力中：主手切炎强化版（赤姫炎）
+		pst.sakuya_exceed_charges = 2
+		player.call("_refresh_sprite")
+		_check("蓄力中主手换赤姫炎动作图", ws.texture == rp.get_melee_weapon_sprite(false, true), true)
+		_check("蓄力中仍使用赤姫手持武器（可蓄力）", bool(player.call("sakuya_try_charge_exceed")), true)
+		pst.sakuya_exceed_charges = 0
+		## 非攻击步（seq=-1）→ 两个叠层都隐藏
+		player.set("_current_weapon_seq_idx", -1)
+		player.call("_refresh_sprite")
+		_check("非攻击步主手叠层隐藏", ws.visible, false)
+		_check("非攻击步副手叠层隐藏", oh.visible, false)
+		player.set("_weapon_attack_pose", false)
+	player.call("deactivate_awaken")
+	svc.call("update", 0.0, false)
 	player.queue_free()
 	print("\n失败 %d 项" % _fail)
 	await get_tree().process_frame

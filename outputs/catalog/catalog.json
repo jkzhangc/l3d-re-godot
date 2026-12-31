@@ -841,6 +841,37 @@
       "orig": null
     },
     {
+      "file": "weapon_enma_blade.tres",
+      "item_id": "enma_blade",
+      "item_name": "閻魔刀",
+      "description": "咲夜「ウィルス活性化」中与赤姫配对使用的左手专属刀。觉醒中作为副手武器自动装备，觉醒结束后收起。",
+      "item_type": 3,
+      "attack_power": 40,
+      "attack_speed": 1.25,
+      "critical_rate": 20,
+      "max_stack": 1,
+      "melee_range_forward_offset": 30,
+      "is_ranged": false,
+      "icon": "art/Ui/装備アイコン閻魔刀.png",
+      "pickup_texture": "art/Weapon/A武器セット５.png",
+      "attack_sheet": "art/WeaponAttack/閻魔刀刃(咲夜)/閻魔刀刃(咲夜)_attack1.png",
+      "pickup_char_idx": 1,
+      "melee_sequence": [
+        4,
+        5,
+        5
+      ],
+      "script_class": "WeaponData",
+      "group": "副武器 / 近战",
+      "in_enemy_pool": false,
+      "pool_weight": 0.0,
+      "orig": {
+        "kind": "武器",
+        "id": "484",
+        "name_ja": "閻魔刀"
+      }
+    },
+    {
       "file": "weapon_fire_axe.tres",
       "item_id": "fire_axe",
       "item_name": "防火斧",
@@ -977,22 +1008,52 @@
       "orig": null
     },
     {
-      "file": "weapon_red_queen.tres",
-      "item_id": "red_queen",
-      "item_name": "レッドクイーン",
-      "description": "咲夜的专属固定装备（鬼泣联动魔剑）。刀身平时暗淡，蓄力后可斩出炎之强化斩击。固定装备不可丢弃——按丢弃键会改为イクシード蓄力。",
+      "file": "weapon_red_princess.tres",
+      "item_id": "red_princess",
+      "item_name": "赤姫",
+      "description": "咲夜「ウィルス活性化」中替换レッドクイーン的右手专属魔剑；与左手閻魔刀组成二刀流。イクシード蓄力时刀身缠绕火焰。",
       "item_type": 3,
       "attack_power": 78,
       "attack_speed": 1.25,
       "critical_rate": 20,
-      "sell_price": 0,
+      "max_stack": 1,
+      "melee_range_forward_offset": 30,
+      "is_ranged": false,
+      "icon": "art/Ui/装備アイコンMVS ＆赤姫.png",
+      "pickup_texture": "art/Weapon/A武器セット５.png",
+      "attack_sheet": "art/WeaponAttack/赤姫/赤姫_attack1.png",
+      "pickup_char_idx": 1,
+      "melee_sequence": [
+        4,
+        5,
+        5
+      ],
+      "script_class": "WeaponData",
+      "group": "副武器 / 近战",
+      "in_enemy_pool": false,
+      "pool_weight": 0.0,
+      "orig": {
+        "kind": "武器",
+        "id": "462",
+        "name_ja": "レッドクイーン"
+      }
+    },
+    {
+      "file": "weapon_red_queen.tres",
+      "item_id": "red_queen",
+      "item_name": "レッドクイーン",
+      "description": "咲夜的专属固定装备（鬼泣联动魔剑）。刀身平时暗淡，蓄力后可斩出炎之强化斩击；可两连斩。固定装备不可替换不可丢弃——按丢弃键会改为イクシード蓄力。",
+      "item_type": 3,
+      "attack_power": 78,
+      "attack_speed": 1.25,
+      "critical_rate": 20,
       "max_stack": 1,
       "melee_range_forward_offset": 30,
       "is_ranged": false,
       "icon": "art/Ui/装備アイコンレッドクイーン.png",
       "pickup_texture": "art/Weapon/A武器セット５.png",
-      "attack_sheet": "art/WeaponAttack/打刀/打刀_attack1.png",
-      "pickup_char_idx": 3,
+      "attack_sheet": "art/WeaponAttack/赤姫/赤姫_attack1.png",
+      "pickup_char_idx": 1,
       "melee_sequence": [
         4,
         5,

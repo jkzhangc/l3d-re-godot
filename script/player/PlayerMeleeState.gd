@@ -82,7 +82,14 @@ func process_update(delta: float) -> void:
 						transition_requested.emit(_wd.get_attack_state_node_name())
 					return
 				var busy_move: Vector2 = Global.move_input()
-				character.update_appearance(busy_move != Vector2.ZERO, false)
+				var move_locked: bool = character.has_method("sakuya_locks_movement") and character.sakuya_locks_movement()
+				if move_locked:
+					character.update_appearance(false, false)
+				else:
+					## デビルブリンガー抓取拖行：允许边走边拖（目标每帧钉在面前）。
+					character.update_appearance(busy_move != Vector2.ZERO, false)
+					if busy_move != Vector2.ZERO:
+						character.update_facing(busy_move)
 				return
 			if Input.is_action_just_pressed("覚醒键"):
 				if character.try_activate_awaken():
@@ -176,7 +183,7 @@ func process_update(delta: float) -> void:
 
 func physics_update(delta: float) -> void:
 	if _phase == Phase.READY:
-		if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
+		if character.has_method("sakuya_locks_movement") and character.sakuya_locks_movement():
 			character.velocity = Vector2.ZERO
 		else:
 			character.velocity = Global.move_input() * character.run_speed
@@ -217,6 +224,9 @@ func _try_raise_weapon(slot: String) -> void:
 	## 先切槽位再取武器：槽位为空时 `get_active_weapon()` 会派生返回虚拟拳套
 	## （空手举拳，2026-11-17），于是「举着刀按 1 而第 1 格是空的」= 换成举拳。
 	var ps: PlayerState = get_player_state()
+	## 咲夜觉醒形态：两把专属武器（赤姫 + 閻魔刀）锁定为双持，不能切到副手閻魔刀单用。
+	if ps.awaken_form_active and slot != "secondary":
+		return
 	ps.active_weapon_slot = slot
 	var wd: WeaponData = ps.get_active_weapon()
 	if not wd or wd.weapon_state_name.is_empty():

@@ -97,6 +97,12 @@ var tp_regen_timer: float = 0.0         ## TP 自动回复计时
 ## 咲夜专属运行时（2026-12-30）：イクシード蓄力层数（0~3）与伤害积攒 TP 的余量。
 var sakuya_exceed_charges: int = 0
 var sakuya_tp_damage_accum: float = 0.0
+## 双持武器交替开火相位（0 = 第一把枪，1 = 第二把枪）。每次实际发射后翻转（1→0 循环）。
+var alternate_shot_phase: int = 0
+## 咲夜「ウィルス活性化」形态切换：true 时两个槽位临时派生为觉醒专属武器
+## （secondary=赤姫、primary=閻魔刀，见 CharacterData.awaken_main_weapon / awaken_offhand_weapon）。
+## 瞬时状态，不写入存档/联机快照；由 player_sakuya_service 按觉醒状态切换与还原。
+var awaken_form_active: bool = false
 
 # ═══════════════════════════════════════
 # 座位归属（联机预留；单人下 owner_peer_id 恒为 0）
@@ -138,6 +144,8 @@ func init_from_character(cd: CharacterData, source_path: String = "") -> void:
 	backpack_index = 0
 	sakuya_exceed_charges = 0
 	sakuya_tp_damage_accum = 0.0
+	alternate_shot_phase = 0
+	awaken_form_active = false
 	## 固定副装备角色（咲夜：initial_weapon 为空 + innate_secondary = レッドクイーン）：
 	## 不发放默认手枪，直接以 secondary 槽空置 → get_active_weapon() 派生固定装备出战。
 	if cd.initial_weapon == null and cd.innate_secondary != null:
@@ -231,8 +239,14 @@ var _enhanced_weapon: WeaponData
 
 
 func get_combat_weapon(slot: String) -> WeaponData:
-	var equipped := get_equipped_weapon(slot)
 	var cd := temporary_form if temporary_form else character
+	## 咲夜觉醒形态：两个槽位临时替换为「赤姫（右手主武器）/ 閻魔刀（左手副武器）」。
+	if awaken_form_active and cd != null:
+		if slot == "secondary" and cd.awaken_main_weapon != null:
+			return cd.awaken_main_weapon
+		if slot == "primary" and cd.awaken_offhand_weapon != null:
+			return cd.awaken_offhand_weapon
+	var equipped := get_equipped_weapon(slot)
 	if not equipped and slot == "secondary" and cd:
 		return cd.innate_secondary
 	return equipped
@@ -287,22 +301,41 @@ func switch_backpack() -> bool:
 	return true
 
 
+## 该槽位是否是角色「固定装备」占用的槽（咲夜：secondary = 固定レッドクイーン）。
+## 固定装备不写进 `equipment`，由 `get_combat_weapon()` 派生；因此拾取/装备时必须
+## 把它当成「已占且不可替换」的槽，否则拾起副武器会写进 secondary 槽把レッドクイーン顶掉。
+func is_innate_locked_slot(slot: String) -> bool:
+	if slot != "secondary":
+		return false
+	var cd := temporary_form if temporary_form else character
+	return cd != null and cd.innate_secondary != null
+
+
 ## 拾取武器时决定放进哪个格子：优先武器数据原本的槽位；被占则找另一个空格；
-## 两格都满则替换当前举着的格子。这样任何武器都能进左起第 1/2 格（2026-10-29 用户需求）。
+## 两格都满则替换当前举着的格子。固定装备槽（咲夜 secondary）视为已占且不可替换。
 func resolve_weapon_slot(wd: WeaponData) -> String:
 	if wd == null:
 		return active_weapon_slot
 	var preferred: String = wd.get_slot_key()
-	if equipment.get(preferred) == null:
+	if is_innate_locked_slot(preferred):
+		preferred = "primary" if preferred == "secondary" else "secondary"
+	if equipment.get(preferred) == null and not is_innate_locked_slot(preferred):
 		return preferred
 	var other: String = "secondary" if preferred == "primary" else "primary"
-	if equipment.get(other) == null:
+	if equipment.get(other) == null and not is_innate_locked_slot(other):
 		return other
-	return active_weapon_slot if equipment.has(active_weapon_slot) else preferred
+	if not is_innate_locked_slot(active_weapon_slot) and equipment.has(active_weapon_slot):
+		return active_weapon_slot
+	return preferred if not is_innate_locked_slot(preferred) else other
 
 
 func equip_weapon_in_slot(wd: WeaponData, slot: String) -> void:
 	if not slot in equipment:
+		return
+	## 固定装备槽不可写入/替换（咲夜：レッドクイーン永远在 secondary 槽派生）。
+	if is_innate_locked_slot(slot):
+		push_warning("[PlayerState] %s 的 %s 槽是固定装备，拒绝替换为 %s" % [
+			get_character_name(), slot, wd.item_name if wd else "<空>"])
 		return
 	var old: WeaponData = equipment[slot] as WeaponData
 	if old:
@@ -317,15 +350,21 @@ func unequip_slot(slot: String) -> WeaponData:
 	var old: WeaponData = equipment.get(slot) as WeaponData
 	if old:
 		equipment[slot] = null
+		## 咲夜：固定副装备还在时，丢/卸掉当前主武器后回到レッドクイーン，而不是空手拳套。
+		if slot == active_weapon_slot and is_innate_locked_slot("secondary"):
+			active_weapon_slot = "secondary"
 	return old
 
 
 func switch_to_slot(slot: String) -> bool:
+	if awaken_form_active and slot != "secondary":
+		return false
 	if slot == active_weapon_slot:
 		return false
 	if not equipment.has(slot):
 		return false
-	var wd: WeaponData = equipment[slot] as WeaponData
+	## 固定副装备（咲夜：レッドクイーン）不占 equipment，但可以切回该槽举起。
+	var wd: WeaponData = get_combat_weapon(slot)
 	if not wd:
 		return false
 	active_weapon_slot = slot
@@ -338,6 +377,16 @@ func get_active_weapon_state_name() -> String:
 	if wd and not wd.weapon_state_name.is_empty():
 		return wd.weapon_state_name
 	return ""
+
+
+## 双持交替开火：一次实际发射后调用，在 0/1 两把枪之间翻转（1→0 循环）。
+func advance_alternate_shot_phase() -> void:
+	alternate_shot_phase = 1 - (alternate_shot_phase & 1)
+
+
+## 复位交替相位（换枪/换角色/装填完成时从第一把枪重新开始）。
+func reset_alternate_shot_phase() -> void:
+	alternate_shot_phase = 0
 
 
 # ═══════════════════════════════════════
@@ -596,6 +645,8 @@ func clone() -> PlayerState:
 	c.tp_regen_timer = tp_regen_timer
 	c.sakuya_exceed_charges = sakuya_exceed_charges
 	c.sakuya_tp_damage_accum = sakuya_tp_damage_accum
+	c.alternate_shot_phase = alternate_shot_phase
+	c.awaken_form_active = awaken_form_active
 	c.seat_index = seat_index
 	c.owner_peer_id = owner_peer_id
 	return c
@@ -649,6 +700,7 @@ func to_dict() -> Dictionary:
 		"shove_fatigue_count": shove_fatigue_count,
 		"sakuya_exceed_charges": sakuya_exceed_charges,
 		"sakuya_tp_damage_accum": sakuya_tp_damage_accum,
+		"alternate_shot_phase": alternate_shot_phase,
 		"seat_index": seat_index,
 		"owner_peer_id": owner_peer_id,
 	}
@@ -723,6 +775,7 @@ func from_dict(d: Dictionary) -> void:
 	shove_fatigue_count = int(d.get("shove_fatigue_count", 0))
 	sakuya_exceed_charges = int(d.get("sakuya_exceed_charges", 0))
 	sakuya_tp_damage_accum = float(d.get("sakuya_tp_damage_accum", 0.0))
+	alternate_shot_phase = int(d.get("alternate_shot_phase", 0)) & 1
 	seat_index = int(d.get("seat_index", 0))
 	owner_peer_id = int(d.get("owner_peer_id", 0))
 

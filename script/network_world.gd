@@ -2146,6 +2146,8 @@ func _try_host_weapon_switch(peer_id: int, slot: String) -> void:
 		return
 	## ★空槽位 = 空手举拳（2026-11-17）：先切槽位，再由 get_active_weapon() 派生拳套。
 	## 与单机 PlayerGroundState/_RangedState/_MeleeState 的 _try_raise_weapon 同一口径。
+	if state.awaken_form_active and slot != "secondary":
+		return
 	var previous_slot: String = state.active_weapon_slot
 	state.active_weapon_slot = slot
 	var wd: WeaponData = state.get_active_weapon()
@@ -2452,16 +2454,22 @@ func _fire_host_ranged(peer_id: int, node: CharacterBody2D, state: PlayerState, 
 			or node.current_hp <= 0.0 or node._is_dying or node.is_carrying_oil_barrel() or node.network_swallow_locked:
 		return false
 	var fired := false
+	## 双持交替开火（咲夜双持冲锋枪等）：本次发射所有弹丸共用同一相位；成功发射后才翻转。
+	var alt_phase: int = 0
+	if wd.has_alternate_shot(node.current_character):
+		alt_phase = state.alternate_shot_phase
 	for bullet_index: int in range(wd.bullet_list.size()):
 		var bd: BulletData = wd.bullet_list[bullet_index]
 		var spawned: bool
 		if bd.lock_on_enabled:
 			spawned = _spawn_host_lock_on(node, wd, bd, bullet_index)
 		else:
-			spawned = _spawn_host_bullet(peer_id, node, wd, bd, bullet_index)
+			spawned = _spawn_host_bullet(peer_id, node, wd, bd, bullet_index, alt_phase)
 		fired = fired or spawned
 	if not fired:
 		return false
+	if wd.has_alternate_shot(node.current_character):
+		state.advance_alternate_shot_phase()
 	_send_to_ready_clients(&"ranged_shot_presentation", [peer_id, wd.item_id, node.facing])
 	var ammo := -1
 	if wd.magazine_capacity > 0:
@@ -2675,7 +2683,8 @@ func _notify_host_melee_props(node: CharacterBody2D, wd: WeaponData,
 			prop.call("on_melee_hit", wd.item_id)
 
 
-func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int) -> bool:
+func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, bd: BulletData, bullet_index: int,
+		alt_phase: int = 0) -> bool:
 	var bullet_id := _next_bullet_id
 	_next_bullet_id += 1
 	## 每次开火各 roll 一次随机扰动（与单机同一入口；Client 镜像弹拿 Host 的最终值）。
@@ -2686,8 +2695,9 @@ func _spawn_host_bullet(peer_id: int, shooter: CharacterBody2D, wd: WeaponData, 
 	## 两端必须用同一套，否则联机弹道错位。
 	var shooter_cd: CharacterData = shooter.get("current_character") as CharacterData
 	var muzzle_extra: Vector2
-	if wd.has_bullet_spawn_offset(shooter_cd):
-		muzzle_extra = wd.get_bullet_spawn_offset(shooter_cd, shooter.facing)
+	## 双持交替：第二发走另一把枪的枪口偏移（与单机 PlayerRangedAttackState 同规则）。
+	if wd.has_shot_bullet_spawn_offset(shooter_cd, alt_phase):
+		muzzle_extra = wd.get_shot_bullet_spawn_offset(shooter_cd, shooter.facing, alt_phase)
 	else:
 		muzzle_extra = bd.get_extra_offset(shooter.facing)
 	var start_position := shooter.global_position + direction * bd.spawn_offset + muzzle_extra \
@@ -4141,6 +4151,10 @@ func ranged_shot_presentation(peer_id: int, weapon_id: String, shot_facing: int)
 	var wd := _get_network_weapon_data_by_id(weapon_id)
 	if is_instance_valid(node) and wd != null and wd.is_ranged:
 		node.play_network_ranged_shot(wd, shot_facing)
+		## 双持交替：Client 与 Host 同节奏翻转相位（每次开火 RPC 恰好一次）。
+		var shot_state := _players.get(peer_id, {}).get("state") as PlayerState
+		if shot_state != null and wd.has_alternate_shot(shot_state.character):
+			shot_state.advance_alternate_shot_phase()
 
 
 @rpc("authority", "call_remote", "reliable")

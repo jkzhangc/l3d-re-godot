@@ -118,6 +118,9 @@ const NETWORK_UCHIGATANA: WeaponData = preload("res://object/weapon_uchigatana.t
 const NETWORK_AIR_CANNON: WeaponData = preload("res://object/weapon_air_cannon.tres")
 ## 咲夜的专属固定装备（2026-12-30）：Drop / 表现需要按 id 解析；同样不在任何掉落池。
 const NETWORK_RED_QUEEN: WeaponData = preload("res://object/weapon_red_queen.tres")
+## 咲夜「ウィルス活性化」形态切换后的两个专属武器（赤姫 / 閻魔刀）：不进掉落池，仅作 id 解析。
+const NETWORK_RED_PRINCESS: WeaponData = preload("res://object/weapon_red_princess.tres")
+const NETWORK_ENMA_BLADE: WeaponData = preload("res://object/weapon_enma_blade.tres")
 
 ## 联机武器必须从 Host 固定白名单解析，绝不根据客户端输入动态 load() 资源。
 const NETWORK_WEAPONS: Dictionary = {
@@ -165,6 +168,8 @@ const NETWORK_WEAPONS: Dictionary = {
 	"uchigatana": NETWORK_UCHIGATANA,
 	"air_cannon": NETWORK_AIR_CANNON,
 	"red_queen": NETWORK_RED_QUEEN,
+	"red_princess": NETWORK_RED_PRINCESS,
+	"enma_blade": NETWORK_ENMA_BLADE,
 }
 
 
