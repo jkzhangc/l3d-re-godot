@@ -2146,8 +2146,6 @@ func _try_host_weapon_switch(peer_id: int, slot: String) -> void:
 		return
 	## ★空槽位 = 空手举拳（2026-11-17）：先切槽位，再由 get_active_weapon() 派生拳套。
 	## 与单机 PlayerGroundState/_RangedState/_MeleeState 的 _try_raise_weapon 同一口径。
-	if state.awaken_form_active and slot != "secondary":
-		return
 	var previous_slot: String = state.active_weapon_slot
 	state.active_weapon_slot = slot
 	var wd: WeaponData = state.get_active_weapon()
@@ -2159,6 +2157,9 @@ func _try_host_weapon_switch(peer_id: int, slot: String) -> void:
 		print("[NetworkWorld] HOST_WEAPON_SWITCH peer=%d slot=%s weapon=%s raise=true" % [peer_id, slot, wd.item_id])
 		return
 	if previous_slot == slot:
+		## 觉醒形态下数字键只切格、不放下（放下由「举起放下武器键」负责，且会解除觉醒）。
+		if state.awaken_form_active:
+			return
 		## 已举枪 + 同槽位 → 放下（与单机 PlayerPistolState / PlayerKnifeState
 		## 「同槽位→放下」对齐；旧实现是静默 return，与单机不一致）。
 		_begin_host_weapon_transition(peer_id, node, wd, false)

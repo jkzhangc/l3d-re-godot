@@ -746,6 +746,17 @@ func _try_counter() -> void:
 			## 咲夜「ハイキック」（原作 §6）：前方踢飞，超Push + 回复 TP2，威力适中。
 			dmg_mult = 2.5; push_force = 520.0; push_stun = 0.6
 	var base: float = float(_p.current_character.get_effective_attack()) if _p.current_character else 10.0
+	if ctype == "high_kick":
+		## 原作 #356 当て身処理・咲夜段：空手固定 30 + 全体 SP+2；装备
+		## コンバットナイフ / ボウイナイフ / 包丁 类 → 固定 50 + 武器即死効果 + 超Push（不加 TP）。
+		var wd_c: WeaponData = null
+		if _p.has_method("get_active_weapon"):
+			wd_c = _p.call("get_active_weapon") as WeaponData
+		if wd_c != null and wd_c.item_id in ["combat_knife", "knife_01", "reversal_cleaver"]:
+			dmg_mult = 50.0 / maxf(1.0, base)
+			instant_kill = true
+		else:
+			dmg_mult = 30.0 / maxf(1.0, base)
 	var hit_count: int = 0
 	for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(e) or e.get("_is_dead") == true or e.get("_is_dying") == true:

@@ -357,8 +357,8 @@ func unequip_slot(slot: String) -> WeaponData:
 
 
 func switch_to_slot(slot: String) -> bool:
-	if awaken_form_active and slot != "secondary":
-		return false
+	## 觉醒形态下也允许在 primary（第一格·閻魔刀マキシマム）/ secondary（第二格·レッドクイーンW）
+	## 之间切换（2026-12-31 用户定稿：数字键只切格，不解除形态；解除只走「放下武器」）。
 	if slot == active_weapon_slot:
 		return false
 	if not equipment.has(slot):

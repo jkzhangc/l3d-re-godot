@@ -2980,9 +2980,44 @@ func sakuya_is_max_charging() -> bool:
 	return _sakuya != null and _sakuya.is_max_charging()
 
 
+func sakuya_try_red_slash(wd: WeaponData) -> bool:
+	return _sakuya != null and _sakuya.try_weapon_combo(wd)
+
+
+func sakuya_can_chain_combo(wd: WeaponData) -> bool:
+	return _sakuya != null and _sakuya.can_chain_combo(wd)
+
+
+func sakuya_max_charge_value() -> int:
+	return _sakuya.get_max_charge_value() if _sakuya != null else 0
+
+
 func sakuya_cancel_maximum() -> void:
 	if _sakuya != null:
 		_sakuya.cancel_maximum()
+
+
+## 咲夜觉醒时「未举武器也能发动」：形态切换后自动举起指定格（默认第一格·閻魔刀マキシマム）。
+## 已有武器模式（举着别的武器）时与 `rebind_weapon_after_equip` 一样重播举起状态。
+func sakuya_form_auto_raise(slot: String) -> void:
+	var st: PlayerState = Players.get_state_for_entity(self)
+	if st == null:
+		return
+	st.active_weapon_slot = slot
+	var wd: WeaponData = st.get_active_weapon()
+	if wd == null or wd.weapon_state_name.is_empty():
+		return
+	if _weapon_mode:
+		rebind_weapon_after_equip(wd)
+		return
+	var sm: Node = get_node_or_null("StateMachine")
+	if sm != null and sm.has_method("request_state"):
+		## 未举武器时自动举起：直接跳过举起动画落到就绪帧（觉醒发动时不拖节奏）
+		set_meta("weapon_skip_raise", true)
+		sm.call("request_state", wd.get_state_node_name())
+	else:
+		enter_weapon_mode(wd)
+		set_weapon_ready_frame()
 
 
 func _update_network_sa_state(delta: float) -> void:

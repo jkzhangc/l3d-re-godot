@@ -34,6 +34,13 @@
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_melee_b"]
 [ext_resource type="Resource" path="res://object/weapon_red_princess.tres" id="weapon_rp"]
 [ext_resource type="Resource" path="res://object/weapon_enma_blade.tres" id="weapon_enma"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット挑発.png" id="t_taunt"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="t_sd_sword"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png" id="t_sd_fire"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド１.png" id="t_mbed1"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド２.png" id="t_mbed2"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド３.png" id="t_mbed3"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド４.png" id="t_mbed4"]
 
 [resource]
 script = ExtResource("1")
@@ -106,3 +113,20 @@ taunt_enabled = true
 tp_gain_damage_threshold = 50.0
 awaken_main_weapon = ExtResource("weapon_rp")
 awaken_offhand_weapon = ExtResource("weapon_enma")
+sakuya_taunt_texture = ExtResource("t_taunt")
+sakuya_grab_pose_texture = ExtResource("t_melee")
+sakuya_throw_pose_texture = ExtResource("t_melee")
+sakuya_single_blade_texture = ExtResource("t_melee")
+sakuya_dual_blade_texture = ExtResource("t_melee_b")
+sakuya_showdown_fx_sheet = ExtResource("t_sd_sword")
+sakuya_showdown_fire_fx_sheet = ExtResource("t_sd_fire")
+sakuya_showdown_pose_texture = ExtResource("t_melee_b")
+sakuya_max_bed_textures = Array[Texture2D]([ExtResource("t_mbed3"), ExtResource("t_mbed4"), ExtResource("t_mbed2"), ExtResource("t_mbed1")])
+sakuya_max_bed_tier_msec = Array[int]([500, 1000, 1500])
+sakuya_max_bed_tier_damage_mult = Array[float]([0.8333333, 1.6666666, 3.3333333])
+sakuya_max_bed_tier_range_cells = Array[int]([5, 5, 25])
+sakuya_max_bed_tier_lanes = Array[int]([1, 1, 5])
+sakuya_max_bed_wave_speed = 420.0
+sakuya_max_bed_wave_width_cells = 3
+taunt_range_cells = 2
+taunt_cell_size_px = 32.0

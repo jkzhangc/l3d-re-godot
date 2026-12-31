@@ -76,10 +76,8 @@ func process_update(delta: float) -> void:
 			## 吞掉武器/消耗品/攻击输入，Z・X 由 player_sakuya_service 自己读取；仅更新移动外观。
 			if character.has_method("sakuya_is_busy") and character.sakuya_is_busy():
 				if character.sakuya_is_max_charging() and not Input.is_action_pressed("确定键"):
-					var fired: bool = character.sakuya_release_maximum()
-					if not fired:
-						## 轻点（蓄力不足 0.5 秒）：回退为普通近战攻击
-						transition_requested.emit(_wd.get_attack_state_node_name())
+					## 原作 MAXBED：松开时蓄力不足（<50）→ 取消，不攻击（不是回退普通攻击）。
+					character.sakuya_release_maximum()
 					return
 				var busy_move: Vector2 = Global.move_input()
 				var move_locked: bool = character.has_method("sakuya_locks_movement") and character.sakuya_locks_movement()
@@ -114,16 +112,24 @@ func process_update(delta: float) -> void:
 			if move_dir != Vector2.ZERO:
 				character.update_facing(move_dir)
 
-			# 主武器键：同槽位→放下；不同槽位→切换并举起
+			# 主武器键：同槽位→放下；不同槽位→切换并举起（觉醒形态下不放下：只切格）
 			if Global.item_key_just_pressed("主武器键"):
+				if get_player_state().awaken_form_active:
+					if get_player_state().active_weapon_slot != "primary":
+						_try_raise_weapon("primary")
+					return
 				if get_player_state().active_weapon_slot == "primary":
 					_begin_lower()
 				else:
 					_try_raise_weapon("primary")
 				return
 
-			# 副武器键：同槽位→放下；不同槽位→切换并举起
+			# 副武器键：同槽位→放下；不同槽位→切换并举起（觉醒形态下不放下：只切格）
 			if Global.item_key_just_pressed("副武器键"):
+				if get_player_state().awaken_form_active:
+					if get_player_state().active_weapon_slot != "secondary":
+						_try_raise_weapon("secondary")
+					return
 				if get_player_state().active_weapon_slot == "secondary":
 					_begin_lower()
 				else:
@@ -154,17 +160,29 @@ func process_update(delta: float) -> void:
 			## 推击要能打断**任何**武器状态（攻击中/换弹中…），收敛为 Player 层唯一入口。
 			## 详见 player.gd 的 `_try_shove_interrupt` 注释。
 
-			## 咲夜：ウィルス活性化中、举着近战武器长按确定键 = マキシマムベッド蓄力
-			## （必须在普通攻击判定之前；按下即进入蓄力，松开由上面的锁定分支放出）。
+			## 咲夜：推击→推击→确定键 收尾 → ショウダウン（普通/觉醒均可，优先于 MAXBED 与普通攻击）。
+			if Input.is_action_just_pressed("确定键"):
+				if character.has_method("sakuya_try_showdown_finish") and character.sakuya_try_showdown_finish():
+					return
+			## 咲夜：觉醒中且当前是第一格（閻魔刀マキシマム）→ 长按确定键 = マキシマムベッド蓄力
+			## （必须在普通攻击判定之前；按下即进入蓄力，松开由上面的锁定分支放出/取消）。
 			if character.has_method("sakuya_can_maximum") and character.sakuya_can_maximum(_wd):
 				if Input.is_action_just_pressed("确定键"):
 					character.sakuya_begin_maximum()
 					return
 
+			## 专属近战连段（数据驱动：WeaponData.melee_combo_stages）：
+			## 点按 = 出下一段；按住且武器开了 `melee_combo_hold_auto` → 动作结束自动续段
+			## （原作咲夜按住攻击键自动连斩，3 段后回到第 1 段；不再要求反复点按）。
+			var combo_input: bool = Input.is_action_just_pressed("确定键")
+			if not combo_input and _wd.has_melee_combo() and _wd.melee_combo_hold_auto \
+					and Input.is_action_pressed("确定键") \
+					and character.has_method("sakuya_can_chain_combo") and character.sakuya_can_chain_combo(_wd):
+				combo_input = true
+			if combo_input and _wd.has_melee_combo() \
+					and character.has_method("sakuya_try_red_slash") and character.sakuya_try_red_slash(_wd):
+				return
 			if Input.is_action_just_pressed("确定键"):
-				# 咲夜：ウィルス活性化中的推击→推击→确定键收尾 → ショウダウン（代替普通攻击）
-				if character.has_method("sakuya_try_showdown_finish") and character.sakuya_try_showdown_finish():
-					return
 				# 同远程：武器替换已改「按住功能键(D)」，拾取物旁点按 Z 照常攻击
 				# 路由按武器类型（近战 → MeleeAttack）。
 				transition_requested.emit(_wd.get_attack_state_node_name())
@@ -224,9 +242,7 @@ func _try_raise_weapon(slot: String) -> void:
 	## 先切槽位再取武器：槽位为空时 `get_active_weapon()` 会派生返回虚拟拳套
 	## （空手举拳，2026-11-17），于是「举着刀按 1 而第 1 格是空的」= 换成举拳。
 	var ps: PlayerState = get_player_state()
-	## 咲夜觉醒形态：两把专属武器（赤姫 + 閻魔刀）锁定为双持，不能切到副手閻魔刀单用。
-	if ps.awaken_form_active and slot != "secondary":
-		return
+	## 觉醒形态：允许在第一格（閻魔刀マキシマム）/ 第二格（レッドクイーンW）间切换（2026-12-31 用户定稿）。
 	ps.active_weapon_slot = slot
 	var wd: WeaponData = ps.get_active_weapon()
 	if not wd or wd.weapon_state_name.is_empty():

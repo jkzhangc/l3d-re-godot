@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://script/weapon_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
-[ext_resource type="Texture2D" path="res://art/Ui/装備アイコン閻魔刀.png" id="4"]
+[ext_resource type="Texture2D" path="res://art/Ui/装備アイコン閻魔刀マキシマム.png" id="4"]
 [ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
 [ext_resource type="AudioStream" path="res://sound/(効果音)打撃3.ogg" id="6"]
 [ext_resource type="PackedScene" path="res://anim/anim_effect_hit.tscn" id="7"]

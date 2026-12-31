@@ -231,7 +231,47 @@ class_name CharacterData extends Resource
 @export var awaken_offhand_weapon: WeaponData = null
 
 
+@export_group("咲夜：技能表现与参数（数据驱动）")
+## 挑発动作行走图（原作 咲夜セット挑発）。
+@export var sakuya_taunt_texture: Texture2D = null
+## デビルブリンガー抓取姿态行走图；留空回退单持近接武器图。
+@export var sakuya_grab_pose_texture: Texture2D = null
+## 投掷动作行走图；留空回退单持近接武器图。
+@export var sakuya_throw_pose_texture: Texture2D = null
+## 单持近战角色行走图（普通红后三连 / 抓取等默认姿态）；留空回退 WeaponData.weapon_walk_texture。
+@export var sakuya_single_blade_texture: Texture2D = null
+## 双持角色行走图（觉醒赤姫+閻魔刀三连等）；留空回退 WeaponData.weapon_walk_texture。
+@export var sakuya_dual_blade_texture: Texture2D = null
+## ショウダウン 斩击图集（4 列 × 4 行）。
+@export var sakuya_showdown_fx_sheet: Texture2D = null
+## ショウダウン 炎强化斩击图集（4 列 × 4 行）。
+@export var sakuya_showdown_fire_fx_sheet: Texture2D = null
+## ショウダウン 双持姿态行走图。
+@export var sakuya_showdown_pose_texture: Texture2D = null
+## マキシマムベッド 蓝色剑气图（顺序按 Godot FaceDir：下 / 左 / 右 / 上）。
+@export var sakuya_max_bed_textures: Array[Texture2D] = []
+## MAXBED 蓄力三档所需按住时长（毫秒）。
+@export var sakuya_max_bed_tier_msec: Array[int] = [500, 1000, 1500]
+## MAXBED 三档伤害倍率（相对角色有效攻击；觉醒时再乘 virus_melee_mult）。
+@export var sakuya_max_bed_tier_damage_mult: Array[float] = [0.8333333, 1.6666666, 3.3333333]
+## MAXBED 三档剑气前进距离（格）：原作 1/2 档 5 格，满蓄 5 道并行 25 格。
+@export var sakuya_max_bed_tier_range_cells: Array[int] = [5, 5, 25]
+## MAXBED 三档并行的剑气道数（1 = 单发 3 格宽；5 = 中心 + 左右各 1/2 格偏移，5 道并行）。
+@export var sakuya_max_bed_tier_lanes: Array[int] = [1, 1, 5]
+## 剑气前进速度（像素/秒）。
+@export var sakuya_max_bed_wave_speed: float = 420.0
+## 单道剑气判定宽度（格，居中）。
+@export var sakuya_max_bed_wave_width_cells: int = 3
+## 挑発判定：以自身格为中心 ±taunt_range_cells 的方形去掉中心格；每格有敌全体 +TP。
+@export var taunt_range_cells: int = 2
+@export var taunt_cell_size_px: float = 32.0
+
+
 func can_awaken_unarmed() -> bool:
+	## 咲夜「ウィルス活性化」：未举武器也能按觉醒键发动（原作 Z+X 同按不要求构え）；
+	## 发动后由咲夜服务自动举起第一格武器（閻魔刀マキシマム）。其它 virus 角色（哆啦A梦）维持原规则。
+	if character_id == "sakuya" and awaken_type == "virus":
+		return true
 	return awaken_type == "form" and form_allow_unarmed and awaken_form != null
 
 

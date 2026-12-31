@@ -65,9 +65,11 @@ func enter() -> void:
 	_hitbox = null
 	_post_attack_active = false
 	_wait_frames = 0
-	## 咲夜：レッドクイーン / 觉醒赤姫 斩击时若有イクシード蓄力 → 本次变炎属性强化斩（消耗 1 层）
+	## 咲夜：イクシード蓄力只强化「普通形态的レッドクイーン斩击」（原作 #4：开关1502 赤姫判定 +
+	## 变量796>=1 → 伤害 +50%，觉醒中 796 只换炎表图、不增伤也不消耗）。
 	_exceed_fire = false
-	if (_wd.item_id == "red_queen" or _wd.item_id == "red_princess") \
+	if _wd.item_id == "red_queen" \
+			and not (character.has_method("is_awaken_active") and character.is_awaken_active()) \
 			and character.has_method("sakuya_consume_exceed_charge"):
 		_exceed_fire = character.sakuya_consume_exceed_charge()
 		if _exceed_fire and character.has_method("sakuya_play_fire_slash_fx"):

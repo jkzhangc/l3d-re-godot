@@ -32,6 +32,9 @@ const SFX_IMPACT := preload("res://sound/大地5.ogg")
 const TEX_TAUNT := preload("res://art/Characters/咲夜セット挑発.png")
 const TEX_MELEE_SINGLE := preload("res://art/Characters/咲夜セット近接武器.png")
 const TEX_MELEE_DUAL := preload("res://art/Characters/咲夜セット近接武器B.png")
+## 红后 / 赤姫 三连斩图集（#446：段1 赤姫、段2 赤姫左、段3 赤姫ショウダウン；炎强化用对应炎图）
+const TEX_SLASH_BASE1 := preload("res://art/WeaponAttack/赤姫/赤姫_attack1.png")
+const TEX_SLASH_BASE2 := preload("res://art/WeaponAttack/赤姫左/赤姫左_attack1.png")
 const TEX_SHOWDOWN_SWORD := preload("res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png")
 const TEX_SHOWDOWN_FIRE := preload("res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png")
 const TEX_FIRE_SLASH := preload("res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png")
@@ -45,19 +48,22 @@ const TEX_MAX_BED: Array[Texture2D] = [
 ]
 
 ## ショウダウン：前摇（秒）内被打会取消；之后无敌到收招结束。
-const SHOWDOWN_STARTUP_MSEC: int = 320
-const SHOWDOWN_TOTAL_MSEC: int = 1150
+## 普通形态前摇约 0.8s（#449 蓄力 4+4 段 WAIT 0.1）被打可取消；觉醒中不取消。
+## 前 5 段基数 60、第 6 段 120（对照赤姫一段 30 → ×2.0 / ×4.0），觉醒再 ×3。
+const SHOWDOWN_STARTUP_MSEC: int = 800
+const SHOWDOWN_TOTAL_MSEC: int = 1450
 const SHOWDOWN_HIT_COUNT: int = 6
-const SHOWDOWN_HIT_INTERVAL_MSEC: int = 140
+const SHOWDOWN_HIT_INTERVAL_MSEC: int = 220
 const SHOWDOWN_RADIUS: float = 122.0
+## 原作 #446：MAXBED 666 = 25/50/100，对照赤姫连段一段 30 的比值（觉醒 ×3 另乘）。
+const MAXIMUM_BASE_RATIO: Array[float] = [25.0 / 30.0, 50.0 / 30.0, 100.0 / 30.0]
 ## デビルブリンガー投掷轨迹：前投/背投飞行时间与落点距离。
 const THROW_FLIGHT_FRONT_MSEC: int = 280
 const THROW_FLIGHT_BACK_MSEC: int = 330
 const THROW_DISTANCE_FRONT: float = 92.0
 const THROW_DISTANCE_BACK: float = 82.0
-## マキシマムベッド：长按分 3 段（秒），每段消耗 5 TP。
+## マキシマムベッド：长按分 3 段（秒）。原作扣 5 TP 的代码被 GOTO L16 跳过 → 实际不耗 TP。
 const MAXIMUM_TIER_MSEC: Array[int] = [500, 1000, 1500]
-const MAXIMUM_TP_COST: int = 5
 const MAXIMUM_RADIUS: float = 175.0
 
 var _p: Node = null
@@ -78,6 +84,14 @@ var _taunt_ready_msec: int = 0
 # ── ショウダウン输入序列（X→X→Z）──
 var _combo_step: int = 0
 var _combo_until_msec: int = 0
+## 专属近战连段（数据驱动：WeaponData.melee_combo_stages）
+var _slash_stage: int = 0          ## 当前段（1 起，兼容旧测试/日志）
+var _combo_index: int = -1         ## 当前段下标（0 起；-1 = 未在连段中）
+var _combo_weapon: WeaponData = null  ## 当前连段所属武器（换武器自动从第 1 段开始）
+var _combo_expire_msec: int = 0    ## 连段保持截止时间（超时下一次从第 1 段开始）
+var _combo_ready_msec: int = 0     ## 当前段动作结束时间（可接下一段的最早时间）
+## マキシマムベッド 剑气波（飞行判定 + 视觉）
+var _max_bed_waves: Array[Dictionary] = []
 # ── ショウダウン命中调度与取消窗口 ──
 var _pending_hits: Array[Dictionary] = []
 var _showdown_in_progress: bool = false
@@ -133,6 +147,14 @@ func is_grabbing() -> bool:
 
 func is_max_charging() -> bool:
 	return _max_charging
+
+
+## 原作 #446：MAXBED 蓄力值（每 0.1s +10，上限 150；未在蓄力时 0）。HUD 图标按档位 50/100/150 换 1/2/3。
+func get_max_charge_value() -> int:
+	if not _max_charging:
+		return 0
+	var v: int = int((_now() - _max_charge_started_msec) / 100) * 10
+	return clampi(v, 0, 150)
 
 
 func is_invincible() -> bool:
@@ -196,6 +218,7 @@ func update(delta: float, allow_input: bool) -> void:
 	_update_pose(now)
 	_update_throws(now)
 	_update_fx(now)
+	_update_max_beds(now)
 	# 抓取中：目标钉在面前，等 Z/X 出招；超时/目标消失自动放开
 	if _grab_target != null:
 		if not is_instance_valid(_grab_target) or _grab_target.get("_is_dead") == true \
@@ -257,10 +280,20 @@ func _apply_awaken_form(active: bool) -> void:
 	if active:
 		_pre_awaken_slot = st.active_weapon_slot
 		st.awaken_form_active = true
-		st.active_weapon_slot = "secondary"
-		if _p.is_weapon_mode_active() and cd != null and cd.awaken_main_weapon != null:
-			_p.rebind_weapon_after_equip(cd.awaken_main_weapon)
-		print("[咲夜] ウィルス活性化：形态切换 → 赤姫 + 閻魔刀")
+		## 2026-12-31 用户定稿：觉醒形态不固定给第一格或第二格 —
+		## 按「当前举起的武器所在格」举对应格的觉醒武器；没举武器时发动 → 默认举起第一格（閻魔刀マキシマム）。
+		var slot: String = st.active_weapon_slot
+		if slot != "primary" and slot != "secondary":
+			slot = "primary"
+		st.active_weapon_slot = slot
+		if _p.is_weapon_mode_active():
+			var wd: WeaponData = st.get_active_weapon()
+			if wd != null:
+				_p.rebind_weapon_after_equip(wd)
+		else:
+			st.active_weapon_slot = "primary"
+			_p.sakuya_form_auto_raise("primary")
+		print("[咲夜] ウィルス活性化：形态切换 → 第一格 閻魔刀マキシマム / 第二格 レッドクイーンW（当前格 %s）" % [st.active_weapon_slot])
 	else:
 		if _pose_mode == "showdown" or _pose_mode == "charge":
 			_clear_pose()
@@ -274,13 +307,12 @@ func _apply_awaken_form(active: bool) -> void:
 		_p._refresh_sprite()
 
 
-## 只还原 PlayerState 上的形态标志与槽位（不碰状态机；切人/死亡清理用）。
+## 只还原 PlayerState 上的形态标志（不碰状态机；切人/死亡清理用）。
+## 不恢复进入觉醒前的槽位：现在槽位由玩家（数字键/放下武器）决定，觉醒/解除都不该偷偷改槽。
 func _restore_awaken_state_flags() -> void:
 	var st: PlayerState = _state()
 	if st != null and st.awaken_form_active:
 		st.awaken_form_active = false
-		if not _pre_awaken_slot.is_empty():
-			st.active_weapon_slot = _pre_awaken_slot
 	_awaken_form_active = false
 	_pre_awaken_slot = ""
 
@@ -326,7 +358,11 @@ func _clear_pose() -> void:
 func _show_grab_pose() -> void:
 	if _grab_pose_shown or _pose_mode != "":
 		return
-	_p.set_special_anim_override(TEX_MELEE_SINGLE, 3)
+	var cd: CharacterData = _char()
+	var gtex: Texture2D = TEX_MELEE_SINGLE
+	if cd != null and cd.sakuya_grab_pose_texture != null:
+		gtex = cd.sakuya_grab_pose_texture
+	_p.set_special_anim_override(gtex, 3)
 	_grab_pose_shown = true
 
 
@@ -400,26 +436,17 @@ func _clear_fx() -> void:
 	_fx_anims.clear()
 
 
-func _spawn_max_bed_fx(dir: Vector2) -> void:
-	var tree: SceneTree = _p.get_tree()
-	if tree == null:
-		return
-	var map_root: Node = MAP_SCENE_QUERY.get_map_root(tree)
-	if map_root == null:
-		return
-	var idx: int = clampi(_p._facing, 0, TEX_MAX_BED.size() - 1)
-	var sp := Sprite2D.new()
-	sp.texture = TEX_MAX_BED[idx]
-	sp.centered = true
-	sp.z_index = 2
-	sp.global_position = _p.global_position + dir * 78.0 + Vector2(0, -10)
-	map_root.add_child(sp)
-	var tw := sp.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(sp, "scale", Vector2(1.1, 1.1), 0.18).from(Vector2(0.55, 0.55)) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sp, "modulate", Color(1, 1, 1, 0), 0.34).set_delay(0.06)
-	tw.chain().tween_callback(sp.queue_free)
+## 依当前朝向取マキシマムベッド 图：CharacterData.sakuya_max_bed_textures 按 FaceDir 顺序
+## [下, 左, 右, 上] 配置；留空回退内置图（原作 图1=上∩ / 2=右") / 3=下∪ / 4=左(，
+## 本作 FaceDir 为 DOWN=0/LEFT=1/RIGHT=2/UP=3 → 索引依次为 3/4/2/1）。
+func _max_bed_texture_for_facing(cd: CharacterData) -> Texture2D:
+	var fidx: int = clampi(_p._facing, 0, 3)
+	if cd != null and cd.sakuya_max_bed_textures.size() >= 4:
+		var t: Texture2D = cd.sakuya_max_bed_textures[fidx]
+		if t != null:
+			return t
+	const WAKE_DIR_TO_TEX: Array[int] = [2, 3, 1, 0]
+	return TEX_MAX_BED[WAKE_DIR_TO_TEX[fidx]]
 
 
 ## イクシード炎斩命中/挥出时播放火焰斩击图集特效。
@@ -433,6 +460,9 @@ func play_fire_slash_fx() -> void:
 
 ## 受击时由 Player.take_damage 在最前调用：仅ショウダウン前摇中的受击会取消技能。
 func on_incoming_hit() -> void:
+	## 原作 #449：蓄力中「1295 OFF 且受击标记 1539 ON」才取消 —— 觉醒中不可被打断。
+	if _p.is_awaken_active():
+		return
 	if _showdown_in_progress and _now() < _showdown_startup_until_msec:
 		_showdown_in_progress = false
 		_pending_hits.clear()
@@ -536,7 +566,11 @@ func _throw_grab(front: bool) -> void:
 	_invincible_until_msec = maxi(_invincible_until_msec, now + duration + 220)
 	_play(SFX_THROW_B if randf() < 0.25 else SFX_THROW_A)
 	_play(SFX_BLADE)
-	_set_pose("throw", TEX_MELEE_SINGLE, [5, 6, 5], 120, duration)
+	var tcd: CharacterData = _char()
+	var ttex: Texture2D = TEX_MELEE_SINGLE
+	if tcd != null and tcd.sakuya_throw_pose_texture != null:
+		ttex = tcd.sakuya_throw_pose_texture
+	_set_pose("throw", ttex, [5, 6, 5], 120, duration)
 	print("[咲夜] デビルブリンガー：%s投掷（飞行 %dms → %s）" % [
 		"前方" if front else "背后", duration, end_pos.round()])
 
@@ -663,18 +697,29 @@ func try_taunt() -> bool:
 	_taunt_ready_msec = now + 500
 	_play(SFX_TAUNT_B if randf() < 0.5 else SFX_TAUNT_A)
 	## 挑発动作（原作 #446：咲夜セット挑発 idx 2→1→2→1，每帧 0.1s）
-	_set_pose("taunt", TEX_TAUNT, [2, 1, 2, 1], 100, 400)
+	var taunt_tex: Texture2D = TEX_TAUNT
+	if cd.sakuya_taunt_texture != null:
+		taunt_tex = cd.sakuya_taunt_texture
+	_set_pose("taunt", taunt_tex, [2, 1, 2, 1], 100, 400)
 	_busy_until_msec = maxi(_busy_until_msec, now + 400)
+	## 原作 #101/#102：5×5 区域去掉中心共 24 格逐格取敌，每个有敌的格子 → 全体 SP+5（无上限）。
+	## 本作一格 32px：玩家所在格 ±2 格、排除中心格即 24 格。
+	var cell: float = maxf(1.0, cd.taunt_cell_size_px)
+	var trange: int = maxi(1, cd.taunt_range_cells)
 	var count: int = 0
 	for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(e) or e.get("_is_dead") == true or e.get("_is_dying") == true:
 			continue
-		if e.global_position.distance_to(_p.global_position) <= cd.taunt_radius:
-			count += 1
+		var d: Vector2 = e.global_position - _p.global_position
+		var gx: int = int(round(d.x / cell))
+		var gy: int = int(round(d.y / cell))
+		if absi(gx) > trange or absi(gy) > trange or (gx == 0 and gy == 0):
+			continue
+		count += 1
 	if count > 0:
-		var gain: int = mini(count, cd.taunt_max_targets) * cd.taunt_tp_per_enemy
+		var gain: int = count * cd.taunt_tp_per_enemy
 		_p.restore_tp(gain)
-		print("[咲夜] 挑発：附近 %d 个敌人 → TP +%d" % [count, gain])
+		print("[咲夜] 挑発：5×5 内 %d 个敌人 → TP +%d" % [count, gain])
 	else:
 		print("[咲夜] 挑発：附近没有敌人，TP 未回复")
 	return true
@@ -747,14 +792,133 @@ func on_damage_dealt(amount: float) -> void:
 
 
 # ═══════════════════════════════════════
+# レッドクイーン（红后）/ 赤姫 三连斩（原作 #446：911=1/2/3）
+#   普通形态红后：30/30/30（基准 ×1.0），イクシード层数>0 时每段 ×1.5 并消耗 1 层
+#   觉醒第二格（赤姫/レッドクイーンW）：45/30/90（×1.5/×1.0/×3.0）× virus_mult；
+#     段 3 重斩带 0.2s 前摇 + 较长后摇 + 超击退；イクシード只换炎图不加伤不耗层。
+# ═══════════════════════════════════════
+
+## 是否正处在可自动续段的连段窗口中（按住确定键自动连斩用）。
+func can_chain_combo(wd: WeaponData) -> bool:
+	if wd == null or not wd.has_melee_combo():
+		return false
+	var now: int = _now()
+	return _combo_weapon == wd and _combo_index >= 0 and now <= _combo_expire_msec and now >= _combo_ready_msec
+
+
+## 数据驱动的专属近战连段（咲夜 レッドクイーン / 赤姫 三连斩，以及创意工坊同款武器）。
+## 段与段之间：在 `chain_window_msec` 内可接下一段；最后一段后按 `melee_combo_loop_to_first`
+## 回到第 1 段（不再重复末段）。每段的伤害倍率 / 判定矩形 / 动作图 / 图集 / 音效 / 击退全部读
+## `MeleeComboStage`，实现「数据与表现分离」。
+func try_weapon_combo(wd: WeaponData) -> bool:
+	if wd == null or not wd.has_melee_combo() or _p._is_dying:
+		return false
+	if _showdown_in_progress or _grab_target != null or _max_charging \
+			or not _pending_hits.is_empty() or not _pending_throws.is_empty():
+		return false
+	var now: int = _now()
+	if now < _combo_ready_msec:
+		return false
+	var stages: Array[MeleeComboStage] = wd.melee_combo_stages
+	var count: int = stages.size()
+	var idx: int = 0
+	if _combo_weapon == wd and _combo_index >= 0 and now <= _combo_expire_msec:
+		if _combo_index + 1 < count:
+			idx = _combo_index + 1
+		elif wd.melee_combo_loop_to_first:
+			idx = 0
+		else:
+			idx = count - 1
+	var stage: MeleeComboStage = stages[idx]
+	if stage == null:
+		return false
+	_combo_index = idx
+	_combo_weapon = wd
+	_slash_stage = idx + 1
+	_combo_ready_msec = now + maxi(1, stage.total_msec)
+	_busy_until_msec = maxi(_busy_until_msec, _combo_ready_msec)
+	_combo_expire_msec = _combo_ready_msec + maxi(0, stage.chain_window_msec)
+	var cd: CharacterData = _char()
+	var st: PlayerState = _state()
+	var base: float = float(cd.get_effective_attack()) if cd != null else 10.0
+	var mult: float = stage.damage_mult
+	if _p.is_awaken_active() and cd != null:
+		mult *= maxf(1.0, cd.virus_melee_mult)
+	## イクシード/蓄力层数：普通红后消耗 1 层并 ×exceed_mult；觉醒赤姫只换炎图（consumes=false）。
+	var fire: bool = get_exceed_charges() > 0
+	if fire and wd.melee_combo_exceed_consumes_charge:
+		mult *= wd.melee_combo_exceed_damage_mult
+		if st != null:
+			st.sakuya_exceed_charges = maxi(0, st.sakuya_exceed_charges - 1)
+	var dmg: float = base * mult
+	## 角色动作（行走图）：本段序列 / 帧时长 / 图集全部来自数据。
+	var pose_tex: Texture2D = stage.walk_texture
+	if pose_tex == null:
+		pose_tex = _resolve_combo_walk_texture(wd)
+	if pose_tex != null and not stage.char_sequence.is_empty():
+		_set_pose("slash", pose_tex, stage.char_sequence, stage.char_frame_msec, stage.total_msec)
+	## 斩击图集：炎强化时优先用本段炎图。
+	var sheet: Texture2D = stage.fx_sheet
+	if fire and wd.melee_combo_exceed_fire_fx and stage.fx_fire_sheet != null:
+		sheet = stage.fx_fire_sheet
+	_spawn_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
+		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset)
+	if stage.attack_sfx != null:
+		_play(stage.attack_sfx)
+	if fire and stage.fire_sfx != null:
+		_play(stage.fire_sfx)
+	var dir: Vector2 = _p.get_facing_vector()
+	_pending_hits.append({
+		"at": now + maxi(0, stage.startup_msec),
+		"damage": dmg,
+		"dir": dir,
+		"shape": "rect",
+		"rect_w": maxi(1, stage.range_cells.x),
+		"rect_d": maxi(1, stage.range_cells.y),
+		"knockback": stage.knockback,
+		"kb_stun": stage.knockback_stun,
+		"stun": stage.stun,
+		"element": WeaponData.Element.FIRE if fire else WeaponData.Element.NONE,
+		"label": "%s %d段目" % [wd.item_name, idx + 1],
+		"sound": null,
+	})
+	print("[咲夜] %s %d/%d（伤害 %.1f，判定 %d×%d 格，%s）" % [
+		wd.item_name, idx + 1, count, dmg, stage.range_cells.x, stage.range_cells.y,
+		"炎" if fire else "通常"])
+	return true
+
+
+## 旧接口兼容：等价 try_weapon_combo。
+func try_red_slash(wd: WeaponData) -> bool:
+	return try_weapon_combo(wd)
+
+
+func _resolve_combo_walk_texture(wd: WeaponData) -> Texture2D:
+	var cd: CharacterData = _char()
+	if cd != null:
+		if not wd.weapon_state_name.is_empty() and cd.weapon_walk_textures.has(wd.weapon_state_name):
+			var t: Texture2D = cd.weapon_walk_textures[wd.weapon_state_name] as Texture2D
+			if t != null:
+				return t
+		if _p.is_awaken_active() and cd.sakuya_dual_blade_texture != null:
+			return cd.sakuya_dual_blade_texture
+		if cd.sakuya_single_blade_texture != null:
+			return cd.sakuya_single_blade_texture
+	if wd.weapon_walk_texture != null:
+		return wd.weapon_walk_texture
+	return TEX_MELEE_DUAL if _p.is_awaken_active() else TEX_MELEE_SINGLE
+
+
+# ═══════════════════════════════════════
 # ショウダウン（ウィルス活性化中：X→X→Z）
 # ═══════════════════════════════════════
 
 func _can_showdown() -> bool:
+	## 原作 #449：X→X→Z 即可发动，普通形态也能放（觉醒只是伤害 ×3 + 判定更大）。
 	if not is_sakuya() or is_busy():
 		return false
 	var cd: CharacterData = _char()
-	if cd == null or cd.awaken_type != "virus" or not _p.is_awaken_active():
+	if cd == null or cd.awaken_type != "virus":
 		return false
 	if not _p.is_weapon_mode_active():
 		return false
@@ -775,13 +939,17 @@ func try_showdown_shove() -> bool:
 		_max_charging = false
 	var now: int = _now()
 	if now <= _combo_until_msec and _combo_step >= 1:
-		_combo_step = mini(_combo_step + 1, 2)
-	else:
-		_combo_step = 1
+		## 第二段：作为连段输入消费（不推击），等确定键收尾。
+		_combo_step = 2
+		_combo_until_msec = now + 1500
+		_play(SFX_BLADE)
+		print("[咲夜] ショウダウン 蓄势 2/2（再按确定键收尾）")
+		return true
+	## 第一段：记录蓄势但**放行推击本身**（本作用推击键代替原作 X 段输入，不能吃掉普通推击）。
+	_combo_step = 1
 	_combo_until_msec = now + 1500
-	_play(SFX_BLADE)
-	print("[咲夜] ショウダウン 蓄势 %d/2（推击→推击→确定键）" % _combo_step)
-	return true
+	print("[咲夜] ショウダウン 蓄势 1/2")
+	return false
 
 
 ## 确定键（对应原作 Z）收尾。返回 true = 已发动ショウダウン（不要走普通攻击）。
@@ -807,41 +975,50 @@ func _start_showdown() -> void:
 		return
 	var now: int = _now()
 	var dir: Vector2 = _p.get_facing_vector()
-	var fire: bool = consume_exceed_charge()
-	var base: float = float(cd.get_effective_attack()) * maxf(1.0, cd.virus_melee_mult)
-	var mults: Array[float] = [1.2, 1.2, 1.5, 1.5, 1.8, 2.5]
+	var awakened: bool = _p.is_awaken_active()
+	var base: float = float(cd.get_effective_attack())
+	if awakened:
+		base *= maxf(1.0, cd.virus_melee_mult)
+	## 原作：前 5 段 666=60（赤姫一段 30 的 2 倍），第 6 段 120（4 倍）。
+	var mults: Array[float] = [2.0, 2.0, 2.0, 2.0, 2.0, 4.0]
 	_showdown_in_progress = true
 	_showdown_startup_until_msec = now + SHOWDOWN_STARTUP_MSEC
 	_invincible_from_msec = now + SHOWDOWN_STARTUP_MSEC
 	_invincible_until_msec = now + SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC
 	_busy_until_msec = _invincible_until_msec
 	_pending_hits.clear()
-	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集（炎剑强化时换炎剑版）
-	_set_pose("showdown", TEX_MELEE_DUAL, [6, 7, 7, 3, 3, 0], 140,
+	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集
+	var sd_pose: Texture2D = TEX_MELEE_DUAL
+	if cd != null and cd.sakuya_showdown_pose_texture != null:
+		sd_pose = cd.sakuya_showdown_pose_texture
+	var sd_sheet: Texture2D = TEX_SHOWDOWN_SWORD
+	if cd != null and cd.sakuya_showdown_fx_sheet != null:
+		sd_sheet = cd.sakuya_showdown_fx_sheet
+	_set_pose("showdown", sd_pose, [6, 7, 7, 3, 3, 0], 140,
 		SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC)
-	_spawn_sheet_fx(TEX_SHOWDOWN_FIRE if fire else TEX_SHOWDOWN_SWORD, 4, 4, _p._facing,
+	_spawn_sheet_fx(sd_sheet, 4, 4, _p._facing,
 		[0, 0, 1, 1, 2, 2, 3, 3], 135, true, Vector2.ZERO)
 	for i: int in SHOWDOWN_HIT_COUNT:
 		var at: int = now + SHOWDOWN_STARTUP_MSEC + i * SHOWDOWN_HIT_INTERVAL_MSEC
 		var is_last: bool = i == SHOWDOWN_HIT_COUNT - 1
-		var dmg: float = base * mults[i % mults.size()] * (1.5 if fire else 1.0)
+		var dmg: float = base * mults[i % mults.size()]
 		_pending_hits.append({
 			"at": at,
 			"damage": dmg,
 			"dir": dir,
 			"radius": SHOWDOWN_RADIUS,
 			"dot": 0.05,
-			"knockback": 460.0 if is_last else (120.0 if i >= 3 else 0.0),
-			"kb_stun": 0.45 if is_last else 0.15,
+			"knockback": 460.0 if is_last else 0.0,
+			"kb_stun": 0.45 if is_last else 0.0,
 			"stun": 0.5,
-			"element": WeaponData.Element.FIRE if fire else WeaponData.Element.NONE,
+			"element": WeaponData.Element.NONE,
 			"label": "ショウダウン %d段目" % (i + 1),
 			"sound": SFX_SHOWDOWN_A if i == 0 else (SFX_SHOWDOWN_B if i == 3 else null),
 		})
 	_play(SFX_EXCEED)
-	print("[咲夜] ショウダウン発動！%d 段連撃（前摇 %dms 可被打断，之后无敌 %dms%s）" % [
-		SHOWDOWN_HIT_COUNT, SHOWDOWN_STARTUP_MSEC, SHOWDOWN_TOTAL_MSEC,
-		"，炎剑强化" if fire else ""])
+	print("[咲夜] ショウダウン発動！%d 段連撃（前摇 %dms %s，之后无敌 %dms）" % [
+		SHOWDOWN_HIT_COUNT, SHOWDOWN_STARTUP_MSEC,
+		"觉醒中不可打断" if awakened else "可被受击取消", SHOWDOWN_TOTAL_MSEC])
 
 
 # ═══════════════════════════════════════
@@ -856,6 +1033,10 @@ func can_maximum(wd: WeaponData) -> bool:
 	var cd: CharacterData = _char()
 	if cd == null or cd.awaken_type != "virus" or not _p.is_awaken_active():
 		return false
+	## 觉醒两格：第一格（閻魔刀マキシマム）长按蓄力剑气；第二格（レッドクイーンW）是三连斩。
+	var st: PlayerState = _state()
+	if st != null and st.active_weapon_slot != "primary":
+		return false
 	return true
 
 
@@ -866,7 +1047,11 @@ func begin_maximum() -> void:
 	_max_charge_started_msec = _now()
 	_play(SFX_BATTO)
 	## 原作蓄力姿态：咲夜セット近接武器 idx=3
-	_set_pose("charge", TEX_MELEE_SINGLE, [3], 500, 600000)
+	var ccd: CharacterData = _char()
+	var ctex: Texture2D = TEX_MELEE_SINGLE
+	if ccd != null and ccd.sakuya_single_blade_texture != null:
+		ctex = ccd.sakuya_single_blade_texture
+	_set_pose("charge", ctex, [3], 500, 600000)
 	print("[咲夜] マキシマムベッド：蓄力开始（0.5 / 1.0 / 1.5 秒三段）")
 
 
@@ -889,49 +1074,125 @@ func release_maximum() -> bool:
 	_max_charge_started_msec = 0
 	if _pose_mode == "charge":
 		_clear_pose()
+	var cd: CharacterData = _char()
+	var tier_ms: Array[int] = MAXIMUM_TIER_MSEC
+	if cd != null and cd.sakuya_max_bed_tier_msec.size() >= 3:
+		tier_ms = cd.sakuya_max_bed_tier_msec
 	var tier: int = 0
-	for i: int in MAXIMUM_TIER_MSEC.size():
-		if held >= MAXIMUM_TIER_MSEC[i]:
+	for i: int in tier_ms.size():
+		if held >= tier_ms[i]:
 			tier = i + 1
 	if tier <= 0:
-		print("[咲夜] マキシマムベッド：蓄力不足，回退普通攻击")
+		print("[咲夜] マキシマムベッド：蓄力不足（<第一档），取消")
 		return false
-	var st: PlayerState = _state()
-	if st == null or st.current_tp < MAXIMUM_TP_COST:
-		print("[咲夜] マキシマムベッド：TP 不足（需要 %d）" % MAXIMUM_TP_COST)
-		_play(SFX_WHIFF)
-		return true
-	st.change_tp(-MAXIMUM_TP_COST)
-	var cd: CharacterData = _char()
+	if cd == null:
+		return false
 	var dir: Vector2 = _p.get_facing_vector()
-	var base: float = float(cd.get_effective_attack()) * maxf(1.0, cd.virus_melee_mult)
-	var mults: Array[float] = [2.0, 3.0, 4.5]
+	var base: float = float(cd.get_effective_attack())
+	if _p.is_awaken_active():
+		base *= maxf(1.0, cd.virus_melee_mult)
+	var mults: Array[float] = MAXIMUM_BASE_RATIO
+	if cd.sakuya_max_bed_tier_damage_mult.size() >= 3:
+		mults = cd.sakuya_max_bed_tier_damage_mult
 	var kb: Array[float] = [520.0, 620.0, 720.0]
 	var stuns: Array[float] = [0.8, 1.0, 1.2]
-	var dmg: float = base * mults[tier - 1]
+	var dmg: float = base * mults[clampi(tier - 1, 0, mults.size() - 1)]
 	var now: int = _now()
 	_play(SFX_BATTO)
 	_play(SFX_BLADE)
-	## 原作マキシマムベッド方向图（1=下/2=左/3=右/4=上）冲击波表现
-	_spawn_max_bed_fx(dir)
-	var hit_count: int = 0
-	var origin: Vector2 = _p.global_position + dir * 40.0
-	for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
-		if not is_instance_valid(e) or e.get("_is_dead") == true or e.get("_is_dying") == true:
-			continue
-		if not e.has_method("take_damage"):
-			continue
-		var to_e: Vector2 = e.global_position - origin
-		if to_e.length() > MAXIMUM_RADIUS:
-			continue
-		if to_e.length() > 1.0 and to_e.normalized().dot(dir) < 0.15:
-			continue
-		e.take_damage(dmg, kb[tier - 1], dir, false, 0.35, stuns[tier - 1], 0, WeaponData.Element.NONE)
-		hit_count += 1
+	_launch_max_bed_waves(cd, tier, dir, dmg, kb[tier - 1], stuns[tier - 1], now)
 	_busy_until_msec = maxi(_busy_until_msec, now + 350)
-	print("[咲夜] マキシマムベッド %d段（蓄力 %.2fs）：命中 %d 个敌人（伤害 %.0f，TP -%d）" % [
-		tier, float(held) / 1000.0, hit_count, dmg, MAXIMUM_TP_COST])
+	print("[咲夜] マキシマムベッド %d段（蓄力 %.2fs）：剑气前进 %d 格 × %d 道（伤害 %.0f/道）" % [
+		tier, float(held) / 1000.0,
+		cd.sakuya_max_bed_tier_range_cells[clampi(tier - 1, 0, cd.sakuya_max_bed_tier_range_cells.size() - 1)] \
+			if cd.sakuya_max_bed_tier_range_cells.size() >= 3 else 5,
+		cd.sakuya_max_bed_tier_lanes[clampi(tier - 1, 0, cd.sakuya_max_bed_tier_lanes.size() - 1)] \
+			if cd.sakuya_max_bed_tier_lanes.size() >= 3 else 1,
+		dmg])
 	return true
+
+
+## マキシマムベッド：生成前进的剑气波（原作 こうげき1 页14/8 自主移动 0.0 前进 5/25 格）。
+## tier 1/2：单道 3 格宽 × 5 格；tier 3（满蓄）：中心 + 左右各隔 1/2 格共 5 道并行 × 25 格。
+func _launch_max_bed_waves(cd: CharacterData, tier: int, dir: Vector2, dmg: float,
+		kb: float, stun: float, now: int) -> void:
+	var range_cells: int = 5
+	if cd.sakuya_max_bed_tier_range_cells.size() >= 3:
+		range_cells = cd.sakuya_max_bed_tier_range_cells[clampi(tier - 1, 0, 2)]
+	var lanes: int = 1
+	if cd.sakuya_max_bed_tier_lanes.size() >= 3:
+		lanes = maxi(1, cd.sakuya_max_bed_tier_lanes[clampi(tier - 1, 0, 2)])
+	var speed: float = maxf(32.0, cd.sakuya_max_bed_wave_speed)
+	var width_cells: int = maxi(1, cd.sakuya_max_bed_wave_width_cells)
+	var dist: float = float(range_cells) * 32.0
+	var dur_ms: int = maxi(60, int(dist / speed * 1000.0))
+	var origin: Vector2 = _p.global_position
+	var dvec: Vector2 = dir.normalized() if dir.length() > 0.001 else Vector2.DOWN
+	var lvec: Vector2 = Vector2(-dvec.y, dvec.x)
+	var tex: Texture2D = _max_bed_texture_for_facing(cd)
+	var map_root: Node = MAP_SCENE_QUERY.get_map_root(_p.get_tree()) if _p.get_tree() != null else null
+	for i: int in lanes:
+		var off: float = (float(i) - float(lanes - 1) / 2.0) * 32.0
+		var start_pos: Vector2 = origin + lvec * off
+		_max_bed_waves.append({
+			"dir": dvec, "lvec": lvec, "lane_off": off, "origin": origin,
+			"range_px": dist, "width_px": float(width_cells) * 32.0,
+			"start": now, "duration": dur_ms, "dmg": dmg, "knockback": kb,
+			"stun": stun, "hit": {},
+		})
+		if map_root != null and tex != null:
+			var sp := Sprite2D.new()
+			sp.texture = tex
+			sp.centered = true
+			sp.z_index = 3
+			sp.global_position = start_pos + Vector2(0, -16)
+			map_root.add_child(sp)
+			var tw := sp.create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(sp, "global_position", start_pos + dvec * dist + Vector2(0, -16),
+				float(dur_ms) / 1000.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(sp, "modulate", Color(1, 1, 1, 0), 0.12).set_delay(float(dur_ms) / 1000.0)
+			tw.chain().tween_callback(sp.queue_free)
+
+
+func _update_max_beds(now: int) -> void:
+	var i: int = 0
+	while i < _max_bed_waves.size():
+		var w: Dictionary = _max_bed_waves[i]
+		var elapsed: int = now - int(w.get("start", now))
+		var dur: int = maxi(1, int(w.get("duration", 1)))
+		var dist: float = float(w.get("range_px", 0.0))
+		var front: float = dist * clampf(float(elapsed) / float(dur), 0.0, 1.0) + 12.0
+		if elapsed > dur + 250:
+			_max_bed_waves.remove_at(i)
+			continue
+		var dir: Vector2 = w.get("dir", Vector2.DOWN)
+		var lvec: Vector2 = w.get("lvec", Vector2.RIGHT)
+		var origin: Vector2 = w.get("origin", _p.global_position) as Vector2
+		var lane_off: float = float(w.get("lane_off", 0.0))
+		var half_w: float = float(w.get("width_px", 96.0)) * 0.5
+		var hit: Dictionary = w.get("hit", {})
+		for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e) or e.get("_is_dead") == true or e.get("_is_dying") == true:
+				continue
+			if not e.has_method("take_damage"):
+				continue
+			var eid: int = e.get_instance_id()
+			if hit.has(eid):
+				continue
+			var rel: Vector2 = e.global_position - origin
+			var fwd: float = rel.dot(dir)
+			if fwd < -12.0 or fwd > front:
+				continue
+			var lat: float = absf(rel.dot(lvec) - lane_off)
+			if lat > half_w:
+				continue
+			hit[eid] = true
+			e.take_damage(float(w.get("dmg", 0.0)), float(w.get("knockback", 0.0)), dir,
+				false, 0.35, float(w.get("stun", 0.5)), 0, WeaponData.Element.NONE)
+		w["hit"] = hit
+		_max_bed_waves[i] = w
+		i += 1
 
 
 # ═══════════════════════════════════════
@@ -949,16 +1210,33 @@ func _run_scheduled_hit(h: Dictionary) -> void:
 	var kb_stun: float = float(h.get("kb_stun", 0.0))
 	var stun: float = float(h.get("stun", 0.0))
 	var count: int = 0
+	var rect_shape: bool = String(h.get("shape", "")) == "rect"
+	var rect_w: int = int(h.get("rect_w", 3))
+	var rect_d: int = int(h.get("rect_d", 1))
+	var rect_half: int = (rect_w - 1) / 2
+	var cell: float = 32.0
 	for e: Node2D in _p.get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(e) or e.get("_is_dead") == true or e.get("_is_dying") == true:
 			continue
 		if not e.has_method("take_damage"):
 			continue
-		var to_e: Vector2 = e.global_position - origin
-		if to_e.length() > radius:
-			continue
-		if to_e.length() > 1.0 and to_e.normalized().dot(dir) < min_dot:
-			continue
+		if rect_shape:
+			## 网格矩形判定：以玩家格为原点、沿朝向的「前方 rect_d 格 × 横向 rect_w 格（居中）」。
+			var dvec: Vector2 = dir.normalized() if dir.length() > 0.001 else Vector2.DOWN
+			var lvec: Vector2 = Vector2(-dvec.y, dvec.x)
+			var rel: Vector2 = e.global_position - _p.global_position
+			var fwd_cells: int = int(round(rel.dot(dvec) / cell))
+			var lat_cells: int = int(round(rel.dot(lvec) / cell))
+			if fwd_cells < 1 or fwd_cells > rect_d:
+				continue
+			if absi(lat_cells) > rect_half:
+				continue
+		else:
+			var to_e: Vector2 = e.global_position - origin
+			if to_e.length() > radius:
+				continue
+			if to_e.length() > 1.0 and to_e.normalized().dot(dir) < min_dot:
+				continue
 		e.take_damage(dmg, kb, dir, false, kb_stun, stun, 0, element)
 		count += 1
 	var snd: AudioStream = h.get("sound", null)
@@ -971,6 +1249,12 @@ func _run_scheduled_hit(h: Dictionary) -> void:
 
 ## 角色切换 / 死亡 / 复活时清掉所有临时状态（不丢 PlayerState 里的蓄力层数）。
 func reset_transient() -> void:
+	_slash_stage = 0
+	_combo_index = -1
+	_combo_weapon = null
+	_combo_expire_msec = 0
+	_combo_ready_msec = 0
+	_max_bed_waves.clear()
 	if is_instance_valid(_grab_target):
 		_remove_grab_exception(_grab_target)
 	for t: Dictionary in _pending_throws:

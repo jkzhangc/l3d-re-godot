@@ -516,6 +516,23 @@ func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vec
 @export var melee_weapon_sprite_charged_attack2: Texture2D = null
 
 
+@export_group("专属近战连段（多段斩 / 数据驱动）")
+## 逐段配置：伤害倍率、判定矩形（格）、前后摇、连段窗口、角色动作序列、斩击图集、音效、击退。
+## 配了非空数组即启用「专属连段」：按确定键不再走通用 MeleeAttack，改由
+## `player_sakuya_service.try_weapon_combo()` 按段执行（咲夜红后/赤姫三连斩、工坊同款角色）。
+@export var melee_combo_stages: Array[MeleeComboStage] = []
+## 按住攻击键（确定键）时，本段动作结束自动接下一段；松开则停在当前段（超时归 1 段）。
+@export var melee_combo_hold_auto: bool = true
+## 最后一段打完后，下一次是否回到第 1 段重新开始（而不是重复末段）。
+@export var melee_combo_loop_to_first: bool = true
+## イクシード/蓄力层数强化：有层数时本段伤害倍率。
+@export var melee_combo_exceed_damage_mult: float = 1.5
+## イクシード强化是否消耗 1 层蓄力（原作：普通红后消耗；觉醒赤姫只换炎图不消耗不加伤）。
+@export var melee_combo_exceed_consumes_charge: bool = true
+## イクシード层数 > 0 时是否使用各段的 `fx_fire_sheet` 炎图集。
+@export var melee_combo_exceed_fire_fx: bool = true
+
+
 @export_group("近战推击")
 ## 推击动画：角色索引序列（在推击行走图上的 char_idx）
 @export var shove_char_sequence: Array[int] = [0, 1, 1]
@@ -839,3 +856,14 @@ func get_post_attack_frame_duration(seq_idx: int) -> float:
 	if post_attack_frame_durations.size() > seq_idx:
 		return post_attack_frame_durations[seq_idx]
 	return 0.1
+
+
+## 是否配置了专属近战连段。
+func has_melee_combo() -> bool:
+	return not melee_combo_stages.is_empty()
+
+
+func get_melee_combo_stage(index: int) -> MeleeComboStage:
+	if index < 0 or index >= melee_combo_stages.size():
+		return null
+	return melee_combo_stages[index]

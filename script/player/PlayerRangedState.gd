@@ -110,16 +110,24 @@ func process_update(delta: float) -> void:
 			if move_dir != Vector2.ZERO:
 				character.update_facing(move_dir)
 
-			# 主武器键：同槽位→放下；不同槽位→切换并举起
+			# 主武器键：同槽位→放下；不同槽位→切换并举起（觉醒形态下不放下：只切格）
 			if Global.item_key_just_pressed("主武器键"):
+				if get_player_state().awaken_form_active:
+					if get_player_state().active_weapon_slot != "primary":
+						_try_raise_weapon("primary")
+					return
 				if get_player_state().active_weapon_slot == "primary":
 					_begin_lower()
 				else:
 					_try_raise_weapon("primary")
 				return
 
-			# 副武器键：同槽位→放下；不同槽位→切换并举起
+			# 副武器键：同槽位→放下；不同槽位→切换并举起（觉醒形态下不放下：只切格）
 			if Global.item_key_just_pressed("副武器键"):
+				if get_player_state().awaken_form_active:
+					if get_player_state().active_weapon_slot != "secondary":
+						_try_raise_weapon("secondary")
+					return
 				if get_player_state().active_weapon_slot == "secondary":
 					_begin_lower()
 				else:
@@ -242,9 +250,7 @@ func _try_raise_weapon(slot: String) -> void:
 	## 先切槽位再取武器：槽位为空时 `get_active_weapon()` 会派生返回虚拟拳套
 	## （空手举拳，2026-11-17），于是「举着枪按 2 而第 2 格是空的」= 换成举拳。
 	var ps: PlayerState = get_player_state()
-	## 咲夜觉醒形态：两把专属武器（赤姫 + 閻魔刀）锁定为双持，不能切到副手閻魔刀单用。
-	if ps.awaken_form_active and slot != "secondary":
-		return
+	## 觉醒形态：允许在第一格（閻魔刀マキシマム）/ 第二格（レッドクイーンW）间切换（2026-12-31 用户定稿）。
 	ps.active_weapon_slot = slot
 	var wd: WeaponData = ps.get_active_weapon()
 	if not wd or wd.weapon_state_name.is_empty():

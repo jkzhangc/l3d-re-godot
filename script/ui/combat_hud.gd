@@ -91,6 +91,21 @@ var _last_hp_ratio: float = -1.0
 var _last_spray_total: int = -1
 var _last_primary_weapon: WeaponData = null
 var _last_secondary_weapon: WeaponData = null
+## 咲夜觉醒形态专属图标（原作 #50/#51）：第一格 閻魔刀マキシマム 按 MAXBED 档位 0/1/2/3，
+## 第二格 レッドクイーンW 按イクシード层数 0~3。
+const SAKUYA_ICONS_MAXBED: Array[Texture2D] = [
+	preload("res://art/Ui/装備アイコン閻魔刀マキシマム.png"),
+	preload("res://art/Ui/装備アイコン閻魔刀マキシマム１.png"),
+	preload("res://art/Ui/装備アイコン閻魔刀マキシマム２.png"),
+	preload("res://art/Ui/装備アイコン閻魔刀マキシマム３.png"),
+]
+const SAKUYA_ICONS_RQ_W: Array[Texture2D] = [
+	preload("res://art/Ui/装備アイコンレッドクイーンW.png"),
+	preload("res://art/Ui/装備アイコンレッドクイーンW１.png"),
+	preload("res://art/Ui/装備アイコンレッドクイーンW２.png"),
+	preload("res://art/Ui/装備アイコンレッドクイーンW３.png"),
+]
+var _last_sakuya_icon_sig: String = ""
 ## 哨兵：真实弹药文本形如 "12/30" / "5/∞"，绝不可能等于该值。
 const AMMO_TEXT_UNSET: String = "<unset>"
 var _last_primary_ammo_text: String = AMMO_TEXT_UNSET
@@ -407,8 +422,39 @@ func _update_spray() -> void:
 		spray_count.size = SPRAY_TEXTS[n].get_size()
 
 
+func _update_sakuya_awaken_icons(state: PlayerState) -> void:
+	var tier: int = 0
+	var local: Node2D = Players.get_local_entity()
+	if local != null and local.has_method("sakuya_max_charge_value"):
+		var v: int = int(local.call("sakuya_max_charge_value"))
+		if v >= 150: tier = 3
+		elif v >= 100: tier = 2
+		elif v >= 50: tier = 1
+	var charges: int = clampi(state.sakuya_exceed_charges, 0, 3)
+	var sig: String = "%d:%d" % [tier, charges]
+	if not _force_refresh and sig == _last_sakuya_icon_sig:
+		return
+	_last_sakuya_icon_sig = sig
+	if primary_icon:
+		var t1: Texture2D = SAKUYA_ICONS_MAXBED[tier]
+		primary_icon.texture = t1
+		primary_icon.size = t1.get_size()
+		primary_icon.visible = true
+	if secondary_icon:
+		var t2: Texture2D = SAKUYA_ICONS_RQ_W[charges]
+		secondary_icon.texture = t2
+		secondary_icon.size = t2.get_size()
+
+
 func _update_weapons() -> void:
 	var state: PlayerState = Players.get_active_state()
+	if state != null and state.awaken_form_active:
+		_update_sakuya_awaken_icons(state)
+		return
+	if _last_sakuya_icon_sig != "":
+		_last_sakuya_icon_sig = ""
+		_last_primary_weapon = null
+		_last_secondary_weapon = null
 	var primary: WeaponData = state.get_combat_weapon("primary")
 	var secondary: WeaponData = state.get_combat_weapon("secondary")
 	## 图标脏检查：只有"当前武器对象变化"才重赋 texture/size（武器引用不变 → 图标必不变）。
