@@ -201,14 +201,18 @@ class_name CharacterData extends Resource
 @export_enum("none", "concentrated_fire", "form", "virus") var awaken_type: String = "none"
 ## 目标角色独立配置外观与 skills。沿用座位血量、TP 和背包。
 @export var awaken_form: CharacterData
+## 变身形态是否允许在未举武器时发动（仅普通 form 类型生效；咲夜的 virus 类型单独放行）。
 @export var form_allow_unarmed: bool = false
 
 
 @export_group("咲夜（原作联动角色机制）")
 ## 挑発：举着武器且辅助品槽为空时，按辅助品键发动；附近每个敌人回复 TP。
 @export var taunt_enabled: bool = false
+## 挑発每命中一个敌人格回复的 TP 点数。
 @export var taunt_tp_per_enemy: int = 5
+## （旧版）挑発圆形半径（像素）；现改为按网格格数判定，保留仅为兼容旧数据。
 @export var taunt_radius: float = 120.0
+## （旧版）挑発最多计入的敌人数；现改为逐格无上限，保留仅为兼容旧数据。
 @export var taunt_max_targets: int = 6
 ## 伤害积攒 TP：对敌造成伤害累计达到该阈值回复 1 TP（ウィルス活性化中不积攒）。
 ## 0 = 禁用（普通角色保持原有的定时自动回复）。
@@ -217,8 +221,11 @@ class_name CharacterData extends Resource
 @export var exceed_max_charges: int = 3
 ## ウィルス活性化（觉醒）数值。
 @export var virus_melee_mult: float = 3.0
+## 觉醒中受到伤害的倍率（0.5 = 只受一半伤害）。
 @export var virus_incoming_scale: float = 0.5
+## 觉醒中每秒回复的 HP 点数。
 @export var virus_hp_regen_per_sec: float = 4.0
+## 觉醒中每秒消耗的 TP 点数（耗尽后自动解除觉醒）。
 @export var virus_tp_drain_per_sec: float = 4.0
 ## 二刀流（咲夜同时持有打刀与固定レッドクイーン时的伤害倍率）。
 @export var dual_blade_damage_mult: float = 1.25
@@ -228,6 +235,7 @@ class_name CharacterData extends Resource
 ##   · awaken_offhand_weapon = 左手副武器「閻魔刀」（觉醒中占用 primary 槽、只做副手表现）
 ## 觉醒结束后自动还原原本的レッドクイーン与槽位。
 @export var awaken_main_weapon: WeaponData = null
+## 觉醒形态切换后左手副武器（咲夜：閻魔刀マキシマム；只做副手表现与第一格武器）。
 @export var awaken_offhand_weapon: WeaponData = null
 
 
@@ -264,6 +272,7 @@ class_name CharacterData extends Resource
 @export var sakuya_max_bed_wave_width_cells: int = 3
 ## 挑発判定：以自身格为中心 ±taunt_range_cells 的方形去掉中心格；每格有敌全体 +TP。
 @export var taunt_range_cells: int = 2
+## 挑発判定的一格像素大小（本作标准格 = 32px）。
 @export var taunt_cell_size_px: float = 32.0
 
 
@@ -275,13 +284,20 @@ func can_awaken_unarmed() -> bool:
 	return awaken_type == "form" and form_allow_unarmed and awaken_form != null
 
 
+@export_group("变身形态（form 专用）")
+## 变身后每秒消耗的 TP 点数。
 @export_range(0, 999) var form_tp_cost: int = 35
+## 变身持续时间（秒）。
 @export_range(0.1, 600.0) var form_duration: float = 40.0
+## 是否锁定为单人操作形态（例如某角色变身期间切换限制）。
 @export var lock_solo_switch: bool = false
 ## 非空时需队内有指定角色并在最高难度通关战役。
 @export var unlock_party_id: String = ""
+## 变身形态替换/强化的武器 item_id（留空 = 不替换武器）。
 @export var enhanced_weapon_id: String = ""
+## 变身形态下的武器威力倍率（1.0 = 不变）。
 @export_range(0.1, 10.0) var weapon_power_scale: float = 1.0
+## 变身形态下的武器射速/时间倍率（1.0 = 不变）。
 @export_range(0.1, 10.0) var weapon_time_scale: float = 1.0
 
 # ═══════════════════════════════════════

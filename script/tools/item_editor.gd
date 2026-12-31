@@ -148,6 +148,8 @@ var _region_overlay: Control = null
 var _region_preview_btn: Button = null
 ## 远程武器「子弹组」编辑器（2026-11-27 用户需求）：整组管理 + 单颗子弹字段编辑。
 var _bullet_overlay: Control = null
+## 专属近战连段（WeaponData.melee_combo_stages）单段编辑器浮层。
+var _combo_overlay: Control = null
 ## bullet_data.gd 的字段中文说明（## 注释），构建子弹面板时缓存一次。
 var _bullet_field_docs: Dictionary = {}
 var _toast: Label = null
@@ -1386,6 +1388,8 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 	## 远程武器 bullet_list：原实现只显示「资源数组 · N 项」摘要，无法管理。
 	if prop == "bullet_list":
 		return _build_bullet_list_editor(arr)
+	if prop == "melee_combo_stages":
+		return _build_combo_list_editor(arr)
 	if hint_string.begins_with("4:") or hint_string.begins_with("21:"):
 		## Array[String] / Array[StringName]：一行一项（用换行分隔，避免台词里的逗号被拆开）
 		var te := TextEdit.new()
@@ -1451,6 +1455,437 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 		summary.tooltip_text = "\n".join(paths)
 		summary.text += "（鼠标悬停查看路径）"
 	return summary
+
+
+## ── 专属近战连段（WeaponData.melee_combo_stages）────────────────────────────
+## 2026-12-31 用户需求：武器三段斩的动作图集（fx_sheet/fx_fire_sheet）与角色动作序列
+## （char_sequence/char_frame_msec）要能在物品编辑器里直接改。
+## 每段：摘要 + 编辑（弹出字段面板，按 melee_combo_stage.gd 的 @export_group 分组并显示中文说明）
+## + 上移/下移/复制/删除；底部可追加一段。内嵌 SubResource 直接写回同一对象，随武器 .tres 保存。
+func _build_combo_list_editor(arr: Array) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	if arr.is_empty():
+		box.add_child(_label("（未配置专属连段：按确认键走通用近战单次攻击）", 11, C_MUTED))
+	for i: int in arr.size():
+		if not (arr[i] is MeleeComboStage):
+			box.add_child(_label("#%d 非 MeleeComboStage：%s" % [i + 1, str(arr[i])], 11, C_ERR))
+			continue
+		var stage: MeleeComboStage = arr[i] as MeleeComboStage
+		var idx: int = i
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var sheet_name: String = "无图集"
+		if stage.fx_sheet != null:
+			sheet_name = stage.fx_sheet.resource_path.get_file() if not stage.fx_sheet.resource_path.is_empty() else "内嵌图集"
+		var seq_txt: String = str(stage.char_sequence)
+		var summary := _label("#%d  ×%.2f%s · 矩形 %d×%d 格 · 起手 %d / 总 %d ms · 动作 %s · 图集 %s" % [
+			i + 1, stage.damage_mult,
+			(" +%.0f%%" % stage.damage_bonus_percent) if stage.damage_bonus_enabled else "",
+			stage.range_cells.x, stage.range_cells.y, stage.startup_msec, stage.total_msec,
+			seq_txt, sheet_name], 11, C_TEXT)
+		summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		summary.clip_text = true
+		summary.tooltip_text = summary.text
+		row.add_child(summary)
+		var edit := _button("编辑", false)
+		edit.custom_minimum_size = Vector2(52, 26)
+		edit.pressed.connect(func(): _open_combo_stage_editor(stage, idx))
+		row.add_child(edit)
+		var up := _button("↑", false)
+		up.custom_minimum_size = Vector2(28, 26)
+		up.pressed.connect(func(): _move_combo_stage(idx, -1))
+		row.add_child(up)
+		var down := _button("↓", false)
+		down.custom_minimum_size = Vector2(28, 26)
+		down.pressed.connect(func(): _move_combo_stage(idx, 1))
+		row.add_child(down)
+		var dup := _button("复", false)
+		dup.custom_minimum_size = Vector2(32, 26)
+		dup.tooltip_text = "复制这一段（微调不同段的数值）"
+		dup.pressed.connect(func(): _duplicate_combo_stage(idx))
+		row.add_child(dup)
+		var del := _button("删", false)
+		del.custom_minimum_size = Vector2(32, 26)
+		del.pressed.connect(func(): _delete_combo_stage(idx))
+		row.add_child(del)
+		box.add_child(row)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 4)
+	var add_new := _button("+ 新建一段", false)
+	add_new.pressed.connect(func():
+		var list: Array = _combo_list_copy()
+		list.append(MeleeComboStage.new())
+		_apply_combo_list(list))
+	actions.add_child(add_new)
+	box.add_child(actions)
+	return box
+
+
+func _combo_list_copy() -> Array:
+	var out: Array = []
+	if _res == null:
+		return out
+	var value: Variant = _res.get("melee_combo_stages")
+	if value is Array:
+		out = (value as Array).duplicate()
+	return out
+
+
+func _apply_combo_list(list: Array) -> void:
+	if _res == null:
+		return
+	var typed: Array[MeleeComboStage] = []
+	for value: Variant in list:
+		if value is MeleeComboStage:
+			typed.append(value as MeleeComboStage)
+	_res.set("melee_combo_stages", typed)
+	_dirty = true
+	_update_header()
+	_rebuild_inspector()
+
+
+func _move_combo_stage(index: int, delta: int) -> void:
+	var list: Array = _combo_list_copy()
+	var target: int = index + delta
+	if index < 0 or index >= list.size() or target < 0 or target >= list.size():
+		return
+	var tmp: Variant = list[target]
+	list[target] = list[index]
+	list[index] = tmp
+	_apply_combo_list(list)
+
+
+func _duplicate_combo_stage(index: int) -> void:
+	var list: Array = _combo_list_copy()
+	if index < 0 or index >= list.size():
+		return
+	var src: Variant = list[index]
+	if src is MeleeComboStage:
+		var copy: MeleeComboStage = (src as MeleeComboStage).duplicate(true) as MeleeComboStage
+		list.insert(index + 1, copy)
+		_apply_combo_list(list)
+
+
+func _delete_combo_stage(index: int) -> void:
+	var list: Array = _combo_list_copy()
+	if index < 0 or index >= list.size():
+		return
+	list.remove_at(index)
+	_apply_combo_list(list)
+
+
+func _open_combo_stage_editor(stage: MeleeComboStage, index: int) -> void:
+	if _combo_overlay != null:
+		return
+	var vp: Vector2 = get_viewport_rect().size
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_combo_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	panel.size = Vector2(minf(980.0, vp.x - 60.0), minf(780.0, vp.y - 60.0))
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+
+	var title := _label("连段 第 %d 段（MeleeComboStage）" % (index + 1), 15, C_TEXT)
+	title.position = Vector2(18, 12)
+	title.size = Vector2(panel.size.x - 150, 24)
+	panel.add_child(title)
+
+	var close := _button("关闭", true)
+	close.position = Vector2(panel.size.x - 108, 10)
+	close.size = Vector2(90, 30)
+	close.pressed.connect(func():
+		overlay.queue_free()
+		_combo_overlay = null
+		_rebuild_inspector())
+	panel.add_child(close)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(14, 46)
+	scroll.size = panel.size - Vector2(28, 60)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.custom_minimum_size = Vector2(scroll.size.x - 22, 0)
+	vb.add_theme_constant_override("separation", 2)
+	scroll.add_child(vb)
+	_build_combo_fields(vb, stage)
+
+
+func _combo_prop_info(stage: MeleeComboStage) -> Dictionary:
+	var out: Dictionary = {}
+	for p: Dictionary in stage.get_property_list():
+		var usage: int = int(p.get("usage", 0))
+		if usage & PROPERTY_USAGE_EDITOR == 0 or usage & PROPERTY_USAGE_STORAGE == 0:
+			continue
+		var prop: String = str(p.get("name", ""))
+		if prop in ["script", "resource_local_to_scene", "resource_path", "resource_name"]:
+			continue
+		out[prop] = p
+	return out
+
+
+func _build_combo_fields(parent: VBoxContainer, stage: MeleeComboStage) -> void:
+	var infos: Dictionary = _combo_prop_info(stage)
+	var parsed: Dictionary = _parse_script_groups("res://script/melee_combo_stage.gd")
+	var docs: Dictionary = parsed.get("field_doc", {})
+	var index: Dictionary = {}
+	var groups: Array[Dictionary] = []
+	for gname: String in parsed.get("groups", []):
+		if not index.has(gname):
+			index[gname] = groups.size()
+			groups.append({"name": gname, "fields": []})
+	for field: String in parsed.get("order", []):
+		var gname: String = str((parsed.get("field_group", {}) as Dictionary).get(field, "常规"))
+		if not index.has(gname):
+			index[gname] = groups.size()
+			groups.append({"name": gname, "fields": []})
+		(groups[int(index[gname])]["fields"] as Array).append(field)
+	var seen: Dictionary = {}
+	for group: Dictionary in groups:
+		var usable: Array[String] = []
+		for field: String in (group.get("fields", []) as Array):
+			if infos.has(field) and not seen.has(field):
+				usable.append(field)
+		if usable.is_empty():
+			continue
+		parent.add_child(_label("▾  %s" % str(group.get("name", "字段")), 12, C_ACCENT))
+		for field: String in usable:
+			seen[field] = true
+			_add_combo_field_row(parent, stage, field, infos[field], str(docs.get(field, "")))
+	var rest: Array[String] = []
+	for field: String in infos.keys():
+		if not seen.has(field):
+			rest.append(field)
+	rest.sort()
+	if not rest.is_empty():
+		parent.add_child(_label("▾  其它", 12, C_ACCENT))
+		for field: String in rest:
+			_add_combo_field_row(parent, stage, field, infos[field], str(docs.get(field, "")))
+
+
+func _add_combo_field_row(parent: VBoxContainer, stage: MeleeComboStage, prop: String, info: Dictionary, doc: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var name_label := _label(prop, 11, C_MUTED)
+	name_label.custom_minimum_size = Vector2(176, 0)
+	name_label.clip_text = true
+	name_label.tooltip_text = "%s\n类型：%s" % [prop, _type_name(int(info.get("type", 0)))]
+	row.add_child(name_label)
+	var editor: Control = _combo_field_control(stage, prop, info)
+	editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(editor)
+	var doc_clean: String = doc.strip_edges()
+	if not doc_clean.is_empty():
+		var doc_margin := MarginContainer.new()
+		doc_margin.add_theme_constant_override("margin_left", 184)
+		doc_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var doc_label := _label(doc_clean, 10, Color("#8f8f8f"))
+		doc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		doc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		doc_margin.add_child(doc_label)
+		parent.add_child(doc_margin)
+
+
+func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary) -> Control:
+	var type: int = int(info.get("type", 0))
+	var hint: int = int(info.get("hint", 0))
+	var hint_string: String = str(info.get("hint_string", ""))
+	var value: Variant = stage.get(prop)
+	var apply := func(v: Variant):
+		stage.set(prop, v)
+		_dirty = true
+		_update_header()
+
+	if type == TYPE_BOOL:
+		var cb := CheckBox.new()
+		cb.button_pressed = bool(value)
+		cb.text = "开 / 关"
+		cb.add_theme_font_override("font", _font)
+		cb.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		cb.toggled.connect(func(on: bool): apply.call(on))
+		return cb
+
+	if hint == PROPERTY_HINT_ENUM and type == TYPE_INT:
+		var names: Array[String] = []
+		for part: String in hint_string.split(","):
+			names.append(part.get_slice(":", 0))
+		var opt := OptionButton.new()
+		opt.add_theme_font_override("font", _font)
+		opt.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		for n: String in names:
+			opt.add_item(n)
+		opt.select(clampi(int(value), 0, maxi(0, names.size() - 1)))
+		opt.item_selected.connect(func(i: int): apply.call(i))
+		return opt
+
+	if type == TYPE_INT or type == TYPE_FLOAT:
+		var spin := SpinBox.new()
+		spin.add_theme_font_override("font", _font)
+		spin.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		var rng := Vector3(-100000.0, 100000.0, 1.0)
+		if hint == PROPERTY_HINT_RANGE:
+			rng = _parse_range(hint_string)
+		else:
+			rng.z = 1.0 if type == TYPE_INT else 0.01
+		spin.min_value = rng.x
+		spin.max_value = rng.y
+		spin.step = rng.z
+		spin.allow_greater = true
+		spin.allow_lesser = true
+		spin.set_value_no_signal(float(value))
+		spin.value_changed.connect(func(v: float):
+			apply.call(int(round(v)) if type == TYPE_INT else v))
+		return spin
+
+	if type == TYPE_STRING:
+		var le := LineEdit.new()
+		le.text = str(value)
+		le.add_theme_font_override("font", _font)
+		le.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		var last: String = le.text
+		var commit := func():
+			if le.text == last:
+				return
+			last = le.text
+			apply.call(le.text)
+		le.text_submitted.connect(func(_t: String): commit.call())
+		le.focus_exited.connect(func(): commit.call())
+		return le
+
+	if type == TYPE_VECTOR2:
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		var x_spin := SpinBox.new()
+		var y_spin := SpinBox.new()
+		for spin2: SpinBox in [x_spin, y_spin]:
+			spin2.min_value = -4096.0
+			spin2.max_value = 4096.0
+			spin2.step = 0.1
+			spin2.allow_greater = true
+			spin2.allow_lesser = true
+			spin2.add_theme_font_override("font", _font)
+			spin2.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+			spin2.custom_minimum_size = Vector2(130, 0)
+			box.add_child(spin2)
+		var vec: Vector2 = value if value is Vector2 else Vector2.ZERO
+		x_spin.set_value_no_signal(vec.x)
+		y_spin.set_value_no_signal(vec.y)
+		var push := func():
+			apply.call(Vector2(float(x_spin.value), float(y_spin.value)))
+		x_spin.value_changed.connect(func(_v: float): push.call())
+		y_spin.value_changed.connect(func(_v: float): push.call())
+		return box
+
+	if type == TYPE_VECTOR2I:
+		var wrap := HBoxContainer.new()
+		wrap.add_theme_constant_override("separation", 4)
+		var ix := SpinBox.new()
+		var iy := SpinBox.new()
+		for spin3: SpinBox in [ix, iy]:
+			spin3.min_value = 0.0
+			spin3.max_value = 99.0
+			spin3.step = 1.0
+			spin3.allow_greater = true
+			spin3.add_theme_font_override("font", _font)
+			spin3.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+			spin3.custom_minimum_size = Vector2(130, 0)
+		var v2i: Vector2i = value if value is Vector2i else Vector2i(3, 1)
+		ix.set_value_no_signal(v2i.x)
+		iy.set_value_no_signal(v2i.y)
+		var lx := _label("宽（横格）", 10, C_MUTED)
+		var ly := _label("深（前格）", 10, C_MUTED)
+		var push_i := func():
+			apply.call(Vector2i(int(round(ix.value)), int(round(iy.value))))
+		ix.value_changed.connect(func(_v: float): push_i.call())
+		iy.value_changed.connect(func(_v: float): push_i.call())
+		wrap.add_child(ix); wrap.add_child(lx); wrap.add_child(iy); wrap.add_child(ly)
+		return wrap
+
+	if type == TYPE_ARRAY:
+		var ie := LineEdit.new()
+		var parts: Array[String] = []
+		if value is Array:
+			for item: Variant in (value as Array):
+				parts.append(str(int(item)) if item is int else str(item))
+		ie.text = ", ".join(parts)
+		ie.placeholder_text = "逗号分隔（例：4, 5）"
+		ie.add_theme_font_override("font", _font)
+		ie.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		var last_arr: String = ie.text
+		var commit_arr := func():
+			if ie.text == last_arr:
+				return
+			last_arr = ie.text
+			var out: Array[int] = []
+			for piece: String in ie.text.split(","):
+				var t: String = piece.strip_edges()
+				if t.is_empty():
+					continue
+				out.append(int(t))
+			apply.call(out)
+		ie.text_submitted.connect(func(_t: String): commit_arr.call())
+		ie.focus_exited.connect(func(): commit_arr.call())
+		return ie
+
+	if type == TYPE_OBJECT and str(info.get("class_name", "")) == "Texture2D":
+		return _combo_asset_row(stage, prop, value, MODE_TEXTURE, "贴图路径（留空 = 无）")
+	if type == TYPE_OBJECT and str(info.get("class_name", "")) == "AudioStream":
+		return _combo_asset_row(stage, prop, value, MODE_AUDIO, "音频路径（留空 = 无）")
+	if type == TYPE_OBJECT:
+		var res: Resource = value as Resource
+		var txt: String = res.resource_path if res != null and not res.resource_path.is_empty() else str(value)
+		return _label(txt, 11, C_MUTED)
+
+	var summary := _label("%s" % str(value), 11, C_TEXT)
+	summary.clip_text = true
+	return summary
+
+
+func _combo_asset_row(stage: MeleeComboStage, prop: String, value: Variant, mode: int, placeholder: String) -> Control:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	var te := LineEdit.new()
+	var res: Resource = value as Resource
+	te.text = res.resource_path if res != null and not res.resource_path.is_empty() else ""
+	te.placeholder_text = placeholder
+	te.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	te.add_theme_font_override("font", _font)
+	te.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+	hb.add_child(te)
+	var apply_asset := func():
+		var path: String = te.text.strip_edges()
+		if path.is_empty():
+			stage.set(prop, null)
+		elif ResourceLoader.exists(path):
+			stage.set(prop, load(path))
+		else:
+			_toast_show("资源不存在：%s" % path, C_ERR)
+			return
+		_dirty = true
+		_update_header()
+	te.text_submitted.connect(func(_t: String): apply_asset.call())
+	te.focus_exited.connect(func(): apply_asset.call())
+	var pick := _button("…", false)
+	pick.custom_minimum_size = Vector2(34, 26)
+	pick.pressed.connect(func():
+		_open_browser(mode, te.text, func(path: String):
+			te.text = path
+			apply_asset.call()))
+	hb.add_child(pick)
+	return hb
 
 
 ## ── 子弹组（WeaponData.bullet_list）────────────────────────────────────────

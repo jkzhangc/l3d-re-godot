@@ -11,6 +11,10 @@ extends Resource
 @export_group("伤害与判定")
 ## 本段伤害倍率：最终伤害 = 角色有效攻击 × 本倍率 ×（觉醒时角色 virus_melee_mult）。
 @export var damage_mult: float = 1.0
+## 本段是否启用额外增伤（例如「第 3 斩伤害提高」）。
+@export var damage_bonus_enabled: bool = false
+## 增伤百分比：50 = 本段伤害 +50%（仅在 damage_bonus_enabled 开启时生效；乘在 damage_mult 之上）。
+@export var damage_bonus_percent: float = 0.0
 ## 攻击判定矩形（单位：格）：x = 正前方横向宽度（格数，居中），y = 前方纵深（格数）。
 ## 例：普通红后 (3,1) = 面前 3 格宽 × 1 格深；觉醒赤姫 (3,2) = 3 格宽 × 2 格深。
 @export var range_cells: Vector2i = Vector2i(3, 1)
@@ -40,8 +44,9 @@ extends Resource
 @export var fx_sheet: Texture2D = null
 ## 炎强化（イクシード / 炎状态）时替换的图集；留空则沿用 fx_sheet。
 @export var fx_fire_sheet: Texture2D = null
-## 图集列数 / 行数（行 = 方向，顺序与角色行走图一致：下/左/右/上）。
+## 斩击图集列数（普通斩 3 列；ショウダウン系 4 列）。
 @export var fx_cols: int = 3
+## 斩击图集行数（行 = 方向，顺序与角色行走图一致：下/左/右/上）。
 @export var fx_rows: int = 4
 ## 图集播放的列序列（列号从 0 开始）。
 @export var fx_frames: Array[int] = [0, 1, 2]

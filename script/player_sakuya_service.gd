@@ -842,6 +842,9 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 	var st: PlayerState = _state()
 	var base: float = float(cd.get_effective_attack()) if cd != null else 10.0
 	var mult: float = stage.damage_mult
+	## 本段额外增伤（数据可配：是否启用 + 增伤百分比）。
+	if stage.damage_bonus_enabled:
+		mult *= 1.0 + stage.damage_bonus_percent / 100.0
 	if _p.is_awaken_active() and cd != null:
 		mult *= maxf(1.0, cd.virus_melee_mult)
 	## イクシード/蓄力层数：普通红后消耗 1 层并 ×exceed_mult；觉醒赤姫只换炎图（consumes=false）。
@@ -868,6 +871,7 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 	if fire and stage.fire_sfx != null:
 		_play(stage.fire_sfx)
 	var dir: Vector2 = _p.get_facing_vector()
+	_spawn_debug_attack_rect(stage.range_cells, dir, stage.total_msec, stage.startup_msec)
 	_pending_hits.append({
 		"at": now + maxi(0, stage.startup_msec),
 		"damage": dmg,
@@ -891,6 +895,29 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 ## 旧接口兼容：等价 try_weapon_combo。
 func try_red_slash(wd: WeaponData) -> bool:
 	return try_weapon_combo(wd)
+
+
+## 调试可视化（Global.debug_visuals 开启时）：在玩家位置画出本次斩击的判定矩形
+## （宽 range_cells.x 格 × 纵深 range_cells.y 格，朝当前朝向），持续本段动作时长。
+func _spawn_debug_attack_rect(range_cells: Vector2i, dir: Vector2, duration_msec: int, startup_msec: int) -> void:
+	if not Global.debug_visuals:
+		return
+	var tree: SceneTree = _p.get_tree()
+	if tree == null:
+		return
+	var map_root: Node = MAP_SCENE_QUERY.get_map_root(tree)
+	if map_root == null:
+		return
+	var dbg := AttackRectDebug.new()
+	dbg.rect_cells = range_cells
+	dbg.dir = dir
+	dbg.cell_size = 32.0
+	dbg.global_position = _p.global_position
+	dbg.z_index = 30
+	map_root.add_child(dbg)
+	var tw := dbg.create_tween()
+	tw.tween_interval(float(maxi(60, duration_msec)) / 1000.0)
+	tw.tween_callback(dbg.queue_free)
 
 
 func _resolve_combo_walk_texture(wd: WeaponData) -> Texture2D:
@@ -1311,3 +1338,27 @@ func _play(stream: AudioStream) -> void:
 	if tree == null:
 		return
 	Global.play_sfx_managed(stream, MAP_SCENE_QUERY.get_map_root(tree))
+
+
+## 攻击判定矩形的调试绘制节点（红色半透明填充 + 亮红描边）。
+class AttackRectDebug extends Node2D:
+	var rect_cells: Vector2i = Vector2i(3, 1)
+	var dir: Vector2 = Vector2.DOWN
+	var cell_size: float = 32.0
+
+	func _draw() -> void:
+		var d: Vector2 = dir.normalized() if dir.length() > 0.001 else Vector2.DOWN
+		var l: Vector2 = Vector2(-d.y, d.x)
+		var half_w: float = float(rect_cells.x) * cell_size * 0.5
+		var near_d: float = cell_size * 0.5
+		var far_d: float = float(rect_cells.y) * cell_size + cell_size * 0.5
+		var pts: PackedVector2Array = PackedVector2Array([
+			-l * half_w + d * near_d,
+			l * half_w + d * near_d,
+			l * half_w + d * far_d,
+			-l * half_w + d * far_d,
+		])
+		draw_colored_polygon(pts, Color(1.0, 0.15, 0.15, 0.28))
+		var outline: PackedVector2Array = PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]])
+		draw_polyline(outline, Color(1.0, 0.25, 0.25, 0.95), 2.0)
+

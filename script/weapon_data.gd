@@ -34,12 +34,19 @@ enum Element { NONE = 0, FIRE = 1, LIGHTNING = 2, ICE = 3, ACID = 4 }
 ## 每颗弹丸的非暴击基础伤害，按实际飞行路程线性衰减；关闭时完全沿用原伤害/暴击率。
 ## 覚醒等开火增伤仍在端点值之上相乘，暴击倍率/目标抗性/背刺继续走统一命中入口。
 @export_group("距离衰减（伤害 / 暴击率）")
+## 是否启用按飞行距离衰减伤害/暴击率（关闭时沿用固定伤害与固定暴击率）。
 @export var distance_falloff_enabled: bool = false
+## 衰减起点距离（像素）：弹丸飞行距离 ≤ 此值时按近端数值结算。
 @export_range(0.0, 2000.0, 1.0) var falloff_near_distance: float = 0.0
+## 衰减终点距离（像素）：飞行距离 ≥ 此值时按远端数值结算。
 @export_range(0.0, 2000.0, 1.0) var falloff_far_distance: float = 160.0
+## 近端（衰减起点内）的单发基础伤害。
 @export_range(0.0, 10000.0, 1.0) var falloff_near_damage: float = 40.0
+## 远端（衰减终点外）的单发基础伤害。
 @export_range(0.0, 10000.0, 1.0) var falloff_far_damage: float = 30.0
+## 近端的暴击率（百分比，0~100）。
 @export_range(0.0, 100.0, 1.0) var falloff_near_critical_rate: float = 100.0
+## 远端的暴击率（百分比，0~100）。
 @export_range(0.0, 100.0, 1.0) var falloff_far_critical_rate: float = 20.0
 
 
@@ -513,6 +520,7 @@ func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vec
 ## 第一击用 `melee_weapon_sprite_charged`（赤姫炎_attack1），
 ## 第二击用 `melee_weapon_sprite_charged_attack2`（赤姫左炎_attack1）。
 @export var melee_weapon_sprite_charged: Texture2D = null
+## 第二击的炎强化版武器动作图（赤姫左炎_attack1）；留空沿用普通动作图。
 @export var melee_weapon_sprite_charged_attack2: Texture2D = null
 
 

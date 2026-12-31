@@ -492,6 +492,28 @@ func _ready() -> void:
 		sh.clear()
 		svc.call("_run_scheduled_hit", h1)
 		_check_range("普通红后段1 伤害 = 基准 ×1.0（矩形内命中）", slash_target.last_damage, 13.0, 15.0)
+		## 数据可配「本段是否额外增伤 + 百分比」：开启 +50% → 21
+		var st_bonus: MeleeComboStage = rq.melee_combo_stages[0]
+		st_bonus.damage_bonus_enabled = true
+		st_bonus.damage_bonus_percent = 50.0
+		svc.set("_combo_ready_msec", 0)
+		svc.set("_combo_index", -1)
+		svc.set("_combo_expire_msec", 0)
+		_check("开启本段增伤后重新出斩", bool(player.call("sakuya_try_red_slash", rq)), true)
+		var shb: Array = svc.get("_pending_hits")
+		if shb.size() > 0:
+			var hb: Dictionary = (shb[0] as Dictionary).duplicate()
+			shb.clear()
+			svc.call("_run_scheduled_hit", hb)
+			_check_range("+50% 增伤生效：基准 ×1.5", slash_target.last_damage, 20.0, 22.0)
+		st_bonus.damage_bonus_enabled = false
+		st_bonus.damage_bonus_percent = 0.0
+		## 恢复「刚打完第 1 段、处于连段窗口内」的状态以便继续验证续段
+		svc.set("_combo_ready_msec", 0)
+		svc.set("_combo_index", 0)
+		svc.set("_slash_stage", 1)
+		svc.set("_combo_weapon", rq)
+		svc.set("_combo_expire_msec", Time.get_ticks_msec() + 5000)
 		_check("前方 2 格（纵深外）不被 3×1 命中", mid_target.hit_count, 0)
 		_check("前方 3 格（纵深外）不被 3×1 命中", behind_target.hit_count, 0)
 		_check("侧向 2 格（宽度外）不被 3×1 命中", side_target.hit_count, 0)
