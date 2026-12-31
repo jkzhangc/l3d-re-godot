@@ -1525,6 +1525,13 @@ func _capture_sa_input() -> void:
 
 func _capture_fire_input() -> void:
 	var local_id := int(net.my_peer_id)
+	## 咲夜搓招前两段（确定键→确定键→推击键 = ショウダウン）：按下确定键时记录蓄势。
+	## 只记录、不拦截本次普通攻击请求；真正发动在推击键（`_try_host_shove` 开头收尾）。
+	if Input.is_action_just_pressed("确定键"):
+		if net.is_host:
+			_try_host_sakuya_showdown_attack(local_id)
+		elif _client_ready_to_send():
+			showdown_attack_request.rpc_id(1)
 	var entry: Dictionary = _players.get(local_id, {})
 	var state := entry.get("state") as PlayerState
 	var weapon: WeaponData = state.get_active_weapon() if state else null
@@ -2282,14 +2289,34 @@ func _get_network_reload_duration(wd: WeaponData, load_count: int) -> float:
 	return maxf(0.1, duration)
 
 
+## Host 权威：记录咲夜搓招前两段（确定键）的蓄势（只记录输入，不消费普通攻击、不改状态）。
+func _try_host_sakuya_showdown_attack(peer_id: int) -> void:
+	if not net.is_host or _host_finale_actions_blocked() or not _players.has(peer_id):
+		return
+	var node := _player_node(_players[peer_id])
+	if not is_instance_valid(node) or not node.has_method("sakuya_try_showdown_attack"):
+		return
+	node.call("sakuya_try_showdown_attack")
+
+
 ## Host 权威推击：客户端只发送一次意图；命中查询、击退和疲劳均只在 Host 执行。
 func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
-	if not net.is_host or not _players.has(peer_id) or _is_host_combat_busy(peer_id, true):
+	if not net.is_host or not _players.has(peer_id):
 		return
 	var entry: Dictionary = _players[peer_id]
 	var node := _player_node(entry)
+	if not is_instance_valid(node):
+		return
+	## 咲夜搓招收尾（确定键→确定键→推击键 = ショウダウン）：先于推击校验（疲劳/忙碌也能发动，
+	## 与单机 `_try_shove_interrupt` 同序）；发动成功 → 消费本次推击并广播表现给 Client。
+	if not _host_finale_actions_blocked() and node.has_method("sakuya_try_showdown_finish") \
+			and bool(node.call("sakuya_try_showdown_finish")):
+		_broadcast_showdown_presentation(peer_id)
+		return
+	if _is_host_combat_busy(peer_id, true):
+		return
 	var state := entry.get("state") as PlayerState
-	if not is_instance_valid(node) or not state or node.current_hp <= 0.0 or not node.can_shove() or _is_host_throwable_held(peer_id):
+	if not state or node.current_hp <= 0.0 or not node.can_shove() or _is_host_throwable_held(peer_id):
 		return
 	# 2026-10-30 用户需求：不举武器也能推击。与单机 _try_shove_interrupt 对齐，
 	# 只要当前槽位有武器数据即可（空手状态也拿得到 active_weapon）。
@@ -2300,7 +2327,9 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 		return
 	## 2026-11-04：推击改为**逐帧时长**（同武器举放），整段长度必须逐帧求和 ——
 	## 旧的「统一时长 × 帧数」在逐帧配置下会把战斗忙窗口算错。
-	var duration := maxf(0.05, wd.get_shove_total_duration())
+	## 角色默认推击序列（CharacterData.shove_char_sequence）优先于武器配置，走 Player 统一解析。
+	var duration := maxf(0.05, float(node.call("get_shove_total_duration", wd)) \
+		if node.has_method("get_shove_total_duration") else wd.get_shove_total_duration())
 	_combat_busy_until_msec[peer_id] = Time.get_ticks_msec() + int(ceili(duration * 1000.0))
 	var facing: Vector2 = node.get_facing_vector()
 	node.on_shove_performed()
@@ -2310,12 +2339,40 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	print("[NetworkWorld] HOST_SHOVE peer=%d weapon=%s" % [peer_id, wd.item_id])
 
 
+## Host 确认发动ショウダウン后：广播给 Client 重播同一套演出（纯表现，不结算伤害/无敌）。
+func _broadcast_showdown_presentation(peer_id: int) -> void:
+	_send_to_ready_clients(&"showdown_presentation", [peer_id])
+	print("[NetworkWorld] HOST_SHOWDOWN peer=%d" % peer_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func showdown_presentation(peer_id: int) -> void:
+	if net.is_host or not _players.has(peer_id):
+		return
+	var node := _player_node(_players[peer_id])
+	if is_instance_valid(node) and node.has_method("play_network_showdown_presentation"):
+		node.call("play_network_showdown_presentation")
+	print("[NetworkWorld] CLIENT_SHOWDOWN peer=%d" % peer_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func showdown_attack_request() -> void:
+	if not net.is_host:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 1 or not _players.has(sender):
+		return
+	_try_host_sakuya_showdown_attack(sender)
+
+
 func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vector2) -> void:
 	var token: int = node._network_attack_token
 	if not is_inside_tree():
 		return
 	## 命中帧之前的逐帧时长之和（旧写法「统一时长 × 索引」在逐帧配置下会提前/延后判定）。
-	var delay := wd.get_shove_hit_delay()
+	## 角色默认推击序列优先（Player 统一解析），未配则用武器自己的。
+	var delay := float(node.call("get_shove_hit_delay", wd)) \
+		if node.has_method("get_shove_hit_delay") else wd.get_shove_hit_delay()
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout
 	if is_inside_tree() and is_instance_valid(node) and node.is_inside_tree() \

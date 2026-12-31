@@ -136,6 +136,16 @@ class_name CharacterData extends Resource
 ## 停止推击多久后重置疲劳计数（秒）
 @export var shove_fatigue_reset_time: float = 3.0
 
+@export_group("推击默认动作序列")
+## 角色默认推击动作序列（char_idx，行走图见 shove_walk_texture / shove_walk_textures）。
+## 留空 → 沿用武器自己的 shove_char_sequence（旧行为）；非空 → 该角色所有武器共用这套推击动作。
+@export var shove_char_sequence: Array[int] = []
+## 推击动画**每帧**等待时间（秒），与 shove_char_sequence 一一对应；
+## 空/条目不足的下标回退 shove_frame_duration（配置方式同武器攻击序列）。
+@export var shove_frame_durations: Array[float] = []
+## 推击动画统一帧时长兜底（秒）：shove_frame_durations 覆盖不到的下标用它。
+@export var shove_frame_duration: float = 0.05
+
 @export_group("选择界面")
 ## 角色选择界面使用的小头像（如未设置则用 portrait）
 @export var select_portrait: Texture2D
@@ -372,6 +382,44 @@ func get_shove_walk_texture(weapon_state_name: String) -> Texture2D:
 	if shove_walk_textures.has(weapon_state_name):
 		return shove_walk_textures[weapon_state_name] as Texture2D
 	return shove_walk_texture
+
+
+## 推击动作序列：角色配了默认推击序列（shove_char_sequence 非空）就用它（覆盖武器配置）；
+## 否则回退武器自己的 shove_char_sequence。
+func resolve_shove_sequence(wd: WeaponData) -> Array[int]:
+	if not shove_char_sequence.is_empty():
+		return shove_char_sequence
+	return wd.get_shove_char_sequence() if wd != null else []
+
+
+## 推击第 seq_idx 帧等待秒数：用角色默认序列时取角色的逐帧表 → 不足回退 shove_frame_duration；
+## 未配置默认序列则回退武器配置。
+func resolve_shove_frame_duration(wd: WeaponData, seq_idx: int) -> float:
+	if not shove_char_sequence.is_empty():
+		if seq_idx >= 0 and seq_idx < shove_frame_durations.size():
+			return maxf(shove_frame_durations[seq_idx], 0.01)
+		return maxf(shove_frame_duration, 0.01)
+	return wd.get_shove_frame_duration(seq_idx) if wd != null else maxf(shove_frame_duration, 0.01)
+
+
+## 推击整段时长（秒）：按解析后的序列逐帧求和。
+func resolve_shove_total_duration(wd: WeaponData) -> float:
+	var seq: Array[int] = resolve_shove_sequence(wd)
+	var total: float = 0.0
+	for index: int in range(seq.size()):
+		total += resolve_shove_frame_duration(wd, index)
+	return total
+
+
+## 推击命中帧之前的累计延迟（秒）= 前 shove_hit_at_sequence_idx 帧时长之和。
+func resolve_shove_hit_delay(wd: WeaponData) -> float:
+	var seq: Array[int] = resolve_shove_sequence(wd)
+	var hit_idx: int = wd.shove_hit_at_sequence_idx if wd != null else 0
+	var upto: int = clampi(hit_idx, 0, seq.size())
+	var total: float = 0.0
+	for index: int in range(upto):
+		total += resolve_shove_frame_duration(wd, index)
+	return total
 
 
 ## 空手（拳）的行走图：专用字段优先，其次 weapon_walk_textures["Fists"]。

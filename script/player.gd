@@ -1592,15 +1592,17 @@ func play_network_shove_presentation(wd: WeaponData) -> void:
 
 
 func _run_network_shove_presentation(token: int, wd: WeaponData) -> void:
-	for index: int in range(wd.get_shove_char_sequence().size()):
+	## 推击动作序列/逐帧时长：角色默认优先（CharacterData.shove_char_sequence），留空沿用武器。
+	var shove_seq: Array[int] = get_shove_sequence(wd)
+	for index: int in range(shove_seq.size()):
 		if token != _network_attack_token or not is_inside_tree():
 			return
 		# 推击音效（2026-09-24 音效审计）：单机在 shove_hit_at_sequence_idx 帧触发，
 		# 联机表现此前完全不播声音。
 		if index == wd.shove_hit_at_sequence_idx:
 			_play_network_sfx(wd.shove_sound)
-		set_attack_char_index(wd.get_shove_char_sequence()[index])
-		await get_tree().create_timer(wd.get_shove_frame_duration(index)).timeout
+		set_attack_char_index(shove_seq[index])
+		await get_tree().create_timer(get_shove_frame_duration(wd, index)).timeout
 	if token == _network_attack_token and is_inside_tree():
 		exit_shove_mode()
 		if _network_shove_was_weapon_mode and not is_carrying_oil_barrel():
@@ -2015,6 +2017,33 @@ func on_shove_performed() -> void:
 		_shove_cooldown_timer = cd.shove_cooldown_duration
 		_shove_fatigue_count = 0
 		print("[推击疲劳] 达到上限！冷却 %.1fs" % cd.shove_cooldown_duration)
+
+
+## 推击动作序列 / 逐帧等待 / 整段时长 / 命中前延迟的统一解析：
+## 角色 CharacterData 配了默认推击序列（shove_char_sequence 非空）就用角色的；
+## 留空则沿用武器自己的 shove_char_sequence / shove_frame_durations（旧行为）。
+func get_shove_sequence(wd: WeaponData) -> Array[int]:
+	if current_character != null:
+		return current_character.resolve_shove_sequence(wd)
+	return wd.get_shove_char_sequence() if wd != null else []
+
+
+func get_shove_frame_duration(wd: WeaponData, seq_idx: int) -> float:
+	if current_character != null:
+		return current_character.resolve_shove_frame_duration(wd, seq_idx)
+	return wd.get_shove_frame_duration(seq_idx) if wd != null else 0.05
+
+
+func get_shove_total_duration(wd: WeaponData) -> float:
+	if current_character != null:
+		return current_character.resolve_shove_total_duration(wd)
+	return wd.get_shove_total_duration() if wd != null else 0.0
+
+
+func get_shove_hit_delay(wd: WeaponData) -> float:
+	if current_character != null:
+		return current_character.resolve_shove_hit_delay(wd)
+	return wd.get_shove_hit_delay() if wd != null else 0.0
 
 
 # ═══════════════════════════════════════
@@ -3004,6 +3033,12 @@ func sakuya_get_last_combo_cast() -> Dictionary:
 func play_network_weapon_combo_presentation(wd: WeaponData, stage_index: int, fire: bool) -> void:
 	if _sakuya != null:
 		_sakuya.play_combo_presentation(wd, stage_index, fire)
+
+
+## 联机 Client：重播ショウダウン演出（只播姿态/斩击图集/音效，不结算伤害、不给无敌）。
+func play_network_showdown_presentation() -> void:
+	if _sakuya != null:
+		_sakuya.play_showdown_presentation()
 
 
 func sakuya_can_chain_combo(wd: WeaponData) -> bool:

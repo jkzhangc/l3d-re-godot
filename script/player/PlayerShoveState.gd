@@ -48,7 +48,7 @@ func enter() -> void:
 		return
 
 	_seq_idx = 0
-	_timer = _wd.get_shove_frame_duration(_seq_idx)
+	_timer = _shove_frame_duration(_seq_idx)
 	_hit_done = false
 	_hitbox = null
 
@@ -97,13 +97,13 @@ func process_update(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
 		_seq_idx += 1
-		var seq: Array[int] = _wd.get_shove_char_sequence()
+		var seq: Array[int] = _shove_sequence()
 		if _seq_idx >= seq.size():
 			# 推击动画结束 → 回到"进入前的姿态"（举枪就绪 或 空手 Idle，见 _finish）
 			_finish()
 			return
 
-		_timer = _wd.get_shove_frame_duration(_seq_idx)
+		_timer = _shove_frame_duration(_seq_idx)
 		_set_shove_frame(_seq_idx)
 
 		# 在命中索引发射判定区域
@@ -131,8 +131,25 @@ func physics_update(delta: float) -> void:
 
 
 func _set_shove_frame(seq_idx: int) -> void:
-	var char_idx: int = _wd.get_shove_char_sequence()[seq_idx]
+	var seq: Array[int] = _shove_sequence()
+	if seq.is_empty():
+		return
+	var char_idx: int = seq[clampi(seq_idx, 0, seq.size() - 1)]
 	character.set_attack_char_index(char_idx)
+
+
+## 推击动作序列（角色默认优先，留空沿用武器）。
+func _shove_sequence() -> Array[int]:
+	if character.has_method("get_shove_sequence"):
+		return character.get_shove_sequence(_wd)
+	return _wd.get_shove_char_sequence()
+
+
+## 推击第几帧的等待秒数（角色默认优先，留空沿用武器）。
+func _shove_frame_duration(seq_idx: int) -> float:
+	if character.has_method("get_shove_frame_duration"):
+		return character.get_shove_frame_duration(_wd, seq_idx)
+	return _wd.get_shove_frame_duration(seq_idx)
 
 
 func _create_shove_hitbox() -> void:

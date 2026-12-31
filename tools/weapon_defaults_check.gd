@@ -90,7 +90,9 @@ func _ready() -> void:
 			shove_state.contains("if _wd.shove_hit_sound:"), true)
 	var player_src := _read("res://script/player.gd")
 	_check("联机表现用 get_shove_frame_duration",
-			player_src.contains("wd.get_shove_frame_duration(index)"), true)
+			player_src.contains("get_shove_frame_duration(wd, index)"), true)
+	_check("推击序列/时长走角色默认优先的统一解析",
+			player_src.contains("resolve_shove_sequence(wd)") and player_src.contains("resolve_shove_frame_duration(wd, seq_idx)"), true)
 	var world_src := _read("res://script/network_world.gd")
 	_check("Host 忙窗口用 get_shove_total_duration",
 			world_src.contains("wd.get_shove_total_duration()"), true)

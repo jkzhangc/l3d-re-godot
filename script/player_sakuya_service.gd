@@ -1092,17 +1092,9 @@ func _start_showdown() -> void:
 	_invincible_until_msec = now + SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC
 	_busy_until_msec = _invincible_until_msec
 	_pending_hits.clear()
-	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集
-	var sd_pose: Texture2D = TEX_MELEE_DUAL
-	if cd != null and cd.sakuya_showdown_pose_texture != null:
-		sd_pose = cd.sakuya_showdown_pose_texture
-	var sd_sheet: Texture2D = TEX_SHOWDOWN_SWORD
-	if cd != null and cd.sakuya_showdown_fx_sheet != null:
-		sd_sheet = cd.sakuya_showdown_fx_sheet
-	_set_pose("showdown", sd_pose, [6, 7, 7, 3, 3, 0], 140,
-		SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC)
-	_spawn_sheet_fx(sd_sheet, 4, 4, _p._facing,
-		[0, 0, 1, 1, 2, 2, 3, 3], 135, true, Vector2.ZERO)
+	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集 + 发动音。
+	## （段数音 SFX_SHOWDOWN_A/B 由下面调度命中的 sound 字段各自触发，避免重复播。）
+	_play_showdown_visuals(false)
 	for i: int in SHOWDOWN_HIT_COUNT:
 		var at: int = now + SHOWDOWN_STARTUP_MSEC + i * SHOWDOWN_HIT_INTERVAL_MSEC
 		var is_last: bool = i == SHOWDOWN_HIT_COUNT - 1
@@ -1122,10 +1114,50 @@ func _start_showdown() -> void:
 			"weapon": wd_sd,
 			"hit_sound": wd_sd.hit_sound if wd_sd != null else null,
 		})
-	_play(SFX_EXCEED)
 	print("[咲夜] ショウダウン発動！%d 段連撃（前摇 %dms %s，之后无敌 %dms）" % [
 		SHOWDOWN_HIT_COUNT, SHOWDOWN_STARTUP_MSEC,
 		"觉醒中不可打断" if awakened else "可被受击取消", SHOWDOWN_TOTAL_MSEC])
+
+
+## 联机 Client 表现：按 Host 广播重播ショウダウン演出（姿态 + 斩击图集 + 音效）；
+## 纯表现 —— 不排命中、不给无敌、不置 _showdown_in_progress / _busy_until_msec。
+func play_showdown_presentation() -> void:
+	if not is_sakuya():
+		return
+	_play_showdown_visuals(true)
+
+
+## ショウダウン演出本体（Host 真实发动与 Client 纯表现共用）。
+## schedule_sfx=true 时自己按时间表播段数音 SFX_SHOWDOWN_A/B；Host 真实发动传 false，
+## 段数音由 `_pending_hits` 里各段条目的 "sound" 触发。
+func _play_showdown_visuals(schedule_sfx: bool) -> void:
+	var cd: CharacterData = _char()
+	var sd_pose: Texture2D = TEX_MELEE_DUAL
+	if cd != null and cd.sakuya_showdown_pose_texture != null:
+		sd_pose = cd.sakuya_showdown_pose_texture
+	var sd_sheet: Texture2D = TEX_SHOWDOWN_SWORD
+	if cd != null and cd.sakuya_showdown_fx_sheet != null:
+		sd_sheet = cd.sakuya_showdown_fx_sheet
+	_set_pose("showdown", sd_pose, [6, 7, 7, 3, 3, 0], 140,
+		SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC)
+	_spawn_sheet_fx(sd_sheet, 4, 4, _p._facing,
+		[0, 0, 1, 1, 2, 2, 3, 3], 135, true, Vector2.ZERO)
+	_play(SFX_EXCEED)
+	if schedule_sfx:
+		_delayed_sfx(SFX_SHOWDOWN_A, SHOWDOWN_STARTUP_MSEC)
+		_delayed_sfx(SFX_SHOWDOWN_B, SHOWDOWN_STARTUP_MSEC + 3 * SHOWDOWN_HIT_INTERVAL_MSEC)
+
+
+## 延迟播一次音效（毫秒）；实体已失效/离树则跳过。
+func _delayed_sfx(stream: AudioStream, delay_msec: int) -> void:
+	if stream == null or not is_instance_valid(_p):
+		return
+	var tree: SceneTree = _p.get_tree()
+	if tree == null:
+		return
+	await tree.create_timer(maxf(0.01, float(delay_msec) / 1000.0)).timeout
+	if is_instance_valid(_p) and _p.is_inside_tree():
+		_play(stream)
 
 
 # ═══════════════════════════════════════
