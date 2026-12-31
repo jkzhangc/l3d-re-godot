@@ -1,16 +1,19 @@
 extends Control
 
-## ── 连段动作图预览（物品编辑器工具）──
-## 左画布：角色行走图（按 char_sequence 当前帧 × 方向）+ 本段斩击图集（fx_sheet / fx_fire_sheet，
-## 按方向取行、按 fx_frames 取列），两者都以「角色身体中心（原点 + (0,-16)）」为基准，
-## 与游戏内 `player_sakuya_service._spawn_sheet_fx` 的定位公式一致（玩家坐标 + (0,-16) + fx_offset）。
-## 偏移按「图集帧」逐帧独立（stage.fx_frame_offsets，与 fx_frames 同下标；没配的帧回退 fx_offset）。
-## 拖动图集只改当前帧的偏移，发 `offset_edited(frame_index, value)` 由 item_editor 写回
-## MeleeComboStage.fx_frame_offsets。这里只负责画和拖，不直接改资源。
+## ── 连段斩击图集预览（物品编辑器工具）──
+## 与「偏移预览（武器动作）」同款：按 角色 × 方向 × 攻击步号 显示
+## 角色行走图动作帧（char_sequence[步号]） + 本段斩击图集帧（fx_frames[步号]，按方向取行）。
+## 步号**同时**决定角色动作帧与图集列，切换步号两者一起切（不是两个独立转盘）。
+## 两者都以「角色身体中心（原点 + (0,-16)）」为基准，与游戏内
+## `player_sakuya_service._play_combo_stage_visuals` 的定位公式一致。
+## 拖动图集只改当前「角色 × 方向 × 步号」的偏移，发
+## `offset_edited(character_id, direction, value)` 由 item_editor 写回
+## MeleeComboStage.fx_step_offsets / fx_char_offsets。这里只负责画和拖，不直接改资源。
 
-signal offset_edited(frame_index: int, value: Vector2)
+signal offset_edited(character_id: String, direction: int, value: Vector2)
 
 const WALK := preload("res://script/vx_walk_sheet.gd")
+## 角色 Sprite2D 在 player.tscn 里的 position = (0, -16)
 const SPRITE_Y: float = -16.0
 const FRAME_W: int = 48
 const FRAME_H: int = 64
@@ -18,66 +21,57 @@ const FRAME_H: int = 64
 var weapon: WeaponData = null
 var stage: MeleeComboStage = null
 var character: CharacterData = null
+var character_id: String = ""
+var stage_index: int = 0
 var direction: int = 0
-var frame_index: int = 0
-var char_index: int = 0
+## 攻击步号（= 图集帧下标，同时是 char_sequence 下标）
+var step: int = 0
+## 角色行走图帧（0/1/2，与偏移预览的「帧」同义）
+var frame: int = 1
 var use_fire: bool = false
-## 统一兜底偏移（stage.fx_offset）：某帧在 frame_offsets 里没有条目时用它。
+## 当前步号 / 方向的偏移（已按解析链取值）
 var offset: Vector2 = Vector2.ZERO
-## 逐帧偏移（与 fx_frames 同下标，stage.fx_frame_offsets 的引用/拷贝）。
-var frame_offsets: Array = []
+## 当前偏移来源（step / any / char / frame / legacy / none）
+var source: String = "none"
 var zoom: float = 3.0
-var playing: bool = false
 var font: Font = null
 
 var _dragging: bool = false
 var _grab: Vector2 = Vector2.ZERO
 var _origin: Vector2 = Vector2.ZERO
-var _play_t: float = 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	focus_mode = Control.FOCUS_NONE
-	set_process(false)
 	_origin = Vector2(size.x * 0.5, size.y * 0.62)
 	resized.connect(func():
 		_origin = Vector2(size.x * 0.5, size.y * 0.62)
 		queue_redraw())
 
 
-func set_preview(p_weapon: WeaponData, p_stage: MeleeComboStage, p_character: CharacterData,
-		p_direction: int, p_frame_index: int, p_char_index: int, p_use_fire: bool,
-		p_offset: Vector2, p_frame_offsets: Array = []) -> void:
+func set_preview(p_weapon: WeaponData, p_character: CharacterData, p_stage: MeleeComboStage,
+		p_direction: int, p_step: int, p_frame: int, p_use_fire: bool,
+		p_offset: Vector2, p_source: String = "none", p_stage_index: int = 0) -> void:
 	weapon = p_weapon
-	stage = p_stage
 	character = p_character
+	character_id = p_character.get_character_key() if p_character != null else ""
+	stage = p_stage
+	stage_index = p_stage_index
 	direction = clampi(p_direction, 0, 3)
-	frame_index = maxi(0, p_frame_index)
-	char_index = maxi(0, p_char_index)
+	step = maxi(0, p_step)
+	frame = clampi(p_frame, 0, 2)
 	use_fire = p_use_fire
 	offset = p_offset
-	frame_offsets = p_frame_offsets
+	source = p_source
+	## 不在每次刷新时清 _dragging：拖动过程中 item_editor 会回写并刷新，
+	## 清了会导致拖一下就断。切换方向/步号/角色时由 item_editor 调 cancel_drag()。
 	queue_redraw()
 
 
 func cancel_drag() -> void:
 	_dragging = false
-
-
-func set_playing(on: bool) -> void:
-	playing = on
-	_play_t = 0.0
-	set_process(on)
-	queue_redraw()
-
-
-func _process(delta: float) -> void:
-	if not playing:
-		return
-	_play_t += delta * 1000.0
-	queue_redraw()
 
 
 # ═══════════════════════════════════════
@@ -87,7 +81,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#1b1b1e"))
 	_draw_grid()
-	if stage == null:
+	if stage == null or weapon == null:
 		_text(Vector2(16, 28), "没有可预览的连段", Color("#e2b93d"))
 		return
 	_draw_character()
@@ -109,61 +103,84 @@ func _draw_grid() -> void:
 		y += step_px
 
 
+## 角色 Sprite2D 的中心（= 角色原点 + SPRITE_Y，与偏移预览同一基准）。
+## 斩击图集挂在玩家身体中心上，所以预览里图集中心 = 身体中心 + offset。
 func _body_center() -> Vector2:
 	return _origin + Vector2(0, SPRITE_Y) * zoom
 
 
-func _fx_texture() -> Texture2D:
-	if stage == null:
-		return null
-	if use_fire and stage.fx_fire_sheet != null:
-		return stage.fx_fire_sheet
-	return stage.fx_sheet
+func _draw_character() -> void:
+	var tex: Texture2D = _walk_texture()
+	if tex == null:
+		return
+	var src: Rect2 = _char_region(tex)
+	var dst_size: Vector2 = Vector2(FRAME_W, FRAME_H) * zoom
+	var center: Vector2 = _body_center()
+	draw_texture_rect_region(tex, Rect2(center - dst_size * 0.5, dst_size), src, Color.WHITE)
 
 
-func _fx_frames() -> Array:
-	if stage == null or stage.fx_frames.is_empty():
-		return []
-	return stage.fx_frames
+func _draw_fx() -> void:
+	var tex: Texture2D = _fx_texture()
+	var anchor: Vector2 = _body_center() + offset * zoom
+	if tex == null or stage == null:
+		draw_circle(anchor, 5.0, Color(0.55, 0.55, 0.6, 0.8))
+		_text(anchor + Vector2(10, -8), "无图集 (%d, %d)" % [roundi(offset.x), roundi(offset.y)],
+			Color(0.72, 0.72, 0.75))
+		return
+	var cols: int = maxi(1, stage.fx_cols)
+	var rows: int = maxi(1, stage.fx_rows)
+	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
+	var col: int = clampi(_fx_col(), 0, cols - 1)
+	var row: int = clampi(direction, 0, rows - 1)
+	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
+	var rect: Rect2 = _fx_rect()
+	draw_texture_rect_region(tex, rect, src, Color.WHITE)
+	draw_rect(rect, Color(1.0, 0.85, 0.3, 0.55), false, 1.0)
+	draw_line(_body_center(), anchor, Color(1.0, 0.85, 0.2, 0.3), 1.5)
+	draw_circle(anchor, 4.0, Color(1.0, 0.88, 0.12, 0.95))
+	_text(anchor + Vector2(10, -8), "图集 (%d, %d)" % [roundi(offset.x), roundi(offset.y)],
+		Color(1.0, 0.9, 0.4))
 
 
-## 当前显示的图集帧下标（fx_frames 的下标；自动播放时随时间推进）。
-func _cur_fx_step() -> int:
-	var frames: Array = _fx_frames()
-	if frames.is_empty():
-		return 0
-	var i: int = frame_index
-	if playing:
-		i = int(_play_t / float(maxi(1, stage.fx_frame_msec)))
-	return clampi(i, 0, frames.size() - 1)
+func _draw_origin() -> void:
+	draw_line(_origin - Vector2(9, 0), _origin + Vector2(9, 0), Color(1, 1, 1, 0.45), 1.0)
+	draw_line(_origin - Vector2(0, 9), _origin + Vector2(0, 9), Color(1, 1, 1, 0.45), 1.0)
+	_text(_origin + Vector2(12, 16), "角色原点", Color(0.7, 0.7, 0.7))
 
 
-func _cur_fx_col() -> int:
-	var frames: Array = _fx_frames()
-	if frames.is_empty():
-		return 0
-	return int(frames[_cur_fx_step()])
-
-
-## 当前帧的偏移：该帧有独立条目就用它，否则回退统一 fx_offset。
-func _cur_offset() -> Vector2:
-	var step: int = _cur_fx_step()
-	if step >= 0 and step < frame_offsets.size() and frame_offsets[step] is Vector2:
-		return frame_offsets[step] as Vector2
-	return offset
-
-
-func _cur_char_idx() -> int:
-	if stage == null:
-		return char_index
+func _draw_info() -> void:
+	var lines: Array[String] = []
+	lines.append("模式：连段斩击图集")
+	lines.append("角色：%s（%s）   方向：%s" % [
+		character.character_name if character != null else "（未设置）",
+		character_id if not character_id.is_empty() else "?",
+		_dir_label()])
+	var frames: Array = stage.fx_frames
 	var seq: Array = stage.char_sequence
-	if seq.is_empty():
-		return char_index
-	var i: int = char_index
-	if playing:
-		i = int(_play_t / float(maxi(1, stage.char_frame_msec)))
-	return int(seq[clampi(i, 0, seq.size() - 1)])
+	var steps: int = maxi(1, maxi(seq.size(), frames.size()))
+	lines.append("段：第%d段   步号：%d / %d   char_idx=%d   帧=%d   图集列=%d   图集：%s" % [
+		stage_index + 1, clampi(step, 0, steps - 1) + 1, steps,
+		_char_idx(), frame, _fx_col(), sheet_label()])
+	lines.append("偏移 (%d, %d) · %s   缩放：%d%%" % [
+		roundi(offset.x), roundi(offset.y), _source_label(), int(round(zoom * 100.0))])
+	if stage.fx_fire_sheet == null:
+		lines.append("⚠ 本段没配炎图集 fx_fire_sheet（勾「炎图集素材」也只会沿用普通图）")
+	for i: int in range(lines.size()):
+		_text(Vector2(14, 22 + i * 18), lines[i], Color(0.78, 0.78, 0.78))
+	_text(Vector2(14, size.y - 14), "拖动图集调整偏移（相对角色身体中心）", Color(0.62, 0.62, 0.62))
 
+
+func _text(pos: Vector2, text: String, color: Color) -> void:
+	draw_string(_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
+
+
+func _font() -> Font:
+	return font if font != null else ThemeDB.fallback_font
+
+
+# ═══════════════════════════════════════
+# 数据 / 命中
+# ═══════════════════════════════════════
 
 func _walk_texture() -> Texture2D:
 	if stage != null and stage.walk_texture != null:
@@ -180,21 +197,45 @@ func _walk_texture() -> Texture2D:
 	return weapon.weapon_walk_texture
 
 
-func _draw_character() -> void:
-	var tex: Texture2D = _walk_texture()
-	if tex == null:
-		return
-	var src: Rect2 = WALK.region_rect(tex, _cur_char_idx(), direction, 1)
-	src.position.x = clampf(src.position.x, 0.0, maxf(0.0, float(tex.get_width()) - src.size.x))
-	src.position.y = clampf(src.position.y, 0.0, maxf(0.0, float(tex.get_height()) - src.size.y))
-	var dst_size: Vector2 = Vector2(FRAME_W, FRAME_H) * zoom
-	var center: Vector2 = _body_center()
-	draw_texture_rect_region(tex, Rect2(center - dst_size * 0.5, dst_size), src, Color.WHITE)
+func _fx_texture() -> Texture2D:
+	if stage == null:
+		return null
+	if use_fire and stage.fx_fire_sheet != null:
+		return stage.fx_fire_sheet
+	return stage.fx_sheet
+
+
+func _char_region(tex: Texture2D) -> Rect2:
+	## 文件名带 `$` 前缀时按单角色表取帧（帧尺寸 = 图/3×4），见 vx_walk_sheet.gd
+	var rect: Rect2 = WALK.region_rect(tex, _char_idx(), direction, frame)
+	rect.position.x = clampf(rect.position.x, 0.0, maxf(0.0, float(tex.get_width()) - rect.size.x))
+	rect.position.y = clampf(rect.position.y, 0.0, maxf(0.0, float(tex.get_height()) - rect.size.y))
+	return rect
+
+
+## 当前步号对应的角色动作 char_idx（char_sequence[步号]，越界取末尾）。
+func _char_idx() -> int:
+	if stage == null:
+		return 0
+	var seq: Array = stage.char_sequence
+	if seq.is_empty():
+		return 0
+	return int(seq[clampi(step, 0, seq.size() - 1)])
+
+
+## 当前步号对应的图集列（fx_frames[步号]，越界取末尾）。
+func _fx_col() -> int:
+	if stage == null:
+		return 0
+	var frames: Array = stage.fx_frames
+	if frames.is_empty():
+		return 0
+	return int(frames[clampi(step, 0, frames.size() - 1)])
 
 
 func _fx_rect() -> Rect2:
 	var tex: Texture2D = _fx_texture()
-	var center: Vector2 = _body_center() + _cur_offset() * zoom
+	var center: Vector2 = _body_center() + offset * zoom
 	if tex == null or stage == null:
 		return Rect2(center - Vector2(16, 16) * zoom * 0.5, Vector2(16, 16) * zoom)
 	var cols: int = maxi(1, stage.fx_cols)
@@ -204,71 +245,26 @@ func _fx_rect() -> Rect2:
 	return Rect2(center - dst_size * 0.5, dst_size)
 
 
-func _draw_fx() -> void:
+func sheet_label() -> String:
 	var tex: Texture2D = _fx_texture()
-	var cur_off: Vector2 = _cur_offset()
-	if tex == null or stage == null:
-		var c: Vector2 = _body_center() + cur_off * zoom
-		draw_circle(c, 5.0, Color(0.55, 0.55, 0.6, 0.8))
-		_text(c + Vector2(10, -8), "无图集 (本帧偏移 %d, %d)" % [roundi(cur_off.x), roundi(cur_off.y)],
-			Color(0.72, 0.72, 0.75))
-		return
-	var cols: int = maxi(1, stage.fx_cols)
-	var rows: int = maxi(1, stage.fx_rows)
-	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
-	var col: int = clampi(_cur_fx_col(), 0, cols - 1)
-	var row: int = clampi(direction, 0, rows - 1)
-	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
-	var rect: Rect2 = _fx_rect()
-	draw_texture_rect_region(tex, rect, src, Color.WHITE)
-	draw_rect(rect, Color(1.0, 0.85, 0.3, 0.55), false, 1.0)
-	var c2: Vector2 = _body_center() + cur_off * zoom
-	draw_line(_body_center(), c2, Color(1.0, 0.85, 0.2, 0.3), 1.5)
-	draw_circle(c2, 3.5, Color(1.0, 0.88, 0.12, 0.9))
-	_text(Vector2(rect.position.x, rect.position.y - 6.0),
-		"图集帧%d 偏移 (%d, %d)" % [_cur_fx_step() + 1, roundi(cur_off.x), roundi(cur_off.y)],
-		Color(1.0, 0.9, 0.4))
+	if tex == null:
+		return "（未配图集）"
+	var nm: String = tex.resource_path.get_file() if not tex.resource_path.is_empty() else "内嵌图集"
+	return nm
 
 
-func _draw_origin() -> void:
-	draw_line(_origin - Vector2(9, 0), _origin + Vector2(9, 0), Color(1, 1, 1, 0.45), 1.0)
-	draw_line(_origin - Vector2(0, 9), _origin + Vector2(0, 9), Color(1, 1, 1, 0.45), 1.0)
-	_text(_origin + Vector2(12, 16), "角色原点（脚底）", Color(0.7, 0.7, 0.7))
+func _dir_label() -> String:
+	return ["下", "左", "右", "上"][clampi(direction, 0, 3)]
 
 
-func _draw_info() -> void:
-	var lines: Array[String] = []
-	var st: String = weapon.item_name if weapon != null else "（未知武器）"
-	lines.append("武器：%s   方向：%s" % [st, ["下", "左", "右", "上"][clampi(direction, 0, 3)]])
-	var tex: Texture2D = _fx_texture()
-	var sheet_name: String = "（未配图集）"
-	if tex != null:
-		sheet_name = tex.resource_path.get_file() if not tex.resource_path.is_empty() else "内嵌图集"
-	lines.append("图集：%s   %d列×%d行   %s" % [sheet_name, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows),
-		"炎图" if use_fire else "普通"])
-	var frames: Array = _fx_frames()
-	var col: int = _cur_fx_col()
-	var seq: Array = stage.char_sequence
-	lines.append("图集帧：%d/%d（列 %d）   角色动作：idx=%d（%d/%d）" % [
-		clampi(frame_index, 0, maxi(0, frames.size() - 1)) + 1, maxi(1, frames.size()), col,
-		_cur_char_idx(), clampi(char_index, 0, maxi(0, seq.size() - 1)) + 1, maxi(1, seq.size())])
-	var cur_off: Vector2 = _cur_offset()
-	var own: bool = _cur_fx_step() < frame_offsets.size() and frame_offsets[_cur_fx_step()] is Vector2
-	lines.append("本帧偏移：(%d, %d) %s   缩放：%d%%（滚轮缩放）" % [roundi(cur_off.x), roundi(cur_off.y),
-		"独立" if own else "沿用 fx_offset", int(round(zoom * 100.0))])
-	lines.append("动作 %dms / 图集帧 %dms / 起手 %dms" % [stage.total_msec, stage.fx_frame_msec,
-		stage.startup_msec])
-	for i: int in range(lines.size()):
-		_text(Vector2(14, 22 + i * 18), lines[i], Color(0.78, 0.78, 0.78))
-	_text(Vector2(14, size.y - 14), "拖动图集调整当前帧的独立偏移（相对角色身体中心）", Color(0.62, 0.62, 0.62))
-
-
-func _text(pos: Vector2, text: String, color: Color) -> void:
-	draw_string(_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
-
-
-func _font() -> Font:
-	return font if font != null else ThemeDB.fallback_font
+func _source_label() -> String:
+	match source:
+		"step": return "本步专用"
+		"any": return "所有角色·本步"
+		"char": return "角色基线（本步未单独设置）"
+		"frame": return "旧逐帧 fx_frame_offsets"
+		"legacy": return "旧统一 fx_offset"
+	return "默认零"
 
 
 # ═══════════════════════════════════════
@@ -279,7 +275,7 @@ func _hit(p: Vector2) -> bool:
 	var r: Rect2 = _fx_rect()
 	if r.size.x >= 24.0 or r.size.y >= 24.0:
 		return r.grow(6.0).has_point(p)
-	return p.distance_to(_body_center() + _cur_offset() * zoom) <= 18.0
+	return p.distance_to(_body_center() + offset * zoom) <= 18.0
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -299,7 +295,7 @@ func _gui_input(event: InputEvent) -> void:
 			if mb.pressed:
 				if _hit(mb.position):
 					_dragging = true
-					_grab = mb.position - (_body_center() + _cur_offset() * zoom)
+					_grab = mb.position - (_body_center() + offset * zoom)
 					accept_event()
 			else:
 				_dragging = false
@@ -309,10 +305,13 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _drag_to(screen: Vector2) -> void:
+	## 图集 offset 相对角色身体中心（同偏移预览的武器动作模式）。
 	var world: Vector2 = (screen - _body_center()) / zoom
-	var value := Vector2(roundf(world.x), roundf(world.y))
+	var value: Vector2 = Vector2(roundf(world.x), roundf(world.y))
 	value.x = clampf(value.x, -512.0, 512.0)
 	value.y = clampf(value.y, -512.0, 512.0)
-	if value == _cur_offset():
+	if value == offset:
 		return
-	offset_edited.emit(_cur_fx_step(), value)
+	offset = value
+	queue_redraw()
+	offset_edited.emit(character_id, direction, value)

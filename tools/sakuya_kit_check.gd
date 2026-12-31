@@ -633,6 +633,111 @@ func _ready() -> void:
 	side_target.free()
 	slash_target.free()
 
+	print("=== 17) 连段偏移按 角色×步号×方向 解析 + 运行时应用 + 联机表现入口 ===")
+	var st_off: MeleeComboStage = MeleeComboStage.new()
+	st_off.fx_cols = 3
+	st_off.fx_rows = 4
+	st_off.fx_frames = [0, 1, 2]
+	st_off.fx_offset = Vector2(2, 34)
+	st_off.fx_frame_offsets = [Vector2(2, 34), Vector2(0, 28), Vector2(0, 28)]
+	_check("旧字段兜底：步0 来源=frame", st_off.get_fx_offset_source("sakuya", 0), "frame")
+	_check("旧字段兜底：步1 用旧逐帧偏移", st_off.get_fx_offset("sakuya", 1, 1), Vector2(0, 28))
+	var base_rq: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	base_rq.down = Vector2(4, 8)
+	base_rq.left = Vector2(-6, 0)
+	base_rq.right = Vector2(6, 0)
+	base_rq.up = Vector2(0, -8)
+	st_off.fx_char_offsets["sakuya"] = base_rq
+	_check("角色基线来源=char", st_off.get_fx_offset_source("sakuya", 0), "char")
+	_check("角色基线：下方向", st_off.get_fx_offset("sakuya", 0, 0), Vector2(4, 8))
+	_check("角色基线：左方向", st_off.get_fx_offset("sakuya", 1, 0), Vector2(-6, 0))
+	_check("角色基线：右方向", st_off.get_fx_offset("sakuya", 2, 0), Vector2(6, 0))
+	_check("角色基线：上方向", st_off.get_fx_offset("sakuya", 3, 0), Vector2(0, -8))
+	_check("其他角色不吃 sakuya 基线（回退旧逐帧）", st_off.get_fx_offset("nobita", 1, 0), Vector2(2, 34))
+	var step1_offs: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	step1_offs.down = Vector2(10, 12)
+	step1_offs.left = Vector2(-14, 6)
+	st_off.fx_step_offsets["sakuya:1"] = step1_offs
+	_check("角色:步号 来源=step", st_off.get_fx_offset_source("sakuya", 1), "step")
+	_check("角色:步号：步1 下方向", st_off.get_fx_offset("sakuya", 0, 1), Vector2(10, 12))
+	_check("角色:步号：步1 左方向", st_off.get_fx_offset("sakuya", 1, 1), Vector2(-14, 6))
+	_check("角色:步号只影响该步（步0 仍用角色基线）", st_off.get_fx_offset("sakuya", 0, 0), Vector2(4, 8))
+	var any2: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	any2.up = Vector2(1, -2)
+	st_off.fx_step_offsets["*:2"] = any2
+	_check("*:步号 来源=any", st_off.get_fx_offset_source("nobita", 2), "any")
+	_check("*:步号 对所有角色生效", st_off.get_fx_offset("nobita", 3, 2), Vector2(1, -2))
+	var s2: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	s2.down = Vector2(3, 3)
+	s2.left = Vector2(3, 3)
+	st_off.fx_step_offsets["sakuya:2"] = s2
+	_check("角色:步号 优先于 *:步号", st_off.get_fx_offset_source("sakuya", 2), "step")
+	_check("角色:步号 优先于 *:步号（值）", st_off.get_fx_offset("sakuya", 0, 2), Vector2(3, 3))
+	_check("*:步号 仍对其他角色生效", st_off.get_fx_offset("nobita", 3, 2), Vector2(1, -2))
+	var res_left: Array[Vector2] = st_off.resolve_fx_offsets("sakuya", 1)
+	_check("resolve_fx_offsets 长度 = 图集帧数", res_left.size(), 3)
+	_check("resolve_fx_offsets：左方向 步0=角色基线", res_left[0], Vector2(-6, 0))
+	_check("resolve_fx_offsets：左方向 步1=角色:步号", res_left[1], Vector2(-14, 6))
+	_check("resolve_fx_offsets：左方向 步2=角色:步号", res_left[2], Vector2(3, 3))
+	## 运行时：把新表挂到红后段1，朝左出斩 → 图集精灵按左方向逐帧偏移摆放
+	var st_rq: MeleeComboStage = rq.melee_combo_stages[0]
+	var save_step: Dictionary = st_rq.fx_step_offsets
+	var save_char: Dictionary = st_rq.fx_char_offsets
+	st_rq.fx_step_offsets = st_off.fx_step_offsets
+	st_rq.fx_char_offsets = st_off.fx_char_offsets
+	pst.active_weapon_slot = "secondary"
+	pst.sakuya_exceed_charges = 0
+	player.call("enter_weapon_mode", rq)
+	svc.call("reset_transient")
+	player.set("_facing", 1)
+	_check("运行时：朝左出斩段1", bool(player.call("sakuya_try_red_slash", rq)), true)
+	var fx_anims: Array = svc.get("_fx_anims")
+	_check("运行时：生成 1 个斩击图集精灵", fx_anims.size(), 1)
+	if fx_anims.size() > 0:
+		var fa: Dictionary = fx_anims[0] as Dictionary
+		var fo: Array = fa.get("frame_offsets", [])
+		_check("运行时：逐帧偏移按左方向解析 步0", fo.size() > 0 and fo[0] == Vector2(-6, 0), true)
+		_check("运行时：逐帧偏移按左方向解析 步1", fo.size() > 1 and fo[1] == Vector2(-14, 6), true)
+		var sp: Sprite2D = fa.get("node") as Sprite2D
+		_check("运行时：图集精灵已生成", sp != null, true)
+		if sp != null:
+			_check("运行时：首帧位置 = 玩家位置 + (0,-16) + 左方向偏移",
+				sp.global_position, player.global_position + Vector2(0, -16) + Vector2(-6, 0))
+			_check("运行时：图集行 = 左方向（row 1）", int(fa.get("row", -1)), 1)
+	## 联机表现入口：Client 按 Host 广播的段号/炎标志重播（不排命中、不扣层、不改状态）
+	svc.call("reset_transient")
+	pst.sakuya_exceed_charges = 1
+	player.set("_facing", 0)
+	player.call("play_network_weapon_combo_presentation", rq, 1, true)
+	_check("联机表现：重播后生成图集精灵", (svc.get("_fx_anims") as Array).size(), 1)
+	_check("联机表现：不排命中（纯表现）", (svc.get("_pending_hits") as Array).size(), 0)
+	_check("联机表现：不扣 exceed 层数", pst.sakuya_exceed_charges, 1)
+	pst.sakuya_exceed_charges = 0
+	_check("联机表现：连段阶段不推进（_slash_stage 仍 0）", int(svc.get("_slash_stage")), 0)
+	## 联机 Host 读最近一次施放信息（广播用）
+	svc.call("reset_transient")
+	player.set("_facing", 0)
+	pst.sakuya_exceed_charges = 0
+	_check("Host：出斩段1", bool(player.call("sakuya_try_red_slash", rq)), true)
+	var lc: Dictionary = player.call("sakuya_get_last_combo_cast")
+	_check("Host：最近施放段号 = 0", int(lc.get("stage", -1)), 0)
+	_check("Host：最近施放炎标志 = false", bool(lc.get("fire", true)), false)
+	_check("连段出招期间仍允许移动（不锁移动）", bool(player.call("sakuya_locks_movement")), false)
+	_check("连段出招期间仍处于动作忙碌（吞掉其它输入）", bool(player.call("sakuya_is_busy")), true)
+	## 段3（红后）动作序列 [4,5] ×110ms = 220ms < total_msec 420ms：旧实现取模循环会播两遍
+	svc.call("reset_transient")
+	player.call("play_network_weapon_combo_presentation", rq, 2, false)
+	_check("连段姿态不循环（_pose_loop=false）", bool(svc.get("_pose_loop")), false)
+	svc.set("_pose_start_msec", Time.get_ticks_msec() - 250)
+	svc.call("_update_pose", Time.get_ticks_msec())
+	_check("段3 走过 250ms 停在末帧 5（不会回到首帧 4 重播）", int(player.get("_special_anim_char_idx")), 5)
+	svc.call("reset_transient")
+	st_rq.fx_step_offsets = save_step
+	st_rq.fx_char_offsets = save_char
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+	player.call("exit_weapon_mode")
+
 	print("=== 16) HUD 觉醒专属图标切换 / 退出觉醒还原（空主格不残留） ===")
 	var hud: CanvasLayer = preload("res://scene/ui/combat_hud.tscn").instantiate()
 	add_child(hud)

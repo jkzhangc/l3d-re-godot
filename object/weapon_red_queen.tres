@@ -17,16 +17,64 @@
 [ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png" id="tex_aka_fire1"]
 
+[sub_resource type="Resource" id="Resource_fm46r"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+left = Vector2(-4, 36)
+right = Vector2(4, 34)
+up = Vector2(-4, 32)
+
+[sub_resource type="Resource" id="Resource_jhrta"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
+
+[sub_resource type="Resource" id="Resource_xq8uf"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
+
 [sub_resource type="Resource" id="combo_rq_1"]
 script = ExtResource("mc_stage_script")
 total_msec = 280
-char_sequence = Array[int]([4, 5])
+char_sequence = Array[int]([4, 5, 5])
 fx_sheet = ExtResource("7_2nkj4")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
 fx_frame_msec = 55
 fx_offset = Vector2(2, 34)
+fx_frame_offsets = Array[Vector2]([Vector2(2, 34), Vector2(0, 28), Vector2(0, 28)])
+fx_step_offsets = {
+"sakuya:0": SubResource("Resource_fm46r"),
+"sakuya:1": SubResource("Resource_jhrta"),
+"sakuya:2": SubResource("Resource_xq8uf")
+}
 attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
+
+[sub_resource type="Resource" id="Resource_ckbkh"]
+script = ExtResource("8_y6n5v")
+down = Vector2(-6, 40)
+left = Vector2(-4, 30)
+right = Vector2(4, 30)
+up = Vector2(0, 26)
+
+[sub_resource type="Resource" id="Resource_lwdv1"]
+script = ExtResource("8_y6n5v")
+down = Vector2(4, 28)
+left = Vector2(0, 36)
+right = Vector2(-2, 36)
+up = Vector2(-6, 32)
+
+[sub_resource type="Resource" id="Resource_0apxk"]
+script = ExtResource("8_y6n5v")
+down = Vector2(4, 28)
+left = Vector2(0, 36)
+right = Vector2(-2, 36)
+up = Vector2(-6, 32)
 
 [sub_resource type="Resource" id="combo_rq_2"]
 script = ExtResource("mc_stage_script")
@@ -35,8 +83,34 @@ char_sequence = Array[int]([6, 7])
 fx_sheet = ExtResource("8_dmopn")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
 fx_frame_msec = 55
+fx_step_offsets = {
+"sakuya:0": SubResource("Resource_ckbkh"),
+"sakuya:1": SubResource("Resource_lwdv1"),
+"sakuya:2": SubResource("Resource_0apxk")
+}
 attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
+
+[sub_resource type="Resource" id="Resource_kmoy7"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+left = Vector2(-6, 36)
+right = Vector2(4, 34)
+up = Vector2(-4, 32)
+
+[sub_resource type="Resource" id="Resource_uu5pv"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
+
+[sub_resource type="Resource" id="Resource_waplm"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 28)
+left = Vector2(4, 32)
+right = Vector2(-4, 32)
+up = Vector2(2, 32)
 
 [sub_resource type="Resource" id="combo_rq_3"]
 script = ExtResource("mc_stage_script")
@@ -48,7 +122,12 @@ char_sequence = Array[int]([4, 5])
 char_frame_msec = 110
 fx_sheet = ExtResource("7_2nkj4")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
-fx_frame_msec = 70
+fx_frame_msec = 84
+fx_step_offsets = {
+"sakuya:0": SubResource("Resource_kmoy7"),
+"sakuya:1": SubResource("Resource_uu5pv"),
+"sakuya:2": SubResource("Resource_waplm")
+}
 attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
 

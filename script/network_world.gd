@@ -1528,7 +1528,10 @@ func _capture_fire_input() -> void:
 	var entry: Dictionary = _players.get(local_id, {})
 	var state := entry.get("state") as PlayerState
 	var weapon: WeaponData = state.get_active_weapon() if state else null
-	var held_fire := weapon != null and weapon.fire_mode == WeaponData.FireMode.HOLD
+	## 专属近战连段（melee_combo_hold_auto）与按住连发武器同口径：按住确定键就持续提交请求，
+	## 真正能否出下一段由 Host 的连段窗口（`_combo_ready_msec` / `_combo_expire_msec`）裁决。
+	var held_fire: bool = weapon != null and (weapon.fire_mode == WeaponData.FireMode.HOLD \
+		or (weapon.has_melee_combo() and weapon.melee_combo_hold_auto))
 	if (not held_fire and not Input.is_action_just_pressed("确定键")) or (held_fire and not Input.is_action_pressed("确定键")):
 		return
 	if net.is_host:
@@ -1537,10 +1540,14 @@ func _capture_fire_input() -> void:
 		# Client 只提交攻击意图；位置、朝向、武器、弹药和伤害均由 Host 重建与校验。
 		var now := Time.get_ticks_msec()
 		var interval := _get_attack_cooldown_msec(weapon) if weapon else 100
+		## 三连斩（melee_combo_stages）：出招节奏由 Host 的连段窗口门控，这里只需高频重试
+		## （按住自动续段时保证在 chain_window_msec 窗口内总有请求到达 Host）。
+		if weapon and weapon.has_melee_combo():
+			interval = mini(interval, 60)
 		## 两连击：第二击的输入窗口在第一击命中帧就打开，若沿用"整套时长"的门限，
 		## 连按会被本地直接吞掉（请求根本到不了 Host）。窗口内放宽到命中时刻；
 		## Host 侧另有权威窗口校验，多余的请求只会被静默忽略。
-		if weapon and not weapon.is_ranged and weapon.has_melee_attack2():
+		elif weapon and not weapon.is_ranged and weapon.has_melee_attack2():
 			interval = mini(interval, maxi(60, _melee_combo_open_msec(weapon)))
 		if now - _last_client_fire_request_msec < interval:
 			return
@@ -2386,6 +2393,13 @@ func _try_host_attack(peer_id: int, claimed_position: Variant = null) -> void:
 	if not wd or not node.is_weapon_mode_active():
 		return
 	var now := Time.get_ticks_msec()
+	## 专属近战连段（数据驱动三连斩：WeaponData.melee_combo_stages）：Host 权威直走
+	## 咲夜服务的 `try_weapon_combo`（段推进 / 伤害 / 矩形判定 / 图集表现都在服务里，
+	## Host 的 `_sakuya.update()` 每帧结算 `_pending_hits`），再把「第几段 + 是否炎」
+	## 广播给 Client 重播同一套动作与斩击图集。不能落进下面的通用近战路径。
+	if wd.has_melee_combo():
+		_host_try_weapon_combo(peer_id, node, state, wd)
+		return
 	## ★两连击（2026-10-26）：先看这一击是否落在第一击留下的连击窗口里 —— 是则本次是第二击，
 	## 并绕过普通冷却（窗口本身就是"后摇期间"这一段）。
 	var combo_stage: int = _take_host_melee_combo(peer_id, wd, now)
@@ -2444,6 +2458,48 @@ func _try_host_attack(peer_id: int, claimed_position: Variant = null) -> void:
 	if combo_stage == 1:
 		_arm_host_melee_combo(peer_id, wd, now)
 	print("[NetworkWorld] HOST_MELEE peer=%d weapon=%s stage=%d" % [peer_id, wd.item_id, combo_stage])
+
+
+## Host 权威三连斩（`WeaponData.melee_combo_stages`，数据驱动，不限于咲夜）。
+## 段推进（1→2→3 回绕 / chain_window）/ 伤害倍率 / 矩形判定 / 角色动作与斩击图集都在
+## `player_sakuya_service.try_weapon_combo` 里；Host 侧调用后由 `_sakuya.update()` 每帧结算
+## `_pending_hits`（敌人受击与受击广播走既有 `enemy_hurt_presentation` 链路）。
+## 本函数只做前置校验 + 把「第几段 / 是否炎」广播给 Client 重播同一套表现。
+func _host_try_weapon_combo(peer_id: int, node: CharacterBody2D, _state: PlayerState, wd: WeaponData) -> void:
+	if _host_finale_actions_blocked() or not is_instance_valid(node) or wd == null:
+		return
+	if node.current_hp <= 0.0 or node.get("_is_dying") == true:
+		return
+	if node.has_method("is_carrying_oil_barrel") and node.is_carrying_oil_barrel():
+		return
+	if not node.has_method("sakuya_try_red_slash"):
+		return
+	if not bool(node.call("sakuya_try_red_slash", wd)):
+		return
+	var cast: Dictionary = node.call("sakuya_get_last_combo_cast")
+	var stage_index: int = int(cast.get("stage", 0))
+	var fire: bool = bool(cast.get("fire", false))
+	_send_to_ready_clients(&"weapon_combo_presentation", [peer_id, wd.item_id, stage_index, fire])
+	print("[NetworkWorld] HOST_WEAPON_COMBO peer=%d weapon=%s stage=%d fire=%s" % [
+		peer_id, wd.item_id, stage_index + 1, fire])
+
+
+## 联机三连斩表现（Host → Client）：纯表现 —— 按 Host 确认的段号 / 炎标志重播动作序列与
+## 斩击图集（不结算伤害、不扣 exceed 层数、不改状态；远端队友与本机预测实体一视同仁）。
+@rpc("authority", "call_remote", "reliable")
+func weapon_combo_presentation(peer_id: int, weapon_id: String, stage_index: int, fire: bool) -> void:
+	if net.is_host or not _players.has(peer_id):
+		return
+	var entry: Dictionary = _players[peer_id]
+	var node := _player_node(entry)
+	if not is_instance_valid(node) or not node.has_method("play_network_weapon_combo_presentation"):
+		return
+	var wd := _get_network_weapon_data_by_id(weapon_id)
+	if wd == null:
+		return
+	node.call("play_network_weapon_combo_presentation", wd, stage_index, fire)
+	print("[NetworkWorld] CLIENT_WEAPON_COMBO peer=%d weapon=%s stage=%d fire=%s" % [
+		peer_id, weapon_id, stage_index + 1, fire])
 
 
 ## 由权威角色在开火动画帧调用。取消动作时表现协程不会调用这里。

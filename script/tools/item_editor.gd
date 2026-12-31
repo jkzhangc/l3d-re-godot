@@ -1831,17 +1831,35 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 		wrap.add_child(ix); wrap.add_child(lx); wrap.add_child(iy); wrap.add_child(ly)
 		return wrap
 
-	if prop == "fx_frame_offsets":
+	if prop in ["fx_frame_offsets", "fx_step_offsets", "fx_char_offsets"]:
+		## 偏移表（旧逐帧 Vector2 数组 / 新四方向表）：都只在「偏移预览（斩击图集）」里逐项微调。
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 6)
-		var cnt: int = stage.fx_frame_offsets.size()
-		var lbl := _label("逐帧偏移：已设 %d / %d 帧（未设的帧沿用统一 fx_offset）" % [
-			mini(cnt, maxi(1, stage.fx_frames.size())), maxi(1, stage.fx_frames.size())], 11, C_MUTED)
+		var summary: String = ""
+		match prop:
+			"fx_frame_offsets":
+				summary = "旧逐帧偏移：已设 %d / %d 帧（不分角色/方向，新配置请用下面两张表）" % [
+					mini(stage.fx_frame_offsets.size(), maxi(1, stage.fx_frames.size())),
+					maxi(1, stage.fx_frames.size())]
+			"fx_step_offsets":
+				summary = "按步号四方向偏移：%d 项（键 `角色:步号`，四方向各一份）" % stage.fx_step_offsets.size()
+			_:
+				summary = "角色基线四方向偏移：%d 项（键 `角色`，所有步共用）" % stage.fx_char_offsets.size()
+		var lbl := _label(summary, 11, C_MUTED)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.clip_text = true
+		var tip_lines: Array[String] = []
+		var raw_val: Variant = stage.get(prop)
+		if raw_val is Dictionary:
+			for k: Variant in (raw_val as Dictionary).keys():
+				tip_lines.append(str(k))
+		elif raw_val is Array:
+			for v: Variant in (raw_val as Array):
+				tip_lines.append(str(v))
+		lbl.tooltip_text = "\n".join(tip_lines)
 		hb.add_child(lbl)
-		var pv2 := _button("逐帧预览编辑", false)
-		pv2.custom_minimum_size = Vector2(96, 26)
+		var pv2 := _button("预览编辑", false)
+		pv2.custom_minimum_size = Vector2(84, 26)
 		var idx2: int = _combo_edit_index
 		pv2.pressed.connect(func(): _open_combo_preview(stage, idx2))
 		hb.add_child(pv2)
@@ -1929,9 +1947,14 @@ func _combo_asset_row(stage: MeleeComboStage, prop: String, value: Variant, mode
 	return hb
 
 
-## ── 连段动作图预览（MeleeComboStage 的斩击图集 / 角色动作）────────────────────
-## 与「偏移预览」同款交互：左画布可拖图集改 fx_offset，右侧选方向 / 普通·炎图集 / 图集帧 /
-## 动作帧 / 自动播放 / 偏移数值 / 归零 / 保存到 .tres。数据直接写回当前 MeleeComboStage。
+## ── 连段斩击图集预览（MeleeComboStage 的斩击图集 / 角色动作）────────────────────
+## 2026-12-31 重写（用户口径：与「偏移预览」一致）：布局 / 逻辑都照「偏移预览（武器动作）」——
+##   角色 → 方向 → 攻击步号（同时决定角色动作 char_sequence[步号] 与图集列 fx_frames[步号]，
+##   切一步两者一起切）→ 炎图集素材 → 按步号分别设置 → 移除本步条目 → 帧 → 偏移 X/Y →
+##   归零 → 保存到 .tres。
+## 偏移按「角色 × 步号 × 方向」存进 MeleeComboStage.fx_step_offsets（键 `角色:步号`），
+## 关掉「按步号分别设置」则写角色基线 fx_char_offsets[角色]；
+## 都没配就回退旧 fx_frame_offsets[步号] / fx_offset（与运行时同一解析链）。
 func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = false) -> void:
 	if _combo_preview_overlay != null:
 		return
@@ -1939,22 +1962,26 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 		_toast_show("动作图预览只支持武器连段", C_WARN)
 		return
 	var wd: WeaponData = _res as WeaponData
-	var cd: CharacterData = _character_by_id("sakuya")
+	var players: Array[Dictionary] = _player_entries()
+	if players.is_empty():
+		_toast_show("没扫描到玩家角色资源", C_ERR)
+		return
+	var cid: String = "sakuya"
 	var has_sakuya: bool = false
-	for p: Dictionary in _player_entries():
+	for p: Dictionary in players:
 		if str(p["id"]) == "sakuya":
 			has_sakuya = true
 	if not has_sakuya:
-		var players: Array[Dictionary] = _player_entries()
-		if not players.is_empty():
-			cd = _character_by_id(str(players[0]["id"]))
-	var frames_count: int = maxi(1, stage.fx_frames.size())
-	var seq_count: int = maxi(1, stage.char_sequence.size())
+		cid = str(players[0]["id"])
+
 	var state: Dictionary = {
+		"char_id": cid,
 		"direction": 0,
-		"frame": 0,
-		"char": 0,
+		"step": 0,
 		"fire": bool(p_use_fire) and stage.fx_fire_sheet != null,
+		## 默认按步号分开写（与偏移预览「按步号分别设置」默认开一致）。
+		"scope": "step",
+		"frame": 1,
 	}
 
 	var vp: Vector2 = get_viewport_rect().size
@@ -1976,107 +2003,135 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
 
-	var title := _label("动作图预览：%s · 第 %d 段" % [wd.item_name, index + 1], 16, C_TEXT)
+	var title := _label("偏移预览：%s · 第 %d 段（斩击图集）" % [wd.item_name, index + 1], 16, C_TEXT)
 	title.position = Vector2(18, 14)
 	title.size = Vector2(700, 26)
 	panel.add_child(title)
 
-	var sub := _label("拖动图集直接改 fx_offset（相对角色身体中心）；Ctrl+S 保存到 .tres", 11, C_MUTED)
+	var sub := _label("拖动图集直接改偏移（相对角色身体中心）；Ctrl+S 保存到 .tres", 11, C_MUTED)
 	sub.position = Vector2(18, 40)
 	sub.size = Vector2(700, 18)
 	panel.add_child(sub)
 
+	## 模式按钮（与偏移预览的「武器动作」同位；这里只有一种模式：连段斩击图集）。
+	var tab := _button("斩击图集", false)
+	tab.toggle_mode = true
+	tab.button_pressed = true
+	tab.position = Vector2(18, 66)
+	tab.size = Vector2(110, 30)
+	panel.add_child(tab)
+
 	var ui: Dictionary = {}
 	var preview: Control = COMBO_PREVIEW.new()
-	preview.position = Vector2(18, 68)
-	preview.size = Vector2(700, 742)
+	preview.position = Vector2(18, 108)
+	preview.size = Vector2(660, 700)
 	preview.set("font", _font)
 	panel.add_child(preview)
-	preview.connect("offset_edited", func(frame: int, v: Vector2):
-		_combo_frame_offset_set(stage, frame, v)
-		_dirty = true
-		_update_header()
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
+	preview.connect("offset_edited", func(c: String, d: int, v: Vector2):
+		state["char_id"] = c
+		state["direction"] = d
+		_combo_offset_commit(stage, state, v)
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
 
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(734, 68)
-	vb.size = Vector2(370, 700)
+	vb.position = Vector2(700, 108)
+	vb.size = Vector2(400, 700)
 	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 
-	vb.add_child(_label("角色：%s（行走图动作序列跟随本段配置）" % (
-		cd.character_name if cd != null else "（未找到角色）"), 12, C_MUTED))
+	var char_opt := _offset_option(
+		players.map(func(p: Dictionary): return ["%s (%s)" % [p["name"], p["id"]], p["id"]]),
+		_index_of_player(players, cid))
+	char_opt.item_selected.connect(func(i: int):
+		state["char_id"] = str(char_opt.get_item_metadata(i))
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+	vb.add_child(_offset_preview_row("角色", char_opt))
 
 	var dir_opt := _offset_option([["下", 0], ["左", 1], ["右", 2], ["上", 3]], 0)
 	dir_opt.item_selected.connect(func(i: int):
 		state["direction"] = i
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
 	vb.add_child(_offset_preview_row("方向", dir_opt))
 
-	var sheet_items: Array = [["普通图集 fx_sheet", 0]]
-	if stage.fx_fire_sheet != null:
-		sheet_items.append(["炎图集 fx_fire_sheet", 1])
-	var sheet_opt := _offset_option(sheet_items, 1 if bool(state["fire"]) else 0)
-	sheet_opt.item_selected.connect(func(i: int):
-		state["fire"] = i == 1
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
-	vb.add_child(_offset_preview_row("图集", sheet_opt))
-	ui["sheet_opt"] = sheet_opt
+	var step_opt := OptionButton.new()
+	step_opt.add_theme_font_override("font", _font)
+	step_opt.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+	step_opt.tooltip_text = "✓ = 这一步已有单独偏移条目（否则回退角色基线 / 旧偏移）\n步号同时决定角色动作帧与图集列"
+	step_opt.item_selected.connect(func(i: int):
+		state["step"] = i
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+	ui["step_opt"] = step_opt
+	vb.add_child(_offset_preview_row("攻击步号", step_opt))
 
-	var frame_spin := _offset_spin(0.0, 0.0, float(frames_count - 1))
+	## 炎图集素材（与偏移预览的「第二击素材」同位）：勾上 = 预览/编辑 fx_fire_sheet。
+	var fire_box := HBoxContainer.new()
+	fire_box.add_theme_constant_override("separation", 8)
+	var fire_label := _label("炎图集素材", 12, C_MUTED)
+	fire_label.custom_minimum_size = Vector2(92, 0)
+	fire_box.add_child(fire_label)
+	var fire_check := CheckBox.new()
+	fire_check.button_pressed = false
+	fire_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fire_check.toggled.connect(func(on: bool):
+		state["fire"] = on
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+	fire_box.add_child(fire_check)
+	vb.add_child(fire_box)
+	ui["fire_check"] = fire_check
+
+	## 按步号分别设置：默认开；关掉 = 写角色基线（所有步共用）。
+	var scope_box := HBoxContainer.new()
+	scope_box.add_theme_constant_override("separation", 8)
+	var scope_label := _label("按步号分别设置", 12, C_MUTED)
+	scope_label.custom_minimum_size = Vector2(92, 0)
+	scope_box.add_child(scope_label)
+	var scope_check := CheckBox.new()
+	scope_check.button_pressed = true
+	scope_check.tooltip_text = "开：每一步各存一条四方向偏移（推荐，每一刀图集位置不同）\n关：只改角色基线 fx_char_offsets（所有步共用）"
+	scope_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scope_box.add_child(scope_check)
+	vb.add_child(scope_box)
+	ui["scope_check"] = scope_check
+	scope_check.toggled.connect(func(on: bool):
+		state["scope"] = "step" if on else "char"
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+
+	var drop_step := _button("移除本步条目", false)
+	drop_step.tooltip_text = "删掉「角色:步号」这一条，让该步回退到角色基线 / 旧偏移"
+	drop_step.pressed.connect(func():
+		if _combo_offset_drop_step(stage, state):
+			_toast_show("已移除本步条目，回退到角色基线", C_OK)
+		else:
+			_toast_show("这一步还没有单独条目", C_MUTED)
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
+	vb.add_child(drop_step)
+	ui["drop_step"] = drop_step
+
+	var frame_spin := _offset_spin(1.0, 0.0, 2.0)
 	frame_spin.value_changed.connect(func(v: float):
 		state["frame"] = int(v)
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
-	vb.add_child(_offset_preview_row("图集帧", frame_spin))
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
+	vb.add_child(_offset_preview_row("帧", frame_spin))
 	ui["frame"] = frame_spin
 
-	var char_spin := _offset_spin(0.0, 0.0, float(seq_count - 1))
-	char_spin.value_changed.connect(func(v: float):
-		state["char"] = int(v)
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
-	vb.add_child(_offset_preview_row("动作帧", char_spin))
-	ui["char"] = char_spin
-
-	var play_check := CheckBox.new()
-	play_check.text = "自动播放（角色动作 + 图集帧）"
-	play_check.add_theme_font_override("font", _font)
-	play_check.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
-	play_check.toggled.connect(func(on: bool): preview.call("set_playing", on))
-	vb.add_child(play_check)
-
-	var cur0: Vector2 = _combo_frame_offset_get(stage, 0)
-	var x_spin := _offset_spin(cur0.x, -512.0, 512.0)
-	var y_spin := _offset_spin(cur0.y, -512.0, 512.0)
-	var apply_frame_offset := func():
-		## 只改当前图集帧的独立偏移（fx_frame_offsets[帧]），不是整段统一 fx_offset。
-		_combo_frame_offset_set(stage, int(state["frame"]),
-			Vector2(x_spin.value, y_spin.value))
-		_dirty = true
-		_update_header()
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui)
-	x_spin.value_changed.connect(func(_v: float): apply_frame_offset.call())
-	y_spin.value_changed.connect(func(_v: float): apply_frame_offset.call())
-	vb.add_child(_offset_preview_row("本帧偏移 X", x_spin))
-	vb.add_child(_offset_preview_row("本帧偏移 Y", y_spin))
+	var x_spin := _offset_spin(0.0, -512.0, 512.0)
+	var y_spin := _offset_spin(0.0, -512.0, 512.0)
+	x_spin.value_changed.connect(func(_v: float):
+		_combo_offset_commit(stage, state, Vector2(x_spin.value, y_spin.value))
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
+	y_spin.value_changed.connect(func(_v: float):
+		_combo_offset_commit(stage, state, Vector2(x_spin.value, y_spin.value))
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
+	vb.add_child(_offset_preview_row("偏移 X", x_spin))
+	vb.add_child(_offset_preview_row("偏移 Y", y_spin))
 	ui["x"] = x_spin
 	ui["y"] = y_spin
 
-	var zero := _button("本帧归零", false)
+	var zero := _button("归零", false)
 	zero.pressed.connect(func():
-		_combo_frame_offset_set(stage, int(state["frame"]), Vector2.ZERO)
-		_dirty = true
-		_update_header()
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
+		_combo_offset_commit(stage, state, Vector2.ZERO)
+		_combo_preview_refresh(wd, stage, index, state, preview, ui))
 	vb.add_child(zero)
-
-	var clear_per_frame := _button("清除逐帧偏移（改回统一 fx_offset）", false)
-	clear_per_frame.tooltip_text = "清空 fx_frame_offsets：所有帧都改用下方统一偏移 fx_offset（0,0）"
-	clear_per_frame.pressed.connect(func():
-		stage.fx_frame_offsets.clear()
-		_dirty = true
-		_update_header()
-		_combo_preview_refresh(wd, cd, stage, state, preview, ui))
-	vb.add_child(clear_per_frame)
 
 	var save := _button("保存到 .tres", true)
 	save.pressed.connect(func():
@@ -2092,89 +2147,166 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	ui["status"] = status
 
 	var hint := _label(
-		"· 图集帧 = fx_frames 里的第几帧（列）；动作帧 = char_sequence 里的第几个动作。\n"
-		+ "· 偏移按图集帧独立（fx_frame_offsets，与偏移预览的「按步号分别设置」同思路）：\n"
-		+ "　切到哪一帧，拖动黄框 / 改「本帧偏移 X·Y」就只改那一帧的偏移。\n"
-		+ "· 没单独设过的帧在预览里点开即沿用统一 fx_offset；游戏内逐帧播放各用各的偏移。\n"
-		+ "· cols / rows / fx_frames / 时长 / 统一 fx_offset 在单段面板改；Ctrl+S 保存。",
+		"· 攻击步号 = 第几刀：一步同时决定角色动作（char_sequence[步号]）与图集列（fx_frames[步号]）。\n"
+		+ "· 偏移按 角色 × 步号 × 方向 存：键 `角色:步号`（如 sakuya:0），\n"
+		+ "　`*:步号` 可让所有角色共用；关掉「按步号分别设置」写角色基线 fx_char_offsets。\n"
+		+ "· 都没有时回退旧的 fx_frame_offsets[步号] → fx_offset；拖动即写入当前层。\n"
+		+ "· cols / rows / fx_frames / 时长 / 行走图 在单段面板改；Ctrl+S 保存。",
 		11, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(0, 150)
+	hint.custom_minimum_size = Vector2(0, 118)
 	vb.add_child(hint)
 
 	var close := _button("关闭", false)
 	close.position = Vector2(986, 796)
 	close.size = Vector2(116, 32)
 	close.pressed.connect(func():
-		preview.call("set_playing", false)
 		overlay.queue_free()
 		_combo_preview_overlay = null
 		_combo_preview_reopen_stage(stage, index))
 	panel.add_child(close)
 
-	_combo_preview_refresh(wd, cd, stage, state, preview, ui, true)
+	_combo_preview_refresh(wd, stage, index, state, preview, ui, true)
 
 
-func _combo_preview_refresh(wd: WeaponData, cd: CharacterData, stage: MeleeComboStage,
-		state: Dictionary, preview: Control, ui: Dictionary, reset_drag: bool = false) -> void:
-	var frames_count: int = maxi(1, stage.fx_frames.size())
-	var seq_count: int = maxi(1, stage.char_sequence.size())
-	state["frame"] = clampi(int(state.get("frame", 0)), 0, frames_count - 1)
-	state["char"] = clampi(int(state.get("char", 0)), 0, seq_count - 1)
-	var fire: bool = bool(state.get("fire", false)) and stage.fx_fire_sheet != null
-	state["fire"] = fire
-	var cur_frame: int = int(state["frame"])
-	preview.call("set_preview", wd, stage, cd, int(state["direction"]), cur_frame,
-		int(state["char"]), fire, stage.fx_offset, stage.fx_frame_offsets)
-	if reset_drag:
-		preview.call("cancel_drag")
-	var cur_off: Vector2 = _combo_frame_offset_get(stage, cur_frame)
-	if ui.has("x"):
-		(ui["x"] as SpinBox).set_value_no_signal(cur_off.x)
-	if ui.has("y"):
-		(ui["y"] as SpinBox).set_value_no_signal(cur_off.y)
-	if ui.has("frame"):
-		(ui["frame"] as SpinBox).set_value_no_signal(float(cur_frame))
-	if ui.has("char"):
-		(ui["char"] as SpinBox).set_value_no_signal(float(state["char"]))
-	if ui.has("status"):
-		var tex: Texture2D = stage.fx_fire_sheet if fire else stage.fx_sheet
-		var spath: String = "（未配图集）"
-		if tex != null:
-			spath = tex.resource_path if not tex.resource_path.is_empty() else "内嵌图集"
-		var own: bool = cur_frame < stage.fx_frame_offsets.size()
-		(ui["status"] as Label).text = "图集：%s\n%d 列 × %d 行 · %d 帧 · 每帧 %d ms\n第 %d 帧偏移 = (%.0f, %.0f)%s\n统一 fx_offset = (%.0f, %.0f) · 已单独设 %d/%d 帧" % [
-			spath, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), stage.fx_frames.size(),
-			stage.fx_frame_msec, cur_frame + 1, cur_off.x, cur_off.y, "" if own else "（沿用统一）",
-			stage.fx_offset.x, stage.fx_offset.y, mini(stage.fx_frame_offsets.size(), frames_count), frames_count]
-
-
-## 取该图集帧的独立偏移；没设过则回退统一 fx_offset。
-func _combo_frame_offset_get(stage: MeleeComboStage, frame_idx: int) -> Vector2:
+## 连段总步数：取角色动作序列与图集帧序列的较长者（至少 1 步）。
+func _combo_step_count(stage: MeleeComboStage) -> int:
 	if stage == null:
-		return Vector2.ZERO
-	if frame_idx >= 0 and frame_idx < stage.fx_frame_offsets.size():
-		return stage.fx_frame_offsets[frame_idx]
-	return stage.fx_offset
+		return 1
+	return maxi(1, maxi(stage.char_sequence.size(), stage.fx_frames.size()))
 
 
-## 写入该图集帧的独立偏移（首次写入时把其余帧补齐为统一 fx_offset，之后逐帧微调互不影响）。
-func _combo_frame_offset_set(stage: MeleeComboStage, frame_idx: int, value: Vector2) -> void:
+## 当前显示的偏移 + 来源层（与 MeleeComboStage.resolve_fx_offset 同一条链）。
+func _combo_offset_effective(stage: MeleeComboStage, cid: String, direction: int, step: int) -> Dictionary:
+	if stage == null:
+		return {"value": Vector2.ZERO, "source": "none"}
+	var cd: CharacterData = _character_by_id(cid)
+	var key: String = cd.get_character_key() if cd != null else cid
+	return {
+		"value": stage.get_fx_offset(key, direction, step),
+		"source": stage.get_fx_offset_source(key, step),
+	}
+
+
+## 写入当前层：按步号 → fx_step_offsets["角色:步号"]；角色基线 → fx_char_offsets["角色"]。
+func _combo_offset_commit(stage: MeleeComboStage, state: Dictionary, value: Vector2) -> void:
 	if stage == null:
 		return
-	var count: int = maxi(1, stage.fx_frames.size())
-	var arr: Array[Vector2] = []
-	for i: int in count:
-		if i < stage.fx_frame_offsets.size():
-			arr.append(stage.fx_frame_offsets[i])
-		else:
-			arr.append(stage.fx_offset)
-	arr[clampi(frame_idx, 0, count - 1)] = value
-	stage.fx_frame_offsets = arr
+	var cid: String = str(state.get("char_id", ""))
+	if cid.is_empty():
+		return
+	var direction: int = clampi(int(state.get("direction", 0)), 0, 3)
+	var step: int = maxi(0, int(state.get("step", 0)))
+	var by_step: bool = str(state.get("scope", "step")) == "step"
+	var prop: String = "fx_step_offsets" if by_step else "fx_char_offsets"
+	var key: String = ("%s:%d" % [cid, step]) if by_step else cid
+	var dict: Dictionary = stage.get(prop)
+	var res: Resource = dict.get(key) as Resource
+	if res == null or not (res is WeaponEffectOffsets):
+		res = load("res://script/weapon_effect_offsets.gd").new()
+		dict[key] = res
+	_set_offset_field(res, direction, value)
+	stage.set(prop, dict)
+	_dirty = true
+	_update_header()
+
+
+## 删掉「角色:步号」这一条，让该步回退到角色基线 / 旧偏移。
+func _combo_offset_drop_step(stage: MeleeComboStage, state: Dictionary) -> bool:
+	if stage == null:
+		return false
+	var cid: String = str(state.get("char_id", ""))
+	if cid.is_empty():
+		return false
+	var key: String = "%s:%d" % [cid, maxi(0, int(state.get("step", 0)))]
+	if not stage.fx_step_offsets.has(key):
+		return false
+	stage.fx_step_offsets.erase(key)
+	_dirty = true
+	_update_header()
+	return true
+
+
+func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index: int,
+		state: Dictionary, preview: Control, ui: Dictionary, reset_drag: bool = false) -> void:
+	if stage == null:
+		return
+	var steps: int = _combo_step_count(stage)
+	state["step"] = clampi(int(state.get("step", 0)), 0, steps - 1)
+	state["direction"] = clampi(int(state.get("direction", 0)), 0, 3)
+	state["frame"] = clampi(int(state.get("frame", 1)), 0, 2)
+	var fire: bool = bool(state.get("fire", false)) and stage.fx_fire_sheet != null
+	state["fire"] = fire
+	var cid: String = str(state.get("char_id", ""))
+	var cd: CharacterData = _character_by_id(cid)
+	var step: int = int(state["step"])
+	var direction: int = int(state["direction"])
+	var scope: String = str(state.get("scope", "step"))
+	var eff: Dictionary = _combo_offset_effective(stage, cid, direction, step)
+	preview.call("set_preview", wd, cd, stage, direction, step, int(state["frame"]), fire,
+		eff["value"] as Vector2, str(eff["source"]), stage_index)
+	if reset_drag:
+		preview.call("cancel_drag")
+	if ui.has("step_opt"):
+		## 步号下拉按当前段重建（角色动作 + 图集列绑在一起），并标出已有单独条目的步（✓）。
+		var sop: OptionButton = ui["step_opt"] as OptionButton
+		var seq: Array = stage.char_sequence
+		var frames: Array = stage.fx_frames
+		sop.clear()
+		for i: int in steps:
+			var ci: int = int(seq[clampi(i, 0, seq.size() - 1)]) if not seq.is_empty() else 0
+			var col: int = int(frames[clampi(i, 0, frames.size() - 1)]) if not frames.is_empty() else 0
+			var has_entry: bool = stage.fx_step_offsets.has("%s:%d" % [cid, i]) \
+				or stage.fx_step_offsets.has("*:%d" % i)
+			sop.add_item("第%d步  idx=%d  图集列%d%s" % [i + 1, ci, col, "  ✓" if has_entry else ""], i)
+		if sop.item_count > 0:
+			sop.select(clampi(step, 0, sop.item_count - 1))
+	if ui.has("fire_check"):
+		var fc: CheckBox = ui["fire_check"] as CheckBox
+		fc.set_pressed_no_signal(fire)
+		fc.disabled = stage.fx_fire_sheet == null
+		fc.tooltip_text = "开：预览/调整炎强化图集 fx_fire_sheet\n" \
+			+ ("本段已配炎图集" if stage.fx_fire_sheet != null else "本段没配 fx_fire_sheet → 先在单段面板里选")
+	if ui.has("scope_check"):
+		(ui["scope_check"] as CheckBox).set_pressed_no_signal(scope == "step")
+	if ui.has("drop_step"):
+		var drop: Button = ui["drop_step"] as Button
+		drop.disabled = scope != "step" or not stage.fx_step_offsets.has("%s:%d" % [cid, step])
+	if ui.has("frame"):
+		(ui["frame"] as SpinBox).set_value_no_signal(float(state["frame"]))
+	if ui.has("x"):
+		(ui["x"] as SpinBox).set_value_no_signal((eff["value"] as Vector2).x)
+	if ui.has("y"):
+		(ui["y"] as SpinBox).set_value_no_signal((eff["value"] as Vector2).y)
+	if ui.has("status"):
+		var dir_label: String = ["下", "左", "右", "上"][direction]
+		var source: String = "默认零"
+		match str(eff["source"]):
+			"step": source = "本步专用"
+			"any": source = "所有角色·本步"
+			"char": source = "角色基线（本步未单独设置）"
+			"frame": source = "旧逐帧 fx_frame_offsets[%d]" % step
+			"legacy": source = "旧统一 fx_offset"
+		var write_note: String = "（拖动写入角色基线）" if scope == "char" else "（拖动写入本步）"
+		if scope == "step" and str(eff["source"]) == "char":
+			write_note = "（拖动后本步单独覆盖基线）"
+		elif scope == "step" and str(eff["source"]) in ["frame", "legacy", "none"]:
+			write_note = "（拖动后本步单独设一条）"
+		var dirty_note: String = " · 未保存（Ctrl+S）" if _dirty else ""
+		var seq2: Array = stage.char_sequence
+		var frames2: Array = stage.fx_frames
+		var ci2: int = int(seq2[clampi(step, 0, seq2.size() - 1)]) if not seq2.is_empty() else 0
+		var col2: int = int(frames2[clampi(step, 0, frames2.size() - 1)]) if not frames2.is_empty() else 0
+		var v: Vector2 = eff["value"] as Vector2
+		(ui["status"] as Label).text = "斩击图集 · 第%d段 · %s · %s · %s%s\n步号 %d/%d（char_idx=%d · 图集列 %d）· 帧 %d · %s\n偏移 (%d, %d) · %s%s" % [
+			stage_index + 1, cid, dir_label, "炎图集" if fire else "普通图集", dirty_note,
+			step + 1, steps, ci2, col2, int(state["frame"]),
+			str(preview.call("sheet_label")),
+			roundi(v.x), roundi(v.y), source, write_note]
 
 
 func _combo_preview_reopen_stage(stage: MeleeComboStage, index: int) -> void:
-	## 关闭预览后重开单段面板：把拖动改过的 fx_offset 等最新值刷新到字段控件上。
+	## 关闭预览后重开单段面板：把拖动改过的偏移等最新值刷新到字段控件上。
 	if _combo_overlay != null:
 		_combo_overlay.queue_free()
 		_combo_overlay = null

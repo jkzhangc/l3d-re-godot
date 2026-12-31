@@ -1,18 +1,8 @@
 [gd_resource type="Resource" script_class="WeaponData" format=3]
 
 [ext_resource type="Script" path="res://script/weapon_data.gd" id="1"]
-[ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack1.png" id="tex_nsword1"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/鎧剣(炎)/鎧剣(炎)_attack1.png" id="tex_yoroi_fire1"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左/赤姫左_attack1.png" id="tex_aka_left1"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左炎/赤姫左炎_attack1.png" id="tex_aka_left_fire1"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="tex_rp_sd"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png" id="tex_rp_sd_fire"]
-[ext_resource type="AudioStream" path="res://sound/抜刀.ogg" id="snd_batto"]
-[ext_resource type="AudioStream" path="res://sound/剣3.ogg" id="snd_blade"]
-[ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
-[ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
+[ext_resource type="Script" path="res://script/bullet_data.gd" id="2_nqapo"]
 [ext_resource type="Texture2D" path="res://art/Ui/装備アイコンレッドクイーンW.png" id="4"]
 [ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
 [ext_resource type="AudioStream" path="res://sound/(効果音)打撃3.ogg" id="6"]
@@ -24,6 +14,68 @@
 [ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png" id="10_fire1"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左炎/赤姫左炎_attack1.png" id="11_fire2"]
+[ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
+[ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
+[ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左/赤姫左_attack1.png" id="tex_aka_left1"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack1.png" id="tex_nsword1"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="tex_rp_sd"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png" id="tex_rp_sd_fire"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/鎧剣(炎)/鎧剣(炎)_attack1.png" id="tex_yoroi_fire1"]
+
+[sub_resource type="Resource" id="Resource_svk65"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+
+[sub_resource type="Resource" id="Resource_vrsrl"]
+script = ExtResource("8_y6n5v")
+down = Vector2(-4, 27)
+
+[sub_resource type="Resource" id="combo_rp_1"]
+script = ExtResource("mc_stage_script")
+damage_mult = 1.5
+range_cells = Vector2i(3, 2)
+char_sequence = Array[int]([4, 5])
+char_frame_msec = 95
+fx_sheet = ExtResource("tex_nsword1")
+fx_fire_sheet = ExtResource("tex_yoroi_fire1")
+fx_frame_msec = 55
+fx_step_offsets = {
+"sakuya:0": SubResource("Resource_svk65"),
+"sakuya:1": SubResource("Resource_vrsrl")
+}
+attack_sfx = ExtResource("5")
+fire_sfx = ExtResource("snd_fire1")
+
+[sub_resource type="Resource" id="combo_rp_2"]
+script = ExtResource("mc_stage_script")
+range_cells = Vector2i(3, 2)
+char_sequence = Array[int]([4, 5])
+char_frame_msec = 95
+fx_sheet = ExtResource("tex_aka_left1")
+fx_fire_sheet = ExtResource("11_fire2")
+fx_frame_msec = 55
+attack_sfx = ExtResource("5")
+fire_sfx = ExtResource("snd_fire1")
+
+[sub_resource type="Resource" id="combo_rp_3"]
+script = ExtResource("mc_stage_script")
+damage_mult = 3.0
+range_cells = Vector2i(3, 2)
+startup_msec = 200
+total_msec = 620
+knockback = 460.0
+knockback_stun = 0.45
+stun = 0.5
+char_sequence = Array[int]([6, 7, 3, 1])
+char_frame_msec = 150
+fx_sheet = ExtResource("tex_rp_sd")
+fx_fire_sheet = ExtResource("tex_rp_sd_fire")
+fx_cols = 4
+fx_frames = Array[int]([0, 1, 2, 3])
+fx_frame_msec = 90
+attack_sfx = ExtResource("5")
+fire_sfx = ExtResource("snd_fire1")
 
 [sub_resource type="Resource" id="Resource_2d2xd"]
 script = ExtResource("8_y6n5v")
@@ -66,63 +118,6 @@ down = Vector2(0, 28)
 left = Vector2(4, 32)
 right = Vector2(-4, 32)
 up = Vector2(2, 32)
-
-[sub_resource type="Resource" id="combo_rp_1"]
-script = ExtResource("mc_stage_script")
-damage_mult = 1.5
-range_cells = Vector2i(3, 2)
-startup_msec = 100
-total_msec = 300
-chain_window_msec = 100
-char_sequence = Array[int]([4, 5])
-char_frame_msec = 95
-fx_sheet = ExtResource("tex_nsword1")
-fx_fire_sheet = ExtResource("tex_yoroi_fire1")
-fx_cols = 3
-fx_rows = 4
-fx_frames = Array[int]([0, 1, 2])
-fx_frame_msec = 55
-attack_sfx = ExtResource("5")
-fire_sfx = ExtResource("snd_fire1")
-stun = 0.35
-[sub_resource type="Resource" id="combo_rp_2"]
-script = ExtResource("mc_stage_script")
-damage_mult = 1.0
-range_cells = Vector2i(3, 2)
-startup_msec = 100
-total_msec = 300
-chain_window_msec = 100
-char_sequence = Array[int]([4, 5])
-char_frame_msec = 95
-fx_sheet = ExtResource("tex_aka_left1")
-fx_fire_sheet = ExtResource("tex_aka_left_fire1")
-fx_cols = 3
-fx_rows = 4
-fx_frames = Array[int]([0, 1, 2])
-fx_frame_msec = 55
-attack_sfx = ExtResource("5")
-fire_sfx = ExtResource("snd_fire1")
-stun = 0.35
-[sub_resource type="Resource" id="combo_rp_3"]
-script = ExtResource("mc_stage_script")
-damage_mult = 3.0
-range_cells = Vector2i(3, 2)
-startup_msec = 200
-total_msec = 620
-chain_window_msec = 100
-char_sequence = Array[int]([6, 7, 3, 1])
-char_frame_msec = 150
-fx_sheet = ExtResource("tex_rp_sd")
-fx_fire_sheet = ExtResource("tex_rp_sd_fire")
-fx_cols = 4
-fx_rows = 4
-fx_frames = Array[int]([0, 1, 2, 3])
-fx_frame_msec = 90
-attack_sfx = ExtResource("5")
-fire_sfx = ExtResource("snd_fire1")
-knockback = 460.0
-knockback_stun = 0.45
-stun = 0.5
 
 [resource]
 script = ExtResource("1")
@@ -170,6 +165,9 @@ melee_weapon_sprite_attack2_step_offsets = {
 }
 melee_weapon_sprite_charged = ExtResource("10_fire1")
 melee_weapon_sprite_charged_attack2 = ExtResource("11_fire2")
+melee_combo_stages = Array[ExtResource("mc_stage_script")]([SubResource("combo_rp_1"), SubResource("combo_rp_2"), SubResource("combo_rp_3")])
+melee_combo_exceed_damage_mult = 1.0
+melee_combo_exceed_consumes_charge = false
 item_id = "red_princess"
 item_name = "赤姫"
 item_type = 3
@@ -178,9 +176,3 @@ icon = ExtResource("4")
 max_stack = 1
 pickup_texture = ExtResource("8")
 pickup_char_idx = 1
-melee_combo_stages = Array[MeleeComboStage]([SubResource("combo_rp_1"), SubResource("combo_rp_2"), SubResource("combo_rp_3")])
-melee_combo_hold_auto = true
-melee_combo_loop_to_first = true
-melee_combo_exceed_damage_mult = 1.0
-melee_combo_exceed_consumes_charge = false
-melee_combo_exceed_fire_fx = true

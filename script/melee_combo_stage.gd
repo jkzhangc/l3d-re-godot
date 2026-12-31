@@ -54,13 +54,69 @@ extends Resource
 ## 图集每帧时长（毫秒）。
 @export var fx_frame_msec: int = 60
 ## 统一偏移（像素）：挂在玩家身体中心（玩家原点 + (0,-16)）上；逐帧偏移没填的帧用它。
+## （旧字段：不分角色/方向。新配置请用 fx_char_offsets / fx_step_offsets；本字段仅作兜底。）
 @export var fx_offset: Vector2 = Vector2.ZERO
 ## 逐帧偏移（可选，与 fx_frames 同下标）：某帧有 Vector2 条目就用它播该帧的图集位置，
-## 缺省/越界的帧沿用 fx_offset。物品编辑器「动作图预览」里拖动图集即逐帧写入。
+## 缺省/越界的帧沿用 fx_offset。（旧字段：不分角色/方向，仅作兜底。）
 @export var fx_frame_offsets: Array[Vector2] = []
+## 角色基线偏移（四方向）：键 = 角色 id（CharacterData.get_character_key()，如 sakuya），
+## 值 = WeaponEffectOffsets（down/left/right/up）。该角色所有步共用这份底稿。
+@export var fx_char_offsets: Dictionary = {}
+## 按步号的四方向偏移（与武器「偏移预览」同款）：键 = `<角色id>:<步号>`（如 sakuya:0），
+## 或 `*:<步号>` 表示所有角色共用该步；值 = WeaponEffectOffsets（四方向）。
+## 步号 = 图集帧下标（与 fx_frames 同下标，同时决定角色动作 char_sequence[步号]）。
+## 命中优先级：`角色:步号` → `*:步号` → fx_char_offsets[角色] → fx_frame_offsets[步号] → fx_offset → (0,0)。
+@export var fx_step_offsets: Dictionary = {}
 
 @export_group("音效")
 ## 起手/挥空音效。
 @export var attack_sfx: AudioStream = null
 ## 炎强化时额外播放的音效（留空不播）。
 @export var fire_sfx: AudioStream = null
+
+
+## 解析某角色某一步的偏移来源。返回 {offs: WeaponEffectOffsets|null, source: String}。
+## source：`step` = 角色:步号 / `any` = *:步号 / `char` = 角色基线 /
+##         `frame` = 旧逐帧 fx_frame_offsets[步号] / `legacy` = 旧统一 fx_offset / `none` = 全零。
+func resolve_fx_offset(char_key: String, step: int) -> Dictionary:
+	if step >= 0:
+		if not char_key.is_empty():
+			var exact: String = "%s:%d" % [char_key, step]
+			if fx_step_offsets.get(exact) is WeaponEffectOffsets:
+				return {"offs": fx_step_offsets[exact] as WeaponEffectOffsets, "source": "step"}
+		var wild: String = "*:%d" % step
+		if fx_step_offsets.get(wild) is WeaponEffectOffsets:
+			return {"offs": fx_step_offsets[wild] as WeaponEffectOffsets, "source": "any"}
+	if not char_key.is_empty() and fx_char_offsets.get(char_key) is WeaponEffectOffsets:
+		return {"offs": fx_char_offsets[char_key] as WeaponEffectOffsets, "source": "char"}
+	if step >= 0 and step < fx_frame_offsets.size():
+		return {"offs": null, "source": "frame"}
+	if fx_offset != Vector2.ZERO:
+		return {"offs": null, "source": "legacy"}
+	return {"offs": null, "source": "none"}
+
+
+## 该角色该方向第 step 步（图集帧下标）的最终偏移。
+func get_fx_offset(char_key: String, facing: int, step: int) -> Vector2:
+	var src: Dictionary = resolve_fx_offset(char_key, step)
+	var offs: WeaponEffectOffsets = src.get("offs") as WeaponEffectOffsets
+	if offs != null:
+		return offs.get_offset(facing)
+	if str(src.get("source", "")) == "frame":
+		return fx_frame_offsets[clampi(step, 0, fx_frame_offsets.size() - 1)]
+	return fx_offset
+
+
+## 偏移来源（同 resolve_fx_offset 的 source），编辑器用来显示「当前值从哪一层来」。
+func get_fx_offset_source(char_key: String, step: int) -> String:
+	return str(resolve_fx_offset(char_key, step).get("source", "none"))
+
+
+## 运行时用：按当前角色 + 朝向解析出与 fx_frames 同下标的逐帧偏移数组。
+## 每帧都按「角色:步号 → *:步号 → 角色基线 → 旧逐帧 → 旧统一 → 零」解析，长度取帧数。
+func resolve_fx_offsets(char_key: String, facing: int) -> Array[Vector2]:
+	var count: int = maxi(fx_frames.size(), fx_frame_offsets.size())
+	var out: Array[Vector2] = []
+	for i: int in count:
+		out.append(get_fx_offset(char_key, facing, i))
+	return out

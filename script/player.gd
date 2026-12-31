@@ -2984,6 +2984,17 @@ func sakuya_try_red_slash(wd: WeaponData) -> bool:
 	return _sakuya != null and _sakuya.try_weapon_combo(wd)
 
 
+## 最近一次成功施放的连段（联机 Host 广播表现用）：{weapon_id, stage, fire}。
+func sakuya_get_last_combo_cast() -> Dictionary:
+	return _sakuya.get_last_combo_cast() if _sakuya != null else {}
+
+
+## 联机 Client：按 Host 广播的段号 / 炎标志重播连段表现（只播动作与斩击图集，不结算伤害、不改层数）。
+func play_network_weapon_combo_presentation(wd: WeaponData, stage_index: int, fire: bool) -> void:
+	if _sakuya != null:
+		_sakuya.play_combo_presentation(wd, stage_index, fire)
+
+
 func sakuya_can_chain_combo(wd: WeaponData) -> bool:
 	return _sakuya != null and _sakuya.can_chain_combo(wd)
 

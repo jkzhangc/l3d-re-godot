@@ -93,6 +93,7 @@ var _combo_index: int = -1         ## 当前段下标（0 起；-1 = 未在连�
 var _combo_weapon: WeaponData = null  ## 当前连段所属武器（换武器自动从第 1 段开始）
 var _combo_expire_msec: int = 0    ## 连段保持截止时间（超时下一次从第 1 段开始）
 var _combo_ready_msec: int = 0     ## 当前段动作结束时间（可接下一段的最早时间）
+var _last_combo_cast: Dictionary = {}  ## 最近一次施放的连段 {weapon_id, stage, fire}（联机广播）
 ## マキシマムベッド 剑气波（飞行判定 + 视觉）
 var _max_bed_waves: Array[Dictionary] = []
 # ── ショウダウン命中调度与取消窗口 ──
@@ -111,6 +112,7 @@ var _pose_mode: String = ""
 var _pose_tex: Texture2D = null
 var _pose_seq: Array[int] = []
 var _pose_frame_ms: int = 100
+var _pose_loop: bool = true
 var _pose_start_msec: int = 0
 var _pose_until_msec: int = 0
 var _grab_pose_shown: bool = false
@@ -171,12 +173,16 @@ func is_busy() -> bool:
 		or not _pending_throws.is_empty() or _now() < _busy_until_msec
 
 
-## 是否禁止移动：抓取拖行时允许边走边拖（false）；投掷飞行/连段/蓄力/收招期间禁止。
+## 是否禁止移动：抓取拖行时允许边走边拖（false）；投掷飞行/蓄力/收招期间禁止。
+## 专属近战连段（レッドクイーン / 赤姫 多段斩）允许边走边挥，不锁移动（2026-12-31 用户需求）。
 func locks_movement() -> bool:
 	if _grab_target != null:
 		return false
-	return _max_charging or _showdown_in_progress or not _pending_hits.is_empty() \
-		or not _pending_throws.is_empty() or _now() < _busy_until_msec
+	if _max_charging or _showdown_in_progress or not _pending_throws.is_empty():
+		return true
+	if _combo_index >= 0 and _now() < _combo_ready_msec:
+		return false
+	return not _pending_hits.is_empty() or _now() < _busy_until_msec
 
 
 func get_exceed_charges() -> int:
@@ -324,7 +330,9 @@ func _restore_awaken_state_flags() -> void:
 # 技能短动作（角色本体贴图覆盖）
 # ═══════════════════════════════════════
 
-func _set_pose(mode: String, tex: Texture2D, seq: Array[int], frame_ms: int, duration_ms: int) -> void:
+## loop=false：序列播完停在最后一帧直到 duration 结束（挥砍动作不该循环播放）。
+func _set_pose(mode: String, tex: Texture2D, seq: Array[int], frame_ms: int, duration_ms: int,
+		loop: bool = true) -> void:
 	if tex == null or seq.is_empty():
 		_clear_pose()
 		return
@@ -332,6 +340,7 @@ func _set_pose(mode: String, tex: Texture2D, seq: Array[int], frame_ms: int, dur
 	_pose_tex = tex
 	_pose_seq = seq.duplicate()
 	_pose_frame_ms = maxi(1, frame_ms)
+	_pose_loop = loop
 	_pose_start_msec = _now()
 	_pose_until_msec = _pose_start_msec + maxi(1, duration_ms)
 	_grab_pose_shown = false
@@ -344,7 +353,11 @@ func _update_pose(now: int) -> void:
 	if now >= _pose_until_msec:
 		_clear_pose()
 		return
-	var idx: int = int((now - _pose_start_msec) / _pose_frame_ms) % _pose_seq.size()
+	var idx: int = int((now - _pose_start_msec) / _pose_frame_ms)
+	if _pose_loop:
+		idx %= _pose_seq.size()
+	else:
+		idx = mini(idx, _pose_seq.size() - 1)
 	_p.set_special_anim_override(_pose_tex, _pose_seq[idx])
 
 
@@ -354,6 +367,7 @@ func _clear_pose() -> void:
 	_pose_mode = ""
 	_pose_tex = null
 	_pose_seq.clear()
+	_pose_loop = true
 	if not _grab_pose_shown:
 		_p.clear_special_anim_override()
 
@@ -875,21 +889,9 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 		mult *= wd.critical_damage
 	var dmg: float = base * mult
 	## 角色动作（行走图）：本段序列 / 帧时长 / 图集全部来自数据。
-	var pose_tex: Texture2D = stage.walk_texture
-	if pose_tex == null:
-		pose_tex = _resolve_combo_walk_texture(wd)
-	if pose_tex != null and not stage.char_sequence.is_empty():
-		_set_pose("slash", pose_tex, stage.char_sequence, stage.char_frame_msec, stage.total_msec)
-	## 斩击图集：炎强化时优先用本段炎图。
-	var sheet: Texture2D = stage.fx_sheet
-	if fire and wd.melee_combo_exceed_fire_fx and stage.fx_fire_sheet != null:
-		sheet = stage.fx_fire_sheet
-	_spawn_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
-		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset, stage.fx_frame_offsets)
-	if stage.attack_sfx != null:
-		_play(stage.attack_sfx)
-	if fire and stage.fire_sfx != null:
-		_play(stage.fire_sfx)
+	_play_combo_stage_visuals(wd, stage, fire)
+	## 联机 Host 广播用：记下最近一次施放的段号与炎标志（Client 重播表现只认这两个值）。
+	_last_combo_cast = {"weapon_id": wd.item_id, "stage": idx, "fire": fire}
 	var dir: Vector2 = _p.get_facing_vector()
 	_spawn_debug_attack_rect(stage.range_cells, dir, stage.total_msec, stage.startup_msec)
 	_pending_hits.append({
@@ -920,6 +922,45 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 ## 旧接口兼容：等价 try_weapon_combo。
 func try_red_slash(wd: WeaponData) -> bool:
 	return try_weapon_combo(wd)
+
+
+## 最近一次成功施放的连段（联机 Host 广播表现用）：{weapon_id, stage, fire}；没放过为空字典。
+func get_last_combo_cast() -> Dictionary:
+	return _last_combo_cast
+
+
+## 联机 Client 表现：按 Host 广播的段号 / 炎标志重播本段动作与斩击图集（不结算伤害、不改层数）。
+func play_combo_presentation(wd: WeaponData, stage_index: int, fire: bool) -> void:
+	if wd == null or not wd.has_melee_combo():
+		return
+	var stage: MeleeComboStage = wd.get_melee_combo_stage(stage_index)
+	if stage == null:
+		return
+	_play_combo_stage_visuals(wd, stage, fire)
+
+
+## 连段表现：角色动作（行走图序列）+ 斩击图集（按方向取行、按 fx_frames 取列，逐帧偏移按
+## 「角色 × 朝向 × 步号」解析，与物品编辑器「动作图预览」同一口径）+ 音效。
+func _play_combo_stage_visuals(wd: WeaponData, stage: MeleeComboStage, fire: bool) -> void:
+	var cd: CharacterData = _char()
+	var char_key: String = cd.get_character_key() if cd != null else ""
+	var pose_tex: Texture2D = stage.walk_texture
+	if pose_tex == null:
+		pose_tex = _resolve_combo_walk_texture(wd)
+	if pose_tex != null and not stage.char_sequence.is_empty():
+		## 连段动作序列只播一遍（播完停在末帧到本段结束），不循环（否则帧数×帧长 < total_msec 时会播两次）。
+		_set_pose("slash", pose_tex, stage.char_sequence, stage.char_frame_msec, stage.total_msec, false)
+	## 斩击图集：炎强化时优先用本段炎图。
+	var sheet: Texture2D = stage.fx_sheet
+	if fire and wd.melee_combo_exceed_fire_fx and stage.fx_fire_sheet != null:
+		sheet = stage.fx_fire_sheet
+	var offsets: Array[Vector2] = stage.resolve_fx_offsets(char_key, _p._facing)
+	_spawn_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
+		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset, offsets)
+	if stage.attack_sfx != null:
+		_play(stage.attack_sfx)
+	if fire and stage.fire_sfx != null:
+		_play(stage.fire_sfx)
 
 
 ## 调试可视化（Global.debug_visuals 开启时）：在玩家位置画出本次斩击的判定矩形
@@ -1396,6 +1437,7 @@ func reset_transient() -> void:
 	_combo_weapon = null
 	_combo_expire_msec = 0
 	_combo_ready_msec = 0
+	_last_combo_cast = {}
 	_max_bed_waves.clear()
 	if is_instance_valid(_grab_target):
 		_remove_grab_exception(_grab_target)
