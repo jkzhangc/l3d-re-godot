@@ -127,8 +127,8 @@ func _draw_fx() -> void:
 		_text(anchor + Vector2(10, -8), "无图集 (%d, %d)" % [roundi(offset.x), roundi(offset.y)],
 			Color(0.72, 0.72, 0.75))
 		return
-	var cols: int = maxi(1, int(stage.get("fx_cols")))
-	var rows: int = maxi(1, int(stage.get("fx_rows")))
+	var cols: int = _fx_cols()
+	var rows: int = _fx_rows()
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
 	var col: int = clampi(_fx_col(), 0, cols - 1)
 	var row: int = clampi(direction, 0, rows - 1)
@@ -155,7 +155,7 @@ func _draw_info() -> void:
 		character.character_name if character != null else "（未设置）",
 		character_id if not character_id.is_empty() else "?",
 		_dir_label()])
-	var frames: Array = stage.get("fx_frames")
+	var frames: Array = _fx_frames_arr()
 	var seq: Array = stage.get("char_sequence")
 	var steps: int = maxi(1, maxi(seq.size(), frames.size()))
 	lines.append("段：第%d段   步号：%d / %d   char_idx=%d   帧=%d   图集列=%d   图集：%s" % [
@@ -184,6 +184,17 @@ func _font() -> Font:
 
 func _walk_texture() -> Texture2D:
 	if stage != null:
+		## 搓招连段多重行走图：按当前步号选 walk_sheets[char_frame_sheets[步号]]。
+		if _is_showdown_stage():
+			var sheets_v: Variant = stage.get("walk_sheets")
+			if sheets_v is Array and not (sheets_v as Array).is_empty():
+				var idxs_v: Variant = stage.get("char_frame_sheets")
+				var si: int = 0
+				if idxs_v is Array and step < (idxs_v as Array).size():
+					si = clampi(int((idxs_v as Array)[step]), 0, (sheets_v as Array).size() - 1)
+				var st_tex: Variant = (sheets_v as Array)[si]
+				if st_tex is Texture2D:
+					return st_tex as Texture2D
 		var wt: Variant = stage.get("walk_texture")
 		if wt is Texture2D:
 			return wt as Texture2D
@@ -209,9 +220,24 @@ func _is_showdown_stage() -> bool:
 	return stage != null and stage.get("startup_msec") != null
 
 
+## 搓招连段轮换（fx_entries）时取第一条非空条目作为预览对象（偏移也写到该条目上）。
+func _cycle_entry() -> Resource:
+	if not _is_showdown_stage():
+		return null
+	var arr: Variant = stage.get("fx_entries")
+	if arr is Array:
+		for e: Variant in (arr as Array):
+			if e is Resource:
+				return e as Resource
+	return null
+
+
 func _fx_texture() -> Texture2D:
 	if stage == null:
 		return null
+	var ce: Resource = _cycle_entry()
+	if ce != null and ce.get("sheet") is Texture2D:
+		return ce.get("sheet") as Texture2D
 	if use_fire and stage.get("fx_fire_sheet") != null:
 		return stage.get("fx_fire_sheet") as Texture2D
 	if stage.get("fx_sheet") != null:
@@ -241,11 +267,33 @@ func _char_idx() -> int:
 	return int(seq[clampi(step, 0, seq.size() - 1)])
 
 
+func _fx_cols() -> int:
+	var ce: Resource = _cycle_entry()
+	if ce != null:
+		return maxi(1, int(ce.get("cols")))
+	return maxi(1, int(stage.get("fx_cols")))
+
+
+func _fx_rows() -> int:
+	var ce: Resource = _cycle_entry()
+	if ce != null:
+		return maxi(1, int(ce.get("rows")))
+	return maxi(1, int(stage.get("fx_rows")))
+
+
+func _fx_frames_arr() -> Array:
+	var ce: Resource = _cycle_entry()
+	if ce != null and ce.call("get_frames") is Array:
+		return ce.call("get_frames") as Array
+	var frames: Variant = stage.get("fx_frames")
+	return frames as Array if frames is Array else []
+
+
 ## 当前步号对应的图集列（fx_frames[步号]，越界取末尾）。
 func _fx_col() -> int:
 	if stage == null:
 		return 0
-	var frames: Array = stage.get("fx_frames")
+	var frames: Array = _fx_frames_arr()
 	if frames.is_empty():
 		return 0
 	return int(frames[clampi(step, 0, frames.size() - 1)])
@@ -256,8 +304,8 @@ func _fx_rect() -> Rect2:
 	var center: Vector2 = _body_center() + offset * zoom
 	if tex == null or stage == null:
 		return Rect2(center - Vector2(16, 16) * zoom * 0.5, Vector2(16, 16) * zoom)
-	var cols: int = maxi(1, int(stage.get("fx_cols")))
-	var rows: int = maxi(1, int(stage.get("fx_rows")))
+	var cols: int = _fx_cols()
+	var rows: int = _fx_rows()
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
 	var dst_size: Vector2 = cell * zoom
 	return Rect2(center - dst_size * 0.5, dst_size)

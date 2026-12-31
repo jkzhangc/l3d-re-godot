@@ -16,6 +16,8 @@
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左炎/赤姫左炎_attack1.png" id="11_fire2"]
 [ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
 [ext_resource type="Script" path="res://script/showdown_config.gd" id="showdown_cfg"]
+[ext_resource type="Script" path="res://script/showdown_fx_entry.gd" id="showdown_fx_entry"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソードショウダウン/Ｎソードショウダウン_attack1.png" id="tex_sd_nsword"]
 [ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
 [ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左/赤姫左_attack1.png" id="tex_aka_left1"]
@@ -120,8 +122,28 @@ left = Vector2(4, 32)
 right = Vector2(-4, 32)
 up = Vector2(2, 32)
 
+[sub_resource type="Resource" id="showdown_fx_rp_a"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("tex_rp_sd")
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+[sub_resource type="Resource" id="showdown_fx_rp_b"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("tex_rp_sd_fire")
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+[sub_resource type="Resource" id="showdown_fx_rp_c"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("tex_sd_nsword")
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+
 [sub_resource type="Resource" id="showdown_rp"]
 script = ExtResource("showdown_cfg")
+fx_entries = Array[ExtResource("showdown_fx_entry")]([SubResource("showdown_fx_rp_a"), SubResource("showdown_fx_rp_b"), SubResource("showdown_fx_rp_c")])
 startup_msec = 800
 hit_interval_msec = 220
 total_msec = 1450

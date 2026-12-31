@@ -20,6 +20,7 @@ const UCHI_PATH := "res://object/weapon_uchigatana.tres"
 const WHITELIST := preload("res://script/network_whitelist.gd")
 const CATALOG := preload("res://script/item_catalog_data.gd")
 const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
+const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 
 var _fail: int = 0
 
@@ -449,6 +450,124 @@ func _ready() -> void:
 	svc.call("reset_transient")
 	rq.showdown = rq_cfg
 
+	print("=== 10.3) 多图集轮换（fx_entries：按段轮流 / 显式段 / 延迟持续 / 偏移） ===")
+	_check("红后默认配置 3 条轮换图集", (rq_cfg.get("fx_entries") as Array).size(), 3)
+	_check("赤姫默认配置 3 条轮换图集", (rp.showdown.get("fx_entries") as Array).size(), 3)
+	if (rq_cfg.get("fx_entries") as Array).size() >= 3:
+		var def_entries: Array = rq_cfg.get("fx_entries") as Array
+		var def_sheet_paths: Array[String] = []
+		for de: Variant in def_entries:
+			var t: Texture2D = (de as Resource).get("sheet") as Texture2D
+			def_sheet_paths.append(t.resource_path.get_file() if t != null else "")
+		_check("默认 3 条分别为 剣 / 炎剣 / Ｎソード 图集",
+			",".join(def_sheet_paths),
+			"赤姫ショウダウン(剣)_attack1.png,赤姫ショウダウン(炎剣)_attack1.png,Ｎソードショウダウン_attack1.png")
+		_check("第 1 段 → 第 1 条", bool(rq_cfg.call("get_fx_entries_for_hit", 0).has(def_entries[0])), true)
+		_check("第 2 段 → 第 2 条", bool(rq_cfg.call("get_fx_entries_for_hit", 1).has(def_entries[1])), true)
+		_check("第 3 段 → 第 3 条", bool(rq_cfg.call("get_fx_entries_for_hit", 2).has(def_entries[2])), true)
+		_check("第 4 段 → 轮回到第 1 条", bool(rq_cfg.call("get_fx_entries_for_hit", 3).has(def_entries[0])), true)
+		_check("第 6 段 → 第 3 条", bool(rq_cfg.call("get_fx_entries_for_hit", 5).has(def_entries[2])), true)
+		_check("默认条目帧 0,1,2,3 / 每帧 55ms / 自动时长 220ms",
+			"%s,%d,%d" % [str(def_entries[0].call("get_frames")), int(def_entries[0].get("frame_msec")), int(def_entries[0].call("get_ttl_msec"))],
+			"%s,55,220" % str([0, 1, 2, 3]))
+	var cyc_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	cyc_cfg.startup_msec = 200
+	cyc_cfg.hit_interval_msec = 100
+	cyc_cfg.total_msec = 100
+	cyc_cfg.hit_damage_mults = [1.0, 1.0, 1.0] as Array[float]
+	var ce_auto_a := SHOWDOWN_FX_ENTRY.new()
+	ce_auto_a.frames = [0, 1] as Array[int]
+	ce_auto_a.frame_msec = 50
+	ce_auto_a.delay_msec = 10
+	ce_auto_a.duration_msec = 0
+	ce_auto_a.offset = Vector2(3, 4)
+	var ce_explicit := SHOWDOWN_FX_ENTRY.new()
+	ce_explicit.hit_indices = [0] as Array[int]
+	ce_explicit.loop = true
+	ce_explicit.duration_msec = 90
+	var ce_auto_b := SHOWDOWN_FX_ENTRY.new()
+	cyc_cfg.fx_entries = [ce_auto_a, ce_explicit, ce_auto_b] as Array[SHOWDOWN_FX_ENTRY]
+	_check("轮换启用", bool(cyc_cfg.has_fx_cycle()), true)
+	_check("第 1 段 = 显式条目 + 自动第 1 条", (cyc_cfg.get_fx_entries_for_hit(0) as Array).size(), 2)
+	_check("第 2 段 = 自动第 2 条", bool((cyc_cfg.get_fx_entries_for_hit(1) as Array)[0] == ce_auto_b), true)
+	_check("第 3 段 = 自动轮回到第 1 条", bool((cyc_cfg.get_fx_entries_for_hit(2) as Array)[0] == ce_auto_a), true)
+	_check("显式条目只在第 1 段出现", (cyc_cfg.get_fx_entries_for_hit(1) as Array).size(), 1)
+	_check("自动条目 ttl = 帧数×每帧", int(ce_auto_a.call("get_ttl_msec")), 100)
+	_check("指定 duration 时 ttl = duration", int(ce_explicit.call("get_ttl_msec")), 90)
+	rq.showdown = cyc_cfg
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	_check("轮换配置可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	var cyc_anims: Array = svc.get("_fx_anims")
+	## 第 1 段 2 条（ce_auto_a + ce_explicit）+ 第 2 段 1 条 + 第 3 段 1 条 = 4 个精灵
+	_check("轮换生成 4 个图集精灵（1 段 2 条 + 2/3 段各 1 条）", cyc_anims.size(), 4)
+	if cyc_anims.size() >= 4:
+		var ca0: Dictionary = cyc_anims[0] as Dictionary
+		var ca1: Dictionary = cyc_anims[1] as Dictionary
+		## 第 1 段：显式条目先入列（anim[0]），自动条目后入列（anim[1]）
+		_check("显式条目（第 1 段）：循环 + ttl 90 + 延迟 = 前摇 200", bool(ca0.get("loop", false)) and int(ca0.get("ttl", -1)) == 90 and int(ca0.get("delay", -1)) == 200, true)
+		_check("自动条目（第 1 段）：延迟 = 前摇 200 + 条目延迟 10", int(ca1.get("delay", -1)), 210)
+		_check("自动条目：未指定 duration → ttl = 帧数 2 × 50 = 100", int(ca1.get("ttl", -1)), 100)
+		_check("自动条目：偏移来自条目 (3,4)", ca1.get("offset", Vector2.ZERO) as Vector2, Vector2(3, 4))
+		_check("自动条目：列序列来自条目 [0,1] / 每帧 50", "%s,%d" % [str(ca1.get("cols", [])), int(ca1.get("col_ms", 0))], "%s,50" % str([0, 1]))
+		_check("未到点前隐藏", (ca1.get("node") as Sprite2D).visible, false)
+		_check("第 2 段（自动第 2 条）：延迟 = 200 + 100 = 300", int((cyc_anims[2] as Dictionary).get("delay", -1)), 300)
+		_check("第 3 段（自动轮回到第 1 条）：延迟 = 200 + 2×100 + 条目延迟 10 = 410", int((cyc_anims[3] as Dictionary).get("delay", -1)), 410)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+
+	print("=== 10.4) 多重行走图逐帧切换 + fx_sequence 逐段指定（可重复） ===")
+	var tex_a: Texture2D = load("res://art/Characters/咲夜セット近接武器B.png") as Texture2D
+	var tex_b: Texture2D = load("res://art/Characters/咲夜セット.png") as Texture2D
+	_check("两张测试行走图已加载", tex_a != null and tex_b != null, true)
+	var walk_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	walk_cfg.char_sequence = [6, 7, 7, 3, 3] as Array[int]
+	walk_cfg.walk_texture = tex_a
+	_check("未配 walk_sheets → 全部回退 walk_texture", walk_cfg.get_walk_frame_textures(tex_b, 5)[2] == tex_a, true)
+	walk_cfg.walk_sheets = [tex_a, tex_b] as Array[Texture2D]
+	_check("未配 char_frame_sheets → 全部用第 0 张", walk_cfg.get_walk_frame_textures(tex_b, 5)[3] == tex_a, true)
+	walk_cfg.char_frame_sheets = [0, 1, 0, 1, 0] as Array[int]
+	var walk_texs: Array = walk_cfg.get_walk_frame_textures(tex_b, 5)
+	_check("逐帧切图 + 重复：0→A,1→B,2→A,3→B,4→A",
+		walk_texs[0] == tex_a and walk_texs[1] == tex_b and walk_texs[2] == tex_a and walk_texs[3] == tex_b and walk_texs[4] == tex_a, true)
+	walk_cfg.char_frame_sheets = [1] as Array[int]
+	var walk_short: Array = walk_cfg.get_walk_frame_textures(tex_b, 3)
+	_check("逐帧表比序列短 → 缺的后帧用第 0 张", walk_short[0] == tex_b and walk_short[1] == tex_a and walk_short[2] == tex_a, true)
+	walk_cfg.char_frame_sheets = [99] as Array[int]
+	_check("下标越界 → 按最后一张", walk_cfg.get_walk_frame_textures(tex_b, 2)[0] == tex_b, true)
+
+	## fx_sequence：不是固定顺序、可重复（[1,1,0] = 第 1/2 段都第 2 条、第 3 段第 1 条）
+	cyc_cfg.fx_sequence = [1, 1, 0] as Array[int]
+	_check("fx_sequence 第 1 段 → 第 2 条", (cyc_cfg.get_fx_entries_for_hit(0) as Array)[0] == ce_explicit, true)
+	_check("fx_sequence 第 2 段重复 → 仍是第 2 条（允许重复）", (cyc_cfg.get_fx_entries_for_hit(1) as Array)[0] == ce_explicit, true)
+	_check("fx_sequence 第 3 段 → 第 1 条", (cyc_cfg.get_fx_entries_for_hit(2) as Array)[0] == ce_auto_a, true)
+	## 运行期：行走图逐帧覆盖 + fx_sequence 重复
+	cyc_cfg.walk_sheets = [tex_a, tex_b] as Array[Texture2D]
+	cyc_cfg.char_sequence = [6, 7, 7] as Array[int]
+	cyc_cfg.char_frame_sheets = [0, 1, 0] as Array[int]
+	rq.showdown = cyc_cfg
+	svc.call("reset_transient")
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	_check("多重行走图配置可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	var pose_texs: Array = svc.get("_pose_texs")
+	_check("运行期逐帧行走图 = [A, B, A]（可重复）",
+		pose_texs.size() == 3 and pose_texs[0] == tex_a and pose_texs[1] == tex_b and pose_texs[2] == tex_a, true)
+	var seq_anims: Array = svc.get("_fx_anims")
+	_check("fx_sequence 3 段各 1 个精灵（不再自动轮流成 3 张不同条目）", seq_anims.size(), 3)
+	if seq_anims.size() >= 3:
+		var sa0: Dictionary = seq_anims[0] as Dictionary
+		var sa1: Dictionary = seq_anims[1] as Dictionary
+		var sa2: Dictionary = seq_anims[2] as Dictionary
+		_check("第 1 段 = 第 2 条（循环 + ttl 90 + 延迟 200）", bool(sa0.get("loop", false)) and int(sa0.get("ttl", -1)) == 90 and int(sa0.get("delay", -1)) == 200, true)
+		_check("第 2 段重复第 2 条（延迟 300）", bool(sa1.get("loop", false)) and int(sa1.get("delay", -1)) == 300, true)
+		_check("第 3 段 = 第 1 条（偏移 (3,4) + 延迟 410）", (sa2.get("offset", Vector2.ZERO) as Vector2) == Vector2(3, 4) and int(sa2.get("delay", -1)) == 410, true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+	rq.showdown = rq_cfg
+
 	print("=== 10.5) ショウダウン输入边界（只认第 2 段推击预约；第 1 段/拳/打刀不触发） ===")
 	player.call("enter_weapon_mode", rq)
 	pst.active_weapon_slot = "secondary"
@@ -543,7 +662,8 @@ func _ready() -> void:
 	svc.call("reset_transient")
 	player.call("play_network_showdown_presentation")
 	_check("联机表现：姿态切到 showdown", str(svc.get("_pose_mode")), "showdown")
-	_check("联机表现：生成斩击图集精灵", (svc.get("_fx_anims") as Array).size(), 1)
+	## 默认配置为 3 套图集按段轮流：6 段各出现 1 条 → 6 个图集精灵
+	_check("联机表现：生成轮换斩击图集精灵（6 段各 1 条）", (svc.get("_fx_anims") as Array).size(), 6)
 	_check("联机表现：不排命中（纯表现）", (svc.get("_pending_hits") as Array).size(), 0)
 	_check("联机表现：不进入ショウダウン锁定", bool(svc.get("_showdown_in_progress")), false)
 	_check("联机表现：不给无敌", bool(player.call("sakuya_is_invincible")), false)

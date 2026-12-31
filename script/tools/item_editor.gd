@@ -25,6 +25,7 @@ const OFFSET_PREVIEW := preload("res://script/tools/offset_preview.gd")
 const REGION_PREVIEW := preload("res://script/tools/region_preview.gd")
 const COMBO_PREVIEW := preload("res://script/tools/combo_preview.gd")
 const SHOWDOWN_PREVIEW := preload("res://script/tools/showdown_preview.gd")
+const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 const WEAPON_ATTACK_PREVIEW := preload("res://script/tools/weapon_attack_preview.gd")
 const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
 
@@ -161,6 +162,9 @@ var _combo_overlay: Control = null
 var _combo_preview_overlay: Control = null
 ## 搓招连段（WeaponData.showdown / SHOWDOWN_CONFIG）节奏 + 动作预览编辑浮层。
 var _showdown_overlay: Control = null
+## 搓招连段面板右侧滚动容器 + 重开时保留的滚动位置（排序/添加/删除后不跳回顶部）。
+var _showdown_scroll: ScrollContainer = null
+var _showdown_scroll_keep: int = -1
 ## 当前正在编辑的连段下标（供资源行的「预览」按钮定位）。
 var _combo_edit_index: int = 0
 ## bullet_data.gd 的字段中文说明（## 注释），构建子弹面板时缓存一次。
@@ -1891,6 +1895,12 @@ func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_ch
 		hb.add_child(pv2)
 		return hb
 
+	if prop == "fx_entries":
+		var summary_cycle := _label("多图集轮换列表：在「搓招连段」面板里逐条编辑（图集 / 帧 / 时机 / 偏移）", 11, C_MUTED)
+		return summary_cycle
+	if prop == "walk_sheets":
+		return _label("多张行走图：在「搓招连段」面板里逐张编辑，配合 char_frame_sheets 逐帧选用", 11, C_MUTED)
+
 	if type == TYPE_ARRAY:
 		## 支持 Array[int]（char_sequence / fx_frames）与 Array[float]（hit_damage_mults）：
 		## 按类型提示（2: = int，3: = float）决定解析与写回类型，避免把倍率截成整数。
@@ -2277,6 +2287,18 @@ func _is_showdown_stage(stage: Resource) -> bool:
 	return stage != null and stage.get("startup_msec") != null
 
 
+## ShowdownConfig 轮换第一条有效条目（无轮换返回 null）。
+func _combo_cycle_first_entry(stage: Resource) -> Resource:
+	if stage == null:
+		return null
+	var arr: Variant = stage.get("fx_entries")
+	if arr is Array:
+		for e: Variant in (arr as Array):
+			if e is Resource:
+				return e as Resource
+	return null
+
+
 ## 连段总步数：取角色动作序列与图集帧序列的较长者（至少 1 步）。
 func _combo_step_count(stage: Resource) -> int:
 	if stage == null:
@@ -2290,6 +2312,12 @@ func _combo_step_count(stage: Resource) -> int:
 func _combo_offset_effective(stage: Resource, cid: String, direction: int, step: int) -> Dictionary:
 	if stage == null:
 		return {"value": Vector2.ZERO, "source": "none"}
+	## 搓招连段轮换（fx_entries）：动作图预览显示第一条，偏移直接读写该条目的 offset。
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_first_entry(stage)
+		if ce != null:
+			var v: Vector2 = ce.get("offset") if ce.get("offset") is Vector2 else Vector2.ZERO
+			return {"value": v, "source": "step"}
 	var cd: CharacterData = _character_by_id(cid)
 	var key: String = cd.get_character_key() if cd != null else cid
 	return {
@@ -2302,6 +2330,13 @@ func _combo_offset_effective(stage: Resource, cid: String, direction: int, step:
 func _combo_offset_commit(stage: Resource, state: Dictionary, value: Vector2) -> void:
 	if stage == null:
 		return
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_first_entry(stage)
+		if ce != null:
+			ce.set("offset", value)
+			_dirty = true
+			_update_header()
+			return
 	var cid: String = str(state.get("char_id", ""))
 	if cid.is_empty():
 		return
@@ -5668,6 +5703,8 @@ func _open_showdown_editor() -> void:
 	close.pressed.connect(func():
 		overlay.queue_free()
 		_showdown_overlay = null
+		_showdown_scroll = null
+		_showdown_scroll_keep = -1
 		_rebuild_inspector())
 	panel.add_child(close)
 
@@ -5758,6 +5795,7 @@ func _open_showdown_editor() -> void:
 	scroll.size = Vector2(panel.size.x - 618, panel.size.y - 232)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
+	_showdown_scroll = scroll
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.custom_minimum_size = Vector2(scroll.size.x - 22, 0)
@@ -5820,6 +5858,14 @@ func _open_showdown_editor() -> void:
 		vb.add_child(_label("▾  %s" % str(group.get("name", "字段")), 12, C_ACCENT))
 		for field: String in usable:
 			seen_fields[field] = true
+			if field == "fx_entries":
+				## 多图集轮换列表：专用卡片编辑（图集/帧/时机/偏移/添加/删除/排序）。
+				vb.add_child(_build_showdown_fx_cycle_editor(cfg, refresh_preview))
+				continue
+			if field == "walk_sheets":
+				## 多重行走图列表：逐张添加/清空/删除，配合 char_frame_sheets 逐帧选用。
+				vb.add_child(_build_showdown_walk_sheets_editor(cfg, refresh_preview))
+				continue
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
 			vb.add_child(row)
@@ -5856,9 +5902,7 @@ func _open_showdown_editor() -> void:
 			cfg.set(field2, def.get(field2))
 		_dirty = true
 		_update_header()
-		overlay.queue_free()
-		_showdown_overlay = null
-		_open_showdown_editor())
+		_reopen_showdown_editor())
 	btn_row.add_child(reset_btn)
 	var save_btn := _button("保存到 .tres", true)
 	save_btn.pressed.connect(func():
@@ -5885,6 +5929,19 @@ func _open_showdown_editor() -> void:
 	vb.add_child(hint)
 
 	refresh_preview.call()
+	## 重开（排序/添加/删除/换图）后恢复原来的滚动位置，避免每次跳回顶部。
+	var keep_scroll: int = _showdown_scroll_keep
+	_showdown_scroll_keep = -1
+	if keep_scroll > 0:
+		_restore_showdown_scroll(scroll, keep_scroll)
+
+
+func _restore_showdown_scroll(scroll: ScrollContainer, value: int) -> void:
+	## 等两帧让容器布局/滚动条上限算好再定位。
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(scroll) and scroll == _showdown_scroll:
+		scroll.scroll_vertical = value
 
 
 # ── 武器攻击动作序列预览 / 编辑（近战第一击 / 第二击 / 远程射击）────────────────
@@ -6323,3 +6380,375 @@ func _attack_commit_dur(wd: WeaponData, state: Dictionary, preview: Control, ui:
 	preview.call("reload_from_weapon")
 	_refresh_attack_preview_fields(wd, state, preview, ui)
 	(ui["status"] as Label).text = "已写入 %s（%d 帧）· 未保存（Ctrl+S）" % [prop, out.size()]
+
+# ── 搓招连段：多图集轮换列表编辑（ShowdownConfig.fx_entries）────────────────────
+## 用户需求：原作 6 段轮换多套斩击图集（不是只有一张），编辑器要能自由加条目、调时机。
+func _reopen_showdown_editor() -> void:
+	_showdown_scroll_keep = 0
+	if _showdown_scroll != null and is_instance_valid(_showdown_scroll):
+		_showdown_scroll_keep = _showdown_scroll.scroll_vertical
+	if _showdown_overlay != null:
+		_showdown_overlay.queue_free()
+		_showdown_overlay = null
+	_showdown_scroll = null
+	_open_showdown_editor()
+
+
+func _showdown_make_spin(minv: float, maxv: float, stepv: float, value: float, on_change: Callable) -> SpinBox:
+	var sp := SpinBox.new()
+	sp.min_value = minv
+	sp.max_value = maxv
+	sp.step = stepv
+	sp.allow_greater = true
+	sp.allow_lesser = true
+	sp.add_theme_font_override("font", _font)
+	sp.add_theme_font_size_override("font_size", EDITOR_UI.fs(11))
+	sp.custom_minimum_size = Vector2(72, 0)
+	sp.set_value_no_signal(value)
+	sp.value_changed.connect(func(v: float): on_change.call(v))
+	return sp
+
+
+func _showdown_make_line(text: String, placeholder: String, width: float, on_commit: Callable) -> LineEdit:
+	var le := LineEdit.new()
+	le.text = text
+	le.placeholder_text = placeholder
+	le.custom_minimum_size = Vector2(width, 0)
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.add_theme_font_override("font", _font)
+	le.add_theme_font_size_override("font_size", EDITOR_UI.fs(11))
+	var last: String = text
+	var commit := func():
+		if le.text == last:
+			return
+		last = le.text
+		on_commit.call(le.text)
+	le.text_submitted.connect(func(_t: String): commit.call())
+	le.focus_exited.connect(func(): commit.call())
+	return le
+
+
+func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) -> Control:
+	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", 6)
+	var hint := _label(
+		"按段轮换多套斩击图集（如原作 剣 / 炎剣 / Ｎソード 三套轮流）。\n"
+		+ "· 上面 fx_sequence 逐段指定用第几条（0 起，可重复、可跳着用，如 0,0,1,2,1）；留空 = hit_indices / 自动轮流。\n"
+		+ "· 条目 hit_indices 仅在 fx_sequence 为空时生效：留空 = 自动轮流；填 0, 2 = 只在第 1、3 段出现。\n"
+		+ "· duration 0 = 自动播完（帧数×每帧时长）；循环开启时一直播到连段结束。\n"
+		+ "· 列表为空 = 回退到上面的单张 fx_sheet 表现。",
+		10, C_MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(hint)
+
+	var entries: Array = cfg.fx_entries
+	var mark_changed := func():
+		cfg.emit_changed()
+		_dirty = true
+		_update_header()
+		on_change.call()
+
+	for idx: int in range(entries.size()):
+		var e: Variant = entries[idx]
+		if not (e is Resource):
+			continue
+		var entry: Resource = e as Resource
+		var card := VBoxContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_constant_override("separation", 4)
+		card.add_child(_label("── 图集 %d ──" % (idx + 1), 11, C_ACCENT))
+
+		## 行 1：图集选择 / 清空 / 排序 / 删除
+		var row1 := HBoxContainer.new()
+		row1.add_theme_constant_override("separation", 4)
+		var sh_lbl := _label("", 11, C_TEXT)
+		sh_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh_lbl.clip_text = true
+		var refresh_sheet_label := func():
+			var tex: Texture2D = entry.get("sheet") as Texture2D
+			if tex != null:
+				sh_lbl.text = tex.resource_path.get_file() if not tex.resource_path.is_empty() else "（内嵌纹理）"
+				sh_lbl.tooltip_text = tex.resource_path
+			else:
+				sh_lbl.text = "（未选图集：用默认单张）"
+				sh_lbl.tooltip_text = ""
+		refresh_sheet_label.call()
+		row1.add_child(sh_lbl)
+		var pick := _button("选择…", false)
+		pick.custom_minimum_size = Vector2(62, 24)
+		pick.tooltip_text = "选择本条的斩击图集（列 = 帧，行 = 方向）"
+		var entry_ref: Resource = entry
+		pick.pressed.connect(func():
+			var cur: Texture2D = entry_ref.get("sheet") as Texture2D
+			_open_browser(MODE_TEXTURE, cur.resource_path if cur != null else "", func(path: String):
+				if path.is_empty():
+					return
+				if not ResourceLoader.exists(path):
+					_toast_show("资源不存在：%s" % path, C_ERR)
+					return
+				entry_ref.set("sheet", load(path) as Texture2D)
+				refresh_sheet_label.call()
+				mark_changed.call()))
+		row1.add_child(pick)
+		var clr := _button("清空", false)
+		clr.custom_minimum_size = Vector2(46, 24)
+		clr.pressed.connect(func():
+			entry_ref.set("sheet", null)
+			refresh_sheet_label.call()
+			mark_changed.call())
+		row1.add_child(clr)
+		var up := _button("↑", false)
+		up.custom_minimum_size = Vector2(28, 24)
+		up.disabled = idx <= 0
+		up.pressed.connect(func():
+			var arr: Array = cfg.fx_entries
+			var tmp: Variant = arr[idx - 1]
+			arr[idx - 1] = arr[idx]
+			arr[idx] = tmp
+			cfg.set("fx_entries", arr)
+			_dirty = true
+			_reopen_showdown_editor())
+		row1.add_child(up)
+		var down := _button("↓", false)
+		down.custom_minimum_size = Vector2(28, 24)
+		down.disabled = idx >= entries.size() - 1
+		down.pressed.connect(func():
+			var arr: Array = cfg.fx_entries
+			var tmp: Variant = arr[idx + 1]
+			arr[idx + 1] = arr[idx]
+			arr[idx] = tmp
+			cfg.set("fx_entries", arr)
+			_dirty = true
+			_reopen_showdown_editor())
+		row1.add_child(down)
+		var del := _button("删除", false)
+		del.custom_minimum_size = Vector2(46, 24)
+		del.pressed.connect(func():
+			var arr: Array = cfg.fx_entries
+			arr.remove_at(idx)
+			cfg.set("fx_entries", arr)
+			_dirty = true
+			_reopen_showdown_editor())
+		row1.add_child(del)
+		card.add_child(row1)
+
+		## 行 2：图集列行 / 每帧时长 / 循环
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 4)
+		row2.add_child(_label("列", 10, C_MUTED))
+		row2.add_child(_showdown_make_spin(1, 16, 1, float(int(entry.get("cols"))), func(v: float):
+			entry.set("cols", int(round(v)))
+			mark_changed.call()))
+		row2.add_child(_label("行", 10, C_MUTED))
+		row2.add_child(_showdown_make_spin(1, 8, 1, float(int(entry.get("rows"))), func(v: float):
+			entry.set("rows", int(round(v)))
+			mark_changed.call()))
+		row2.add_child(_label("每帧ms", 10, C_MUTED))
+		row2.add_child(_showdown_make_spin(20, 1000, 5, float(int(entry.get("frame_msec"))), func(v: float):
+			entry.set("frame_msec", int(round(v)))
+			mark_changed.call()))
+		var loop_cb := CheckBox.new()
+		loop_cb.text = "循环"
+		loop_cb.button_pressed = bool(entry.get("loop"))
+		loop_cb.add_theme_font_override("font", _font)
+		loop_cb.add_theme_font_size_override("font_size", EDITOR_UI.fs(11))
+		loop_cb.toggled.connect(func(on: bool):
+			entry.set("loop", on)
+			mark_changed.call())
+		row2.add_child(loop_cb)
+		card.add_child(row2)
+
+		## 行 3：帧序列 / 适用段
+		var row3 := HBoxContainer.new()
+		row3.add_theme_constant_override("separation", 4)
+		row3.add_child(_label("帧序列", 10, C_MUTED))
+		var frames_arr: Array = entry.call("get_frames") as Array
+		var frames_parts: Array[String] = []
+		for fv: Variant in frames_arr:
+			frames_parts.append(str(int(fv)))
+		row3.add_child(_showdown_make_line(", ".join(frames_parts), "如 0, 1, 2, 3", 110.0, func(txt: String):
+			var out: Array[int] = []
+			for piece: String in txt.split(","):
+				var t: String = piece.strip_edges()
+				if t.is_empty():
+					continue
+				if not t.is_valid_int():
+					_toast_show("帧序列格式不对：%s（逗号分隔整数）" % t, C_ERR)
+					return
+				out.append(int(t))
+			entry.set("frames", out)
+			mark_changed.call()))
+		row3.add_child(_label("适用段", 10, C_MUTED))
+		var hits_arr: Array = entry.get("hit_indices") as Array if entry.get("hit_indices") is Array else []
+		var hits_parts: Array[String] = []
+		for hv: Variant in hits_arr:
+			hits_parts.append(str(int(hv)))
+		row3.add_child(_showdown_make_line(", ".join(hits_parts), "空=自动轮流（0=第1段）", 100.0, func(txt: String):
+			var out2: Array[int] = []
+			for piece: String in txt.split(","):
+				var t: String = piece.strip_edges()
+				if t.is_empty():
+					continue
+				if not t.is_valid_int():
+					_toast_show("适用段格式不对：%s（逗号分隔整数）" % t, C_ERR)
+					return
+				out2.append(int(t))
+			entry.set("hit_indices", out2)
+			mark_changed.call()))
+		card.add_child(row3)
+
+		## 行 4：延迟 / 持续 / 偏移
+		var row4 := HBoxContainer.new()
+		row4.add_theme_constant_override("separation", 4)
+		row4.add_child(_label("延迟ms", 10, C_MUTED))
+		row4.add_child(_showdown_make_spin(0, 5000, 10, float(int(entry.get("delay_msec"))), func(v: float):
+			entry.set("delay_msec", int(round(v)))
+			mark_changed.call()))
+		row4.add_child(_label("持续ms(0自动)", 10, C_MUTED))
+		row4.add_child(_showdown_make_spin(0, 8000, 10, float(int(entry.get("duration_msec"))), func(v: float):
+			entry.set("duration_msec", int(round(v)))
+			mark_changed.call()))
+		card.add_child(row4)
+
+		## 行 5：偏移 X / Y
+		var row5 := HBoxContainer.new()
+		row5.add_theme_constant_override("separation", 4)
+		var off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
+		row5.add_child(_label("偏移X", 10, C_MUTED))
+		row5.add_child(_showdown_make_spin(-512, 512, 1, off.x, func(v: float):
+			var o: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
+			entry.set("offset", Vector2(v, o.y))
+			mark_changed.call()))
+		row5.add_child(_label("偏移Y", 10, C_MUTED))
+		row5.add_child(_showdown_make_spin(-512, 512, 1, off.y, func(v: float):
+			var o: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
+			entry.set("offset", Vector2(o.x, v))
+			mark_changed.call()))
+		card.add_child(row5)
+
+		root.add_child(card)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	var add_btn := _button("＋ 添加图集条目", false)
+	add_btn.tooltip_text = "再加一条轮换图集（默认 4×4、帧 0,1,2,3、每帧 55ms）"
+	add_btn.pressed.connect(func():
+		var arr2: Array = cfg.fx_entries
+		var ne := SHOWDOWN_FX_ENTRY.new()
+		ne.frames = [0, 1, 2, 3] as Array[int]
+		ne.frame_msec = 55
+		arr2.append(ne)
+		cfg.set("fx_entries", arr2)
+		_dirty = true
+		_reopen_showdown_editor())
+	actions.add_child(add_btn)
+	if not cfg.fx_entries.is_empty():
+		var clear_btn := _button("清空轮换", false)
+		clear_btn.tooltip_text = "清空轮换列表 → 回退到单张 fx_sheet 表现"
+		clear_btn.pressed.connect(func():
+			var empty_entries: Array[SHOWDOWN_FX_ENTRY] = []
+			cfg.fx_entries = empty_entries
+			_dirty = true
+			_reopen_showdown_editor())
+		actions.add_child(clear_btn)
+	root.add_child(actions)
+	return root
+
+## 搓招连段多重行走图列表编辑（ShowdownConfig.walk_sheets）。
+func _build_showdown_walk_sheets_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) -> Control:
+	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", 4)
+	var hint := _label(
+		"多张行走图：在 char_frame_sheets 按 char_sequence 的帧下标逐帧选第几张（0 起，可重复，如 0,0,1,0,2）；留空=全用第 0 张；列表空=walk_texture/角色默认。",
+		10, C_MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(hint)
+
+	for idx: int in range(cfg.walk_sheets.size()):
+		var tex: Texture2D = cfg.walk_sheets[idx]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var lbl := _label("%d：%s" % [idx, tex.resource_path.get_file() if tex != null and not tex.resource_path.is_empty() else ("（未设置）" if tex == null else "（内嵌纹理）")], 11, C_TEXT)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.clip_text = true
+		lbl.tooltip_text = tex.resource_path if tex != null else ""
+		row.add_child(lbl)
+		var at: int = idx
+		var pick := _button("选择…", false)
+		pick.custom_minimum_size = Vector2(62, 24)
+		var on_walk_pick := func(path: String):
+			if path.is_empty() or at >= cfg.walk_sheets.size():
+				return
+			if not ResourceLoader.exists(path):
+				_toast_show("资源不存在：%s" % path, C_ERR)
+				return
+			cfg.walk_sheets[at] = load(path) as Texture2D
+			_dirty = true
+			_update_header()
+			_reopen_showdown_editor()
+		pick.pressed.connect(func():
+			var cur: Texture2D = cfg.walk_sheets[at] if at < cfg.walk_sheets.size() else null
+			_open_browser(MODE_TEXTURE, cur.resource_path if cur != null else "", on_walk_pick))
+		row.add_child(pick)
+		var clr := _button("清空", false)
+		clr.custom_minimum_size = Vector2(46, 24)
+		clr.pressed.connect(func():
+			if at < cfg.walk_sheets.size():
+				cfg.walk_sheets[at] = null
+				_dirty = true
+				_update_header()
+				_reopen_showdown_editor())
+		row.add_child(clr)
+		var up := _button("↑", false)
+		up.custom_minimum_size = Vector2(28, 24)
+		up.disabled = idx <= 0
+		up.pressed.connect(func():
+			var tmp: Texture2D = cfg.walk_sheets[at - 1]
+			cfg.walk_sheets[at - 1] = cfg.walk_sheets[at]
+			cfg.walk_sheets[at] = tmp
+			_dirty = true
+			_reopen_showdown_editor())
+		row.add_child(up)
+		var down := _button("↓", false)
+		down.custom_minimum_size = Vector2(28, 24)
+		down.disabled = idx >= cfg.walk_sheets.size() - 1
+		down.pressed.connect(func():
+			var tmp: Texture2D = cfg.walk_sheets[at + 1]
+			cfg.walk_sheets[at + 1] = cfg.walk_sheets[at]
+			cfg.walk_sheets[at] = tmp
+			_dirty = true
+			_reopen_showdown_editor())
+		row.add_child(down)
+		var del := _button("删除", false)
+		del.custom_minimum_size = Vector2(46, 24)
+		del.pressed.connect(func():
+			if at < cfg.walk_sheets.size():
+				cfg.walk_sheets.remove_at(at)
+				_dirty = true
+				_reopen_showdown_editor())
+		row.add_child(del)
+		root.add_child(row)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 6)
+	var add_btn := _button("＋ 添加行走图", false)
+	add_btn.tooltip_text = "再加一张角色行走图（在 char_frame_sheets 里用下标选用）"
+	add_btn.pressed.connect(func():
+		cfg.walk_sheets.append(null)
+		_dirty = true
+		_reopen_showdown_editor())
+	add_row.add_child(add_btn)
+	if not cfg.walk_sheets.is_empty():
+		var clear_all := _button("清空全部", false)
+		clear_all.pressed.connect(func():
+			var empty_walk: Array[Texture2D] = []
+			cfg.walk_sheets = empty_walk
+			_dirty = true
+			_reopen_showdown_editor())
+		add_row.add_child(clear_all)
+	root.add_child(add_row)
+	return root

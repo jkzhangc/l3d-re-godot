@@ -1,5 +1,7 @@
 extends Resource
 
+const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
+
 ## ── 架构定位 ──
 ## 系统：武器数据 ｜ 层：数据（Resource）
 ## 职责：描述「搓招连段（ショウダウン）」的节奏、判定、伤害与表现配置：
@@ -33,14 +35,20 @@ extends Resource
 @export_range(0, 3, 0.01) var stun: float = 0.5
 
 @export_group("角色攻击动作（行走图）")
-## 本连段专用角色动作行走图（可选）：留空 → 角色默认（咲夜 = CharacterData.sakuya_showdown_pose_texture / 咲夜セット近接武器B）。
+## 本连段专用角色动作行走图（可选，单张兜底）：留空 → 角色默认（咲夜 = CharacterData.sakuya_showdown_pose_texture / 咲夜セット近接武器B）。
+## 配了 walk_sheets 时以 walk_sheets 为准。
 @export var walk_texture: Texture2D = null
+## 多张角色行走图（可加任意多张，可在 char_frame_sheets 里任意重复选用）。
+@export var walk_sheets: Array[Texture2D] = []
 ## 角色动作序列（char_idx 序列；默认 [6,7,7,3,3,0] = 蓄势 6 → 双持 7 → 劈 3 → 收 0）。
 @export var char_sequence: Array[int] = [6, 7, 7, 3, 3, 0]
 ## 角色动作每帧时长（毫秒）。
 @export_range(20, 1000, 10) var char_frame_msec: int = 140
 ## 角色动作是否循环（false = 播完停在末帧到整段结束）。
 @export var char_loop: bool = true
+## 逐帧用哪张行走图（与 char_sequence 同下标，值 = walk_sheets 下标，可重复，如 [0,0,1,0,2,2]）：
+## 留空 = 全部第 0 张；下标越界按最后一张。
+@export var char_frame_sheets: Array[int] = []
 
 @export_group("斩击图集表现")
 ## 本连段斩击图集（列 = 帧，行 = 方向：下/左/右/上）；留空 → 角色默认（赤姫ショウダウン(剣)_attack1）。
@@ -64,6 +72,17 @@ extends Resource
 ## 按步号的四方向偏移：键 = `<角色id>:<步号>`（如 sakuya:0），或 `*:<步号>` 表示所有角色共用；
 ## 值 = WeaponEffectOffsets。命中优先级：`角色:步号` → `*:步号` → fx_char_offsets[角色] → fx_frame_offsets[步号] → fx_offset → (0,0)。
 @export var fx_step_offsets: Dictionary = {}
+
+@export_group("斩击图集轮换（多图集轮流）")
+## 段 → 图集条目下标序列（0 起，可重复；如 [0,2,0,1] = 第 1 段第 1 条、第 2 段第 3 条、第 3 段第 1 条……）：
+## 有填时完全按它走（可重复、可跳着用、可一直用同一条）；留空 = 自动轮流 / 条目 hit_indices。
+@export var fx_sequence: Array[int] = []
+## 多张图集按段轮流表现（如原作 6 段轮换 剣 / 炎剣 / Ｎソード 三套）。
+## 留空 = 沿用上面的单张 `fx_sheet` 表现（整段循环播放）；
+## 非空 = 每段命中按条目出现：优先按 `fx_sequence` 逐段指定（可重复，如 [0,0,1,2,1]），
+## `fx_sequence` 留空时回退条目 `hit_indices`（填了 = 只在列出的段出现）与自动轮流（第 i 段取第 i % 条目数 个）。
+## 单条目的图集/列行/帧序列/时长/偏移全部独立配置。
+@export var fx_entries: Array[SHOWDOWN_FX_ENTRY] = []
 
 
 ## 段数（= hit_damage_mults 长度，至少 1 段）。
@@ -128,3 +147,66 @@ func resolve_fx_offsets(char_key: String, facing: int) -> Array[Vector2]:
 	for i: int in count:
 		out.append(get_fx_offset(char_key, facing, i))
 	return out
+
+
+## 有效轮换条目（过滤 null）。
+func get_fx_entries() -> Array:
+	var out: Array = []
+	for e: Variant in fx_entries:
+		if e != null:
+			out.append(e)
+	return out
+
+
+## 是否启用多图集轮换（有至少一条有效条目）。
+func has_fx_cycle() -> bool:
+	return not get_fx_entries().is_empty()
+
+
+## 逐帧解析角色行走图（返回与 char_sequence 等长的 Texture2D 数组）。
+## 优先级：walk_sheets[char_frame_sheets[i]]（越界按最后一张）→ walk_texture → default_tex。
+func get_walk_frame_textures(default_tex: Texture2D, frame_count: int = -1) -> Array:
+	var count: int = frame_count if frame_count >= 0 else maxi(1, char_sequence.size())
+	var out: Array = []
+	var sheets: Array = []
+	for t: Variant in walk_sheets:
+		if t is Texture2D:
+			sheets.append(t as Texture2D)
+	for i: int in count:
+		var tex: Texture2D = null
+		if not sheets.is_empty():
+			var si: int = 0
+			if i < char_frame_sheets.size():
+				si = clampi(char_frame_sheets[i], 0, sheets.size() - 1)
+			tex = sheets[si]
+		if tex == null:
+			tex = walk_texture if walk_texture != null else default_tex
+		out.append(tex)
+	return out
+
+
+## 第 hit_index 段（0 起）应出现的轮换条目（按 fx_entries 顺序）。
+## 规则：配了 fx_sequence 就完全按它（下标 0 起，可重复，越界按最后一条）；
+## 否则命中 hit_indices 的显式条目全收 + hit_indices 为空的条目自动轮流（按自动条目序号取模）。
+func get_fx_entries_for_hit(hit_index: int) -> Array:
+	var entries: Array = get_fx_entries()
+	if entries.is_empty():
+		return []
+	if not fx_sequence.is_empty():
+		var sel: int = clampi(fx_sequence[hit_index % fx_sequence.size()], 0, entries.size() - 1)
+		return [entries[sel]]
+	return _get_fx_entries_for_hit_legacy(hit_index, entries)
+
+
+func _get_fx_entries_for_hit_legacy(hit_index: int, entries: Array) -> Array:
+	var explicit_hits: Array = []
+	var auto_entries: Array = []
+	for e: Variant in entries:
+		var idx_list: Array = e.get("hit_indices") as Array if e.get("hit_indices") is Array else []
+		if idx_list.is_empty():
+			auto_entries.append(e)
+		elif idx_list.has(hit_index):
+			explicit_hits.append(e)
+	if not auto_entries.is_empty():
+		explicit_hits.append(auto_entries[hit_index % auto_entries.size()])
+	return explicit_hits

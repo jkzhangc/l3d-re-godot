@@ -12,11 +12,15 @@
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫/赤姫_attack2.png" id="8_dmopn"]
 [ext_resource type="Script" path="res://script/weapon_effect_offsets.gd" id="8_y6n5v"]
 [ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack2.png" id="17_jhrta"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack1.png" id="18_xq8uf"]
 [ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
 [ext_resource type="Script" path="res://script/showdown_config.gd" id="showdown_cfg"]
+[ext_resource type="Script" path="res://script/showdown_fx_entry.gd" id="showdown_fx_entry"]
 [ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
 [ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png" id="tex_aka_fire1"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="tex_sd_sword"]
 
 [sub_resource type="Resource" id="Resource_fm46r"]
 script = ExtResource("8_y6n5v")
@@ -174,16 +178,37 @@ left = Vector2(4, 32)
 right = Vector2(-4, 32)
 up = Vector2(2, 32)
 
+[sub_resource type="Resource" id="showdown_fx_rq_c"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("17_jhrta")
+cols = 3
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+[sub_resource type="Resource" id="Resource_0ug8t"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("18_xq8uf")
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+[sub_resource type="Resource" id="Resource_dbeeh"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("8_dmopn")
+cols = 3
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
+[sub_resource type="Resource" id="showdown_fx_rq_a"]
+script = ExtResource("showdown_fx_entry")
+sheet = ExtResource("tex_sd_sword")
+frames = Array[int]([0, 1, 2, 3])
+frame_msec = 55
+
 [sub_resource type="Resource" id="showdown_rq"]
 script = ExtResource("showdown_cfg")
-startup_msec = 800
-hit_interval_msec = 220
-total_msec = 1450
-radius = 122.0
-hit_damage_mults = Array[float]([2.0, 2.0, 2.0, 2.0, 2.0, 4.0])
-knockback = 460.0
-knockback_stun = 0.45
-stun = 0.5
+char_sequence = Array[int]([6, 7, 3, 0])
+fx_frames = Array[int]([0, 1, 3, 3])
+fx_entries = Array[ExtResource("showdown_fx_entry")]([SubResource("showdown_fx_rq_c"), SubResource("Resource_0ug8t"), SubResource("Resource_dbeeh"), SubResource("showdown_fx_rq_a")])
 
 [resource]
 script = ExtResource("1")

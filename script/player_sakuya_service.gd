@@ -115,6 +115,8 @@ var _pre_awaken_slot: String = ""
 var _pose_mode: String = ""
 var _pose_tex: Texture2D = null
 var _pose_seq: Array[int] = []
+## 逐帧纹理覆盖（与 _pose_seq 同下标；空 = 全程用 _pose_tex）。
+var _pose_texs: Array = []
 var _pose_frame_ms: int = 100
 var _pose_loop: bool = true
 var _pose_start_msec: int = 0
@@ -339,13 +341,14 @@ func _restore_awaken_state_flags() -> void:
 
 ## loop=false：序列播完停在最后一帧直到 duration 结束（挥砍动作不该循环播放）。
 func _set_pose(mode: String, tex: Texture2D, seq: Array[int], frame_ms: int, duration_ms: int,
-		loop: bool = true) -> void:
-	if tex == null or seq.is_empty():
+		loop: bool = true, frame_textures: Array = []) -> void:
+	if (tex == null and frame_textures.is_empty()) or seq.is_empty():
 		_clear_pose()
 		return
 	_pose_mode = mode
 	_pose_tex = tex
 	_pose_seq = seq.duplicate()
+	_pose_texs = frame_textures.duplicate()
 	_pose_frame_ms = maxi(1, frame_ms)
 	_pose_loop = loop
 	_pose_start_msec = _now()
@@ -365,7 +368,10 @@ func _update_pose(now: int) -> void:
 		idx %= _pose_seq.size()
 	else:
 		idx = mini(idx, _pose_seq.size() - 1)
-	_p.set_special_anim_override(_pose_tex, _pose_seq[idx])
+	var tex: Texture2D = _pose_tex
+	if idx < _pose_texs.size() and _pose_texs[idx] is Texture2D and (_pose_texs[idx] as Texture2D) != null:
+		tex = _pose_texs[idx] as Texture2D
+	_p.set_special_anim_override(tex, _pose_seq[idx])
 
 
 func _clear_pose() -> void:
@@ -374,6 +380,7 @@ func _clear_pose() -> void:
 	_pose_mode = ""
 	_pose_tex = null
 	_pose_seq.clear()
+	_pose_texs.clear()
 	_pose_loop = true
 	if not _grab_pose_shown:
 		_p.clear_special_anim_override()
@@ -404,7 +411,8 @@ func _clear_grab_pose() -> void:
 
 func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
 		cols: Array, col_ms: int, follow: bool, offset: Vector2 = Vector2.ZERO,
-		frame_offsets: Array = [], loop: bool = false) -> void:
+		frame_offsets: Array = [], loop: bool = false,
+		delay_msec: int = 0, ttl_msec: int = 0) -> void:
 	if sheet == null or cols.is_empty():
 		return
 	var tree: SceneTree = _p.get_tree()
@@ -425,11 +433,14 @@ func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: in
 	sp.z_index = 3
 	sp.region_rect = Rect2(int(cols[0]) * cw, row * ch, cw, ch)
 	sp.global_position = _p.global_position + Vector2(0, -16) + first_off
+	## 延迟出现（定时图集：到点前隐藏）；ttl > 0 到点即消失。
+	sp.visible = delay_msec <= 0
 	map_root.add_child(sp)
 	_fx_anims.append({
 		"node": sp, "cw": cw, "ch": ch, "row": row, "cols": cols.duplicate(),
 		"col_ms": maxi(1, col_ms), "start": _now(), "follow": follow, "offset": offset,
 		"frame_offsets": frame_offsets.duplicate(), "loop": loop,
+		"delay": maxi(0, delay_msec), "ttl": maxi(0, ttl_msec),
 	})
 
 
@@ -443,7 +454,14 @@ func _update_fx(now: int) -> void:
 			continue
 		var cols: Array = a.get("cols", [])
 		var col_ms: int = int(a.get("col_ms", 100))
-		var elapsed: int = now - int(a.get("start", now))
+		var elapsed: int = now - int(a.get("start", now)) - int(a.get("delay", 0))
+		if elapsed < 0:
+			if node.visible:
+				node.visible = false
+			i += 1
+			continue
+		if not node.visible:
+			node.visible = true
 		var idx: int = mini(int(elapsed / col_ms), maxi(0, cols.size() - 1))
 		if bool(a.get("loop", false)) and not cols.is_empty():
 			idx = int(elapsed / col_ms) % cols.size()
@@ -457,7 +475,10 @@ func _update_fx(now: int) -> void:
 			if idx >= 0 and idx < fo.size() and fo[idx] is Vector2:
 				foff = fo[idx] as Vector2
 			node.global_position = _p.global_position + Vector2(0, -16) + foff
-		if not bool(a.get("loop", false)) and elapsed >= col_ms * cols.size():
+		var ttl: int = int(a.get("ttl", 0))
+		var expired_by_ttl: bool = ttl > 0 and elapsed >= ttl
+		var expired_by_frames: bool = not bool(a.get("loop", false)) and elapsed >= col_ms * cols.size()
+		if expired_by_ttl or expired_by_frames:
 			node.queue_free()
 			_fx_anims.remove_at(i)
 		else:
@@ -1209,7 +1230,15 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 			pose_seq = cfg.char_sequence
 		pose_msec = maxi(1, cfg.char_frame_msec)
 		pose_loop = cfg.char_loop
-	_set_pose("showdown", sd_pose, pose_seq, pose_msec, startup + total, pose_loop)
+	## 逐帧行走图：ShowdownConfig.walk_sheets + char_frame_sheets（可多张、可重复）；
+	## 未配时每帧都回退 sd_pose（walk_texture / 角色默认）。
+	var pose_texs: Array = []
+	if cfg != null:
+		pose_texs = cfg.get_walk_frame_textures(sd_pose, pose_seq.size())
+	else:
+		for _fi: int in pose_seq.size():
+			pose_texs.append(sd_pose)
+	_set_pose("showdown", sd_pose, pose_seq, pose_msec, startup + total, pose_loop, pose_texs)
 	var fx_frames: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3]
 	var fx_ms: int = 135
 	var fx_cols: int = 4
@@ -1227,8 +1256,35 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 		fx_off = cfg.fx_offset
 		var char_key: String = cd.get_character_key() if cd != null else ""
 		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing)
-	_spawn_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing,
-		fx_frames, fx_ms, true, fx_off, fx_frame_offs, fx_loop)
+	if cfg != null and cfg.has_fx_cycle():
+		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段命中时出现该段条目，
+		## 每条的图集/列行/帧序列/帧时长/循环/偏移/延迟/持续独立；留空/0 走各自兜底。
+		for hi: int in count:
+			var hit_entries: Array = cfg.get_fx_entries_for_hit(hi)
+			for item: Variant in hit_entries:
+				var entry: Resource = item as Resource
+				if entry == null:
+					continue
+				var e_sheet: Texture2D = entry.get("sheet") as Texture2D
+				if e_sheet == null:
+					e_sheet = sd_sheet
+				if e_sheet == null:
+					continue
+				var e_frames: Array = entry.call("get_frames") as Array
+				if e_frames.is_empty():
+					continue
+				var e_cols: int = maxi(1, int(entry.get("cols")))
+				var e_rows: int = maxi(1, int(entry.get("rows")))
+				var e_ms: int = maxi(1, int(entry.get("frame_msec")))
+				var e_loop: bool = bool(entry.get("loop"))
+				var e_off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
+				var e_delay: int = startup + hi * interval + maxi(0, int(entry.get("delay_msec")))
+				var e_ttl: int = int(entry.call("get_ttl_msec"))
+				_spawn_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_frames, e_ms, true,
+					e_off, [], e_loop, e_delay, e_ttl)
+	else:
+		_spawn_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing,
+			fx_frames, fx_ms, true, fx_off, fx_frame_offs, fx_loop)
 	## 原作 #449：4 段 WAIT 0.1 蓄势（前摇一半）后 SE 咲夜_イクシード + 剣3；前摇满才无敌开砍。
 	## 时长全部跟 SHOWDOWN_CONFIG 走（改前摇/间隔后音效节点自动跟着移动）。
 	_delayed_sfx(SFX_EXCEED, startup / 2)

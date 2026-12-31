@@ -225,15 +225,21 @@ func _char_key() -> String:
 
 
 func _draw_character() -> void:
-	var tex: Texture2D = _pose_texture()
-	if tex == null:
-		return
 	var seq: Array[int] = _pose_sequence()
 	var pose_i: int = int(time_msec / float(_pose_frame_msec()))
 	if config == null or config.char_loop:
 		pose_i = pose_i % seq.size()
 	else:
 		pose_i = mini(pose_i, seq.size() - 1)
+	## 多重行走图（walk_sheets + char_frame_sheets）：按当前帧取对应那张。
+	var tex: Texture2D = _pose_texture()
+	var frame_texs: Array = []
+	if config != null:
+		frame_texs = config.get_walk_frame_textures(tex, seq.size())
+	if pose_i < frame_texs.size() and frame_texs[pose_i] is Texture2D:
+		tex = frame_texs[pose_i] as Texture2D
+	if tex == null:
+		return
 	var char_idx: int = seq[pose_i]
 	var rect: Rect2 = WALK.region_rect(tex, char_idx, direction, 1)
 	rect.position.x = clampf(rect.position.x, 0.0, maxf(0.0, float(tex.get_width()) - rect.size.x))
@@ -241,11 +247,20 @@ func _draw_character() -> void:
 	var dst_size: Vector2 = Vector2(FRAME_W, FRAME_H) * zoom
 	var center: Vector2 = _body_center()
 	draw_texture_rect_region(tex, Rect2(center - dst_size * 0.5, dst_size), rect, Color.WHITE)
-	_text(Vector2(14, 182), "角色动作 idx=%d（第%d/%d步 · 每帧 %d ms）" % [
-		char_idx, pose_i + 1, seq.size(), _pose_frame_msec()], Color(0.72, 0.72, 0.75))
+	var sheet_note: String = ""
+	if config != null and not config.walk_sheets.is_empty():
+		var si: int = 0
+		if pose_i < config.char_frame_sheets.size():
+			si = clampi(config.char_frame_sheets[pose_i], 0, config.walk_sheets.size() - 1)
+		sheet_note = " · 行走图 %d/%d" % [si + 1, config.walk_sheets.size()]
+	_text(Vector2(14, 182), "角色动作 idx=%d（第%d/%d步 · 每帧 %d ms%s）" % [
+		char_idx, pose_i + 1, seq.size(), _pose_frame_msec(), sheet_note], Color(0.72, 0.72, 0.75))
 
 
 func _draw_fx() -> void:
+	if config != null and config.has_fx_cycle():
+		_draw_fx_cycle()
+		return
 	var tex: Texture2D = _fx_texture()
 	if tex == null:
 		return
@@ -315,3 +330,65 @@ func _gui_input(event: InputEvent) -> void:
 			zoom = clampf(zoom / 1.15, 1.0, 6.0)
 			queue_redraw()
 			accept_event()
+
+## 多图集轮换（ShowdownConfig.fx_entries）：按时间找当前段命中的条目并逐条绘制。
+func _draw_fx_cycle() -> void:
+	var t: int = roundi(time_msec)
+	var count: int = _count()
+	var info: Array[String] = []
+	for i: int in count:
+		var hit_t: int = _hit_time_ms(i)
+		if t < hit_t:
+			continue
+		var entries: Array = config.get_fx_entries_for_hit(i)
+		for ei: int in entries.size():
+			var e: Resource = entries[ei] as Resource
+			if e == null:
+				continue
+			var st_t: int = hit_t + maxi(0, int(e.get("delay_msec")))
+			if t < st_t:
+				continue
+			var elapsed: int = t - st_t
+			var ttl: int = int(e.call("get_ttl_msec"))
+			if ttl > 0 and elapsed >= ttl:
+				continue
+			_draw_fx_entry(e, elapsed)
+			var nm: String = "默认图集"
+			var tex: Texture2D = e.get("sheet") as Texture2D
+			if tex != null and not tex.resource_path.is_empty():
+				nm = tex.resource_path.get_file()
+			info.append("第%d段→%s" % [i + 1, nm])
+	if info.is_empty():
+		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段命中）", Color(0.6, 0.6, 0.65))
+		return
+	_text(Vector2(14, size.y - 48), "轮换图集：%s" % " / ".join(info), Color(1.0, 0.9, 0.45))
+
+
+## 画单条轮换条目（时间 elapsed = 相对该条目开始出现的毫秒）。
+func _draw_fx_entry(e: Resource, elapsed: int) -> void:
+	var tex: Texture2D = e.get("sheet") as Texture2D
+	if tex == null:
+		tex = _fx_texture()
+	if tex == null:
+		return
+	var frames: Array = e.call("get_frames") as Array
+	if frames.is_empty():
+		return
+	var ms: int = maxi(1, int(e.get("frame_msec")))
+	var fi: int = int(elapsed / ms)
+	if bool(e.get("loop")):
+		fi = fi % frames.size()
+	else:
+		fi = mini(fi, frames.size() - 1)
+	var fcols: int = maxi(1, int(e.get("cols")))
+	var frows: int = maxi(1, int(e.get("rows")))
+	var col: int = clampi(int(frames[fi]), 0, fcols - 1)
+	var row: int = clampi(direction, 0, frows - 1)
+	var cell: Vector2 = Vector2(float(tex.get_width()) / float(fcols), float(tex.get_height()) / float(frows))
+	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
+	var dst_size: Vector2 = cell * zoom
+	var off: Vector2 = e.get("offset") if e.get("offset") is Vector2 else Vector2.ZERO
+	var center: Vector2 = _body_center() + off * zoom
+	var dst := Rect2(center - dst_size * 0.5, dst_size)
+	draw_texture_rect_region(tex, dst, src, Color.WHITE)
+	draw_rect(dst, Color(1.0, 0.85, 0.3, 0.35), false, 1.0)
