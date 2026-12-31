@@ -8,7 +8,7 @@ extends Node
 ##   ⑤ ウィルス活性化：TP 持续消耗、格斗 ×3、被伤 ×0.5、回血
 ##   ⑥ ハイキック反击：前方超推 + TP +2
 ##   ⑦ デビルブリンガー：抓取 → 前投/背投，动作中无敌
-##   ⑧ ショウダウン：推击×2→确定键，前摇可打断，之后无敌多段
+##   ⑧ ショウダウン：确定×2→推击键，前摇可打断，之后无敌多段
 ##   ⑨ マキシマムベッド：长按三段蓄力，消耗 5 TP 放冲击波
 ##   ⑩ 二刀流：打刀伤害 ×1.25
 ## 用法：godot --headless --path . res://tools/sakuya_kit_check.tscn
@@ -319,7 +319,7 @@ func _ready() -> void:
 	var none: bool = bool(player.call("sakuya_start_devil_bringer", skill))
 	_check("无目标不进入抓取", none, false)
 
-	print("=== 10) ショウダウン（推击×2→确定键） ===")
+	print("=== 10) ショウダウン（确定→确定→推击） ===")
 	pst.current_tp = 100
 	pst.sakuya_exceed_charges = 0
 	## 清掉上一段投掷收招的短暂锁定（测试不等待真实时间）
@@ -333,17 +333,17 @@ func _ready() -> void:
 	player.set("current_hp", 150.0)
 	pst.current_hp = 150.0
 	var dummy: FakeEnemy = _make_enemy(Vector2(50, 0), 2000.0)
-	_check("第一段推击 = 放行推击（蓄势 1/2）", bool(player.call("sakuya_try_showdown_shove")), false)
-	_check("第二段推击 = 连段输入", bool(player.call("sakuya_try_showdown_shove")), true)
-	_check("确定键收尾 → 发动", bool(player.call("sakuya_try_showdown_finish")), true)
+	_check("第一段确定键 = 记录蓄势 1/2（不消费）", bool(player.call("sakuya_try_showdown_attack")), true)
+	_check("第二段确定键 = 记录蓄势 2/2", bool(player.call("sakuya_try_showdown_attack")), true)
+	_check("推击键收尾 → 发动", bool(player.call("sakuya_try_showdown_finish")), true)
 	_check("进入动作锁定", bool(player.call("sakuya_is_busy")), true)
 	## 前摇期间未无敌、受击取消
 	_check("前摇未无敌", bool(player.call("sakuya_is_invincible")), false)
 	svc.call("on_incoming_hit")
 	_check("觉醒中前摇受击不取消（锁定保持）", bool(player.call("sakuya_is_busy")), true)
 	## 再发动并推进到无敌帧
-	player.call("sakuya_try_showdown_shove")
-	player.call("sakuya_try_showdown_shove")
+	player.call("sakuya_try_showdown_attack")
+	player.call("sakuya_try_showdown_attack")
 	player.call("sakuya_try_showdown_finish")
 	svc.set("_showdown_startup_until_msec", Time.get_ticks_msec() - 1)
 	svc.set("_invincible_from_msec", Time.get_ticks_msec() - 1)
@@ -406,12 +406,12 @@ func _ready() -> void:
 	pst.active_weapon_slot = "secondary"
 	_check("切回第二格 = レッドクイーン", pst.get_active_weapon() == rq, true)
 
-	print("=== 12) 无觉醒：MAXBED 不可蓄力，ショウダウン可发动（X→X→Z 不要求觉醒） ===")
+	print("=== 12) 无觉醒：MAXBED 不可蓄力，ショウダウン可发动（确定→确定→推击，不要求觉醒） ===")
 	_check("未觉醒不可蓄力", bool(player.call("sakuya_can_maximum", rq)), false)
 	player.call("enter_weapon_mode", rq)
-	_check("普通形态第一段推击放行推击", bool(player.call("sakuya_try_showdown_shove")), false)
-	_check("普通形态第二段推击消费", bool(player.call("sakuya_try_showdown_shove")), true)
-	_check("普通形态确定键可发动", bool(player.call("sakuya_try_showdown_finish")), true)
+	_check("普通形态第一段确定键记录", bool(player.call("sakuya_try_showdown_attack")), true)
+	_check("普通形态第二段确定键记录", bool(player.call("sakuya_try_showdown_attack")), true)
+	_check("普通形态推击键可发动", bool(player.call("sakuya_try_showdown_finish")), true)
 	svc.call("on_incoming_hit")
 	_check("普通形态前摇可被受击取消", bool(player.call("sakuya_is_busy")), false)
 	svc.set("_busy_until_msec", 0)

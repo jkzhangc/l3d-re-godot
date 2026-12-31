@@ -1003,12 +1003,16 @@ func _resolve_combo_walk_texture(wd: WeaponData) -> Texture2D:
 
 
 # ═══════════════════════════════════════
-# ショウダウン（ウィルス活性化中：X→X→Z）
+# ショウダウン（普通/觉醒均可：确定键 → 确定键 → 推击键）
 # ═══════════════════════════════════════
 
 func _can_showdown() -> bool:
 	## 原作 #449：X→X→Z 即可发动，普通形态也能放（觉醒只是伤害 ×3 + 判定更大）。
-	if not is_sakuya() or is_busy():
+	## 本作键位：确定键 ×2（记录，普通攻击照常）→ 推击键收尾（2026-12-31 用户定稿）。
+	## 连段出招中也能接（会取消当前连段/调度命中），蓄力/抓取/投掷飞行/已在ショウダウン中不可。
+	if not is_sakuya() or _p._is_dying:
+		return false
+	if _max_charging or _grab_target != null or _showdown_in_progress or not _pending_throws.is_empty():
 		return false
 	var cd: CharacterData = _char()
 	if cd == null or cd.awaken_type != "virus":
@@ -1024,28 +1028,25 @@ func _can_showdown() -> bool:
 	return wd != null and not wd.is_ranged
 
 
-## 推击键（对应原作 X）：记录前两段。返回 true = 已作为连段输入消费（不要执行推击）。
-func try_showdown_shove() -> bool:
+## 确定键（搓招前两段）：只记录蓄势，不消费、不打断本次普通攻击。返回是否记录成功。
+## 1.5 秒内连按两次确定键 → 等推击键收尾。
+func try_showdown_attack() -> bool:
 	if not _can_showdown():
 		return false
-	if _max_charging:
-		_max_charging = false
 	var now: int = _now()
-	if now <= _combo_until_msec and _combo_step >= 1:
-		## 第二段：作为连段输入消费（不推击），等确定键收尾。
+	if now <= _combo_until_msec and _combo_step == 1:
 		_combo_step = 2
 		_combo_until_msec = now + 1500
 		_play(SFX_BLADE)
-		print("[咲夜] ショウダウン 蓄势 2/2（再按确定键收尾）")
+		print("[咲夜] ショウダウン 蓄势 2/2（再按推击键收尾）")
 		return true
-	## 第一段：记录蓄势但**放行推击本身**（本作用推击键代替原作 X 段输入，不能吃掉普通推击）。
 	_combo_step = 1
 	_combo_until_msec = now + 1500
 	print("[咲夜] ショウダウン 蓄势 1/2")
-	return false
+	return true
 
 
-## 确定键（对应原作 Z）收尾。返回 true = 已发动ショウダウン（不要走普通攻击）。
+## 推击键（搓招收尾）：已蓄势 2 段则发动ショウダウン并返回 true = 已作为连段输入消费（不执行推击）。
 func try_showdown_finish() -> bool:
 	if not _can_showdown():
 		_combo_step = 0
@@ -1067,6 +1068,13 @@ func _start_showdown() -> void:
 	if cd == null:
 		return
 	var now: int = _now()
+	## 接在连段出招中时：取消当前连段状态与旧斩击特效，避免残留连段 busy/图集。
+	_combo_index = -1
+	_combo_weapon = null
+	_combo_ready_msec = 0
+	_combo_expire_msec = 0
+	_slash_stage = 0
+	_clear_fx()
 	var dir: Vector2 = _p.get_facing_vector()
 	var awakened: bool = _p.is_awaken_active()
 	## 伤害基数 = 当前武器攻击力（普通红后 / 觉醒赤姫）× 觉醒近战倍率 × 攻击增益。
