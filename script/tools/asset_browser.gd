@@ -94,6 +94,10 @@ var _preview_info: Label = null
 var _zoom_label: Label = null
 var _preview_texture: Texture2D = null
 var _zoom: float = 1.0
+## 预览平移（按住鼠标中键拖动）：相对居中位置的像素偏移，换图/适应窗口时归零。
+var _pan: Vector2 = Vector2.ZERO
+var _panning: bool = false
+var _pan_last: Vector2 = Vector2.ZERO
 
 var _cell_borders: Dictionary = {}
 var _cell_nodes: Dictionary = {}
@@ -256,6 +260,7 @@ func _build_ui() -> void:
 	_preview_clip.size = Vector2(right_w - 28, 260)
 	_preview_clip.clip_contents = true
 	_preview_clip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_preview_clip.tooltip_text = "滚轮缩放 · 按住鼠标中键拖动平移（放大后看细节）"
 	_preview_clip.gui_input.connect(_on_preview_gui_input)
 	_panel.add_child(_preview_clip)
 
@@ -713,6 +718,8 @@ func _show_preview(path: String) -> void:
 	_play_btn.visible = false
 	_preview_placeholder.visible = true
 	_preview_info.text = ""
+	_pan = Vector2.ZERO
+	_panning = false
 	if path.is_empty():
 		_preview_title.text = "预览"
 		_preview_placeholder.text = "选择文件后在这里放大预览"
@@ -757,6 +764,7 @@ func _fit_zoom() -> void:
 		return
 	var fit: float = minf((_preview_clip.size.x - 12.0) / s.x, (_preview_clip.size.y - 12.0) / s.y)
 	_zoom = clampf(minf(fit, 1.0), 0.05, 8.0)
+	_pan = Vector2.ZERO
 	_apply_zoom()
 
 
@@ -771,19 +779,38 @@ func _apply_zoom() -> void:
 	if _preview_texture == null:
 		return
 	var s: Vector2 = _preview_texture.get_size() * _zoom
+	## 平移只在图片超出预览框时允许（拖到边缘不会把图拖飞）；图比框小时保持居中。
+	var limit := Vector2(
+		maxf(0.0, (s.x - _preview_clip.size.x) * 0.5),
+		maxf(0.0, (s.y - _preview_clip.size.y) * 0.5))
+	_pan = _pan.clamp(-limit, limit)
 	_preview_tex.size = s
-	_preview_tex.position = ((_preview_clip.size - s) * 0.5).floor()
+	_preview_tex.position = ((_preview_clip.size - s) * 0.5).floor() + _pan
 	_zoom_label.text = "%d%%" % int(round(_zoom * 100.0))
 
 
 func _on_preview_gui_input(event: InputEvent) -> void:
 	if _mode != Mode.TEXTURE:
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_by(1.15)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_by(0.87)
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_MIDDLE:
+			## 按住鼠标中键拖动平移（放大看细节时移动到其他位置）。
+			_panning = mb.pressed
+			_pan_last = mb.position
+			accept_event()
+			return
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_zoom_by(1.15)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom_by(0.87)
+	elif event is InputEventMouseMotion and _panning:
+		var mm := event as InputEventMouseMotion
+		_pan += mm.position - _pan_last
+		_pan_last = mm.position
+		_apply_zoom()
+		accept_event()
 
 
 func _toggle_play() -> void:

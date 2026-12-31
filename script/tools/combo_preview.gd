@@ -19,7 +19,7 @@ const FRAME_W: int = 48
 const FRAME_H: int = 64
 
 var weapon: WeaponData = null
-var stage: MeleeComboStage = null
+var stage: Resource = null
 var character: CharacterData = null
 var character_id: String = ""
 var stage_index: int = 0
@@ -51,7 +51,7 @@ func _ready() -> void:
 		queue_redraw())
 
 
-func set_preview(p_weapon: WeaponData, p_character: CharacterData, p_stage: MeleeComboStage,
+func set_preview(p_weapon: WeaponData, p_character: CharacterData, p_stage: Resource,
 		p_direction: int, p_step: int, p_frame: int, p_use_fire: bool,
 		p_offset: Vector2, p_source: String = "none", p_stage_index: int = 0) -> void:
 	weapon = p_weapon
@@ -127,8 +127,8 @@ func _draw_fx() -> void:
 		_text(anchor + Vector2(10, -8), "无图集 (%d, %d)" % [roundi(offset.x), roundi(offset.y)],
 			Color(0.72, 0.72, 0.75))
 		return
-	var cols: int = maxi(1, stage.fx_cols)
-	var rows: int = maxi(1, stage.fx_rows)
+	var cols: int = maxi(1, int(stage.get("fx_cols")))
+	var rows: int = maxi(1, int(stage.get("fx_rows")))
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
 	var col: int = clampi(_fx_col(), 0, cols - 1)
 	var row: int = clampi(direction, 0, rows - 1)
@@ -150,20 +150,20 @@ func _draw_origin() -> void:
 
 func _draw_info() -> void:
 	var lines: Array[String] = []
-	lines.append("模式：连段斩击图集")
+	lines.append("模式：%s" % ("搓招连段（ショウダウン）斩击图集" if _is_showdown_stage() else "连段斩击图集"))
 	lines.append("角色：%s（%s）   方向：%s" % [
 		character.character_name if character != null else "（未设置）",
 		character_id if not character_id.is_empty() else "?",
 		_dir_label()])
-	var frames: Array = stage.fx_frames
-	var seq: Array = stage.char_sequence
+	var frames: Array = stage.get("fx_frames")
+	var seq: Array = stage.get("char_sequence")
 	var steps: int = maxi(1, maxi(seq.size(), frames.size()))
 	lines.append("段：第%d段   步号：%d / %d   char_idx=%d   帧=%d   图集列=%d   图集：%s" % [
 		stage_index + 1, clampi(step, 0, steps - 1) + 1, steps,
 		_char_idx(), frame, _fx_col(), sheet_label()])
 	lines.append("偏移 (%d, %d) · %s   缩放：%d%%" % [
 		roundi(offset.x), roundi(offset.y), _source_label(), int(round(zoom * 100.0))])
-	if stage.fx_fire_sheet == null:
+	if not _is_showdown_stage() and stage.get("fx_fire_sheet") == null:
 		lines.append("⚠ 本段没配炎图集 fx_fire_sheet（勾「炎图集素材」也只会沿用普通图）")
 	for i: int in range(lines.size()):
 		_text(Vector2(14, 22 + i * 18), lines[i], Color(0.78, 0.78, 0.78))
@@ -183,10 +183,17 @@ func _font() -> Font:
 # ═══════════════════════════════════════
 
 func _walk_texture() -> Texture2D:
-	if stage != null and stage.walk_texture != null:
-		return stage.walk_texture
+	if stage != null:
+		var wt: Variant = stage.get("walk_texture")
+		if wt is Texture2D:
+			return wt as Texture2D
 	if weapon == null:
 		return null
+	## 搓招连段（ShowdownConfig，挂在武器 showdown 上）：默认用角色专属双持动作图。
+	if _is_showdown_stage():
+		if character != null and character.sakuya_showdown_pose_texture != null:
+			return character.sakuya_showdown_pose_texture
+		return load("res://art/Characters/咲夜セット近接武器B.png") as Texture2D
 	if character != null:
 		var atk: Texture2D = weapon.get_attack_walk_texture(character)
 		if atk != null:
@@ -197,12 +204,23 @@ func _walk_texture() -> Texture2D:
 	return weapon.weapon_walk_texture
 
 
+## 当前预览对象是否为「搓招连段」配置（ShowdownConfig：有 startup_msec 字段、没有武器连段专属字段）。
+func _is_showdown_stage() -> bool:
+	return stage != null and stage.get("startup_msec") != null
+
+
 func _fx_texture() -> Texture2D:
 	if stage == null:
 		return null
-	if use_fire and stage.fx_fire_sheet != null:
-		return stage.fx_fire_sheet
-	return stage.fx_sheet
+	if use_fire and stage.get("fx_fire_sheet") != null:
+		return stage.get("fx_fire_sheet") as Texture2D
+	if stage.get("fx_sheet") != null:
+		return stage.get("fx_sheet") as Texture2D
+	if _is_showdown_stage():
+		if character != null and character.sakuya_showdown_fx_sheet != null:
+			return character.sakuya_showdown_fx_sheet
+		return load("res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png") as Texture2D
+	return null
 
 
 func _char_region(tex: Texture2D) -> Rect2:
@@ -217,7 +235,7 @@ func _char_region(tex: Texture2D) -> Rect2:
 func _char_idx() -> int:
 	if stage == null:
 		return 0
-	var seq: Array = stage.char_sequence
+	var seq: Array = stage.get("char_sequence")
 	if seq.is_empty():
 		return 0
 	return int(seq[clampi(step, 0, seq.size() - 1)])
@@ -227,7 +245,7 @@ func _char_idx() -> int:
 func _fx_col() -> int:
 	if stage == null:
 		return 0
-	var frames: Array = stage.fx_frames
+	var frames: Array = stage.get("fx_frames")
 	if frames.is_empty():
 		return 0
 	return int(frames[clampi(step, 0, frames.size() - 1)])
@@ -238,8 +256,8 @@ func _fx_rect() -> Rect2:
 	var center: Vector2 = _body_center() + offset * zoom
 	if tex == null or stage == null:
 		return Rect2(center - Vector2(16, 16) * zoom * 0.5, Vector2(16, 16) * zoom)
-	var cols: int = maxi(1, stage.fx_cols)
-	var rows: int = maxi(1, stage.fx_rows)
+	var cols: int = maxi(1, int(stage.get("fx_cols")))
+	var rows: int = maxi(1, int(stage.get("fx_rows")))
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
 	var dst_size: Vector2 = cell * zoom
 	return Rect2(center - dst_size * 0.5, dst_size)

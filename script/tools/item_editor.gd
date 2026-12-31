@@ -24,6 +24,9 @@ const EDITOR_UI := preload("res://script/tools/editor_ui.gd")
 const OFFSET_PREVIEW := preload("res://script/tools/offset_preview.gd")
 const REGION_PREVIEW := preload("res://script/tools/region_preview.gd")
 const COMBO_PREVIEW := preload("res://script/tools/combo_preview.gd")
+const SHOWDOWN_PREVIEW := preload("res://script/tools/showdown_preview.gd")
+const WEAPON_ATTACK_PREVIEW := preload("res://script/tools/weapon_attack_preview.gd")
+const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
 
 const MODE_TEXTURE: int = 0
 const MODE_AUDIO: int = 1
@@ -145,6 +148,9 @@ var _generic_dict_overlay: Control = null
 var _resource_overlay: Control = null
 var _offset_overlay: Control = null
 var _offset_preview_btn: Button = null
+## 攻击动作预览 / 编辑浮层（近战第一击 / 第二击 / 远程射击序列：播放预览 + 序列与时长编辑 + 拖武器图偏移）。
+var _attack_overlay: Control = null
+var _attack_preview_btn: Button = null
 var _region_overlay: Control = null
 var _region_preview_btn: Button = null
 ## 远程武器「子弹组」编辑器（2026-11-27 用户需求）：整组管理 + 单颗子弹字段编辑。
@@ -153,6 +159,8 @@ var _bullet_overlay: Control = null
 var _combo_overlay: Control = null
 ## 连段动作图预览浮层（ComboPreview：角色动作 + 斩击图集，可拖 fx_offset）。
 var _combo_preview_overlay: Control = null
+## 搓招连段（WeaponData.showdown / SHOWDOWN_CONFIG）节奏 + 动作预览编辑浮层。
+var _showdown_overlay: Control = null
 ## 当前正在编辑的连段下标（供资源行的「预览」按钮定位）。
 var _combo_edit_index: int = 0
 ## bullet_data.gd 的字段中文说明（## 注释），构建子弹面板时缓存一次。
@@ -389,9 +397,16 @@ func _build_ui() -> void:
 	_region_preview_btn.pressed.connect(func(): _open_region_preview())
 	right.add_child(_region_preview_btn)
 
+	_attack_preview_btn = _button("攻击动作预览 / 编辑", false)
+	_attack_preview_btn.position = Vector2(14, 416)
+	_attack_preview_btn.size = Vector2(180, 28)
+	_attack_preview_btn.tooltip_text = "预览并编辑武器攻击动作序列：近战第一击 / 第二击 / 远程射击（序列、每帧时长、攻击行走图、拖动武器动作图偏移）"
+	_attack_preview_btn.pressed.connect(func(): _open_attack_preview())
+	right.add_child(_attack_preview_btn)
+
 	_preview_info = _label("", 12, C_MUTED)
-	_preview_info.position = Vector2(14, 420)
-	_preview_info.size = Vector2(360, 200)
+	_preview_info.position = Vector2(14, 452)
+	_preview_info.size = Vector2(360, 180)
 	_preview_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_preview_info)
 
@@ -784,6 +799,8 @@ func _update_header() -> void:
 		_offset_preview_btn.disabled = not (_res is WeaponData)
 	if _region_preview_btn != null:
 		_region_preview_btn.disabled = not (_res is WeaponData)
+	if _attack_preview_btn != null:
+		_attack_preview_btn.disabled = not (_res is WeaponData)
 	if _selected_path.is_empty():
 		_path_label.text = ""
 		_dirty_label.text = ""
@@ -1143,6 +1160,10 @@ func _build_editor(prop: String, info: Dictionary) -> Control:
 	var hint: int = int(info.get("hint", 0))
 	var hint_string: String = str(info.get("hint_string", ""))
 	var value: Variant = _res.get(prop)
+
+	if prop == "showdown" and _res is WeaponData:
+		## 搓招连段：摘要 + 「编辑 / 节奏预览」浮层（字段 + 时间轴/动作图集预览）。
+		return _build_showdown_row()
 
 	if FRIENDLY_ENUMS.has(prop):
 		return _build_friendly_enum(prop, FRIENDLY_ENUMS[prop], int(value))
@@ -1716,7 +1737,7 @@ func _add_combo_field_row(parent: VBoxContainer, stage: MeleeComboStage, prop: S
 		parent.add_child(doc_margin)
 
 
-func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary) -> Control:
+func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_change: Callable = Callable()) -> Control:
 	var type: int = int(info.get("type", 0))
 	var hint: int = int(info.get("hint", 0))
 	var hint_string: String = str(info.get("hint_string", ""))
@@ -1725,6 +1746,8 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 		stage.set(prop, v)
 		_dirty = true
 		_update_header()
+		if on_change.is_valid():
+			on_change.call()
 
 	if type == TYPE_BOOL:
 		var cb := CheckBox.new()
@@ -1836,15 +1859,18 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 6)
 		var summary: String = ""
+		var s_ffo: Array = stage.get("fx_frame_offsets") if stage.get("fx_frame_offsets") is Array else []
+		var s_ff: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
+		var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
+		var s_co: Dictionary = stage.get("fx_char_offsets") if stage.get("fx_char_offsets") is Dictionary else {}
 		match prop:
 			"fx_frame_offsets":
 				summary = "旧逐帧偏移：已设 %d / %d 帧（不分角色/方向，新配置请用下面两张表）" % [
-					mini(stage.fx_frame_offsets.size(), maxi(1, stage.fx_frames.size())),
-					maxi(1, stage.fx_frames.size())]
+					mini(s_ffo.size(), maxi(1, s_ff.size())), maxi(1, s_ff.size())]
 			"fx_step_offsets":
-				summary = "按步号四方向偏移：%d 项（键 `角色:步号`，四方向各一份）" % stage.fx_step_offsets.size()
+				summary = "按步号四方向偏移：%d 项（键 `角色:步号`，四方向各一份）" % s_so.size()
 			_:
-				summary = "角色基线四方向偏移：%d 项（键 `角色`，所有步共用）" % stage.fx_char_offsets.size()
+				summary = "角色基线四方向偏移：%d 项（键 `角色`，所有步共用）" % s_co.size()
 		var lbl := _label(summary, 11, C_MUTED)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.clip_text = true
@@ -1860,19 +1886,33 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 		hb.add_child(lbl)
 		var pv2 := _button("预览编辑", false)
 		pv2.custom_minimum_size = Vector2(84, 26)
-		var idx2: int = _combo_edit_index
+		var idx2: int = 0 if _is_showdown_stage(stage) else _combo_edit_index
 		pv2.pressed.connect(func(): _open_combo_preview(stage, idx2))
 		hb.add_child(pv2)
 		return hb
 
 	if type == TYPE_ARRAY:
+		## 支持 Array[int]（char_sequence / fx_frames）与 Array[float]（hit_damage_mults）：
+		## 按类型提示（2: = int，3: = float）决定解析与写回类型，避免把倍率截成整数。
+		var is_float_arr: bool = hint_string.begins_with("3:")
+		if not is_float_arr and value is Array and not (value as Array).is_empty():
+			var first_v: Variant = (value as Array)[0]
+			if first_v is float:
+				is_float_arr = true
+		if hint_string.begins_with("5:") \
+				or (value is Array and not (value as Array).is_empty() and (value as Array)[0] is Vector2):
+			var summary_v := _label("Vector2 数组：在「动作图预览 / 微调」里拖动编辑", 11, C_MUTED)
+			return summary_v
 		var ie := LineEdit.new()
 		var parts: Array[String] = []
 		if value is Array:
 			for item: Variant in (value as Array):
-				parts.append(str(int(item)) if item is int else str(item))
+				if is_float_arr:
+					parts.append(str(float(item)))
+				else:
+					parts.append(str(int(item)))
 		ie.text = ", ".join(parts)
-		ie.placeholder_text = "逗号分隔（例：4, 5）"
+		ie.placeholder_text = "逗号分隔（例：%s）" % ("2.0, 2.0, 4.0" if is_float_arr else "4, 5")
 		ie.add_theme_font_override("font", _font)
 		ie.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
 		var last_arr: String = ie.text
@@ -1880,16 +1920,33 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 			if ie.text == last_arr:
 				return
 			last_arr = ie.text
-			var out: Array[int] = []
-			for piece: String in ie.text.split(","):
-				var t: String = piece.strip_edges()
-				if t.is_empty():
-					continue
-				out.append(int(t))
-			apply.call(out)
+			if is_float_arr:
+				var outf: Array[float] = []
+				for piece: String in ie.text.split(","):
+					var tf: String = piece.strip_edges()
+					if tf.is_empty():
+						continue
+					if not tf.is_valid_float():
+						_toast_show("格式不对：%s（逗号分隔的数字）" % tf, C_ERR)
+						return
+					outf.append(float(tf))
+				if outf.is_empty():
+					return
+				apply.call(outf)
+			else:
+				var out: Array[int] = []
+				for piece: String in ie.text.split(","):
+					var t: String = piece.strip_edges()
+					if t.is_empty():
+						continue
+					out.append(int(t))
+				apply.call(out)
 		ie.text_submitted.connect(func(_t: String): commit_arr.call())
 		ie.focus_exited.connect(func(): commit_arr.call())
 		return ie
+	if type == TYPE_DICTIONARY:
+		var summary_d := _label("字典字段：在「动作图预览 / 微调」里拖动编辑", 11, C_MUTED)
+		return summary_d
 
 	if type == TYPE_OBJECT and str(info.get("class_name", "")) == "Texture2D":
 		return _combo_asset_row(stage, prop, value, MODE_TEXTURE, "贴图路径（留空 = 无）")
@@ -1905,7 +1962,7 @@ func _combo_field_control(stage: MeleeComboStage, prop: String, info: Dictionary
 	return summary
 
 
-func _combo_asset_row(stage: MeleeComboStage, prop: String, value: Variant, mode: int, placeholder: String) -> Control:
+func _combo_asset_row(stage: Resource, prop: String, value: Variant, mode: int, placeholder: String) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
 	var te := LineEdit.new()
@@ -1940,7 +1997,7 @@ func _combo_asset_row(stage: MeleeComboStage, prop: String, value: Variant, mode
 		var pv := _button("预览", false)
 		pv.custom_minimum_size = Vector2(48, 26)
 		pv.tooltip_text = "打开动作图预览（方向 / 帧 / 拖动 fx_offset）"
-		var idx: int = _combo_edit_index
+		var idx: int = 0 if _is_showdown_stage(stage) else _combo_edit_index
 		var is_fire: bool = prop == "fx_fire_sheet"
 		pv.pressed.connect(func(): _open_combo_preview(stage, idx, is_fire))
 		hb.add_child(pv)
@@ -1955,7 +2012,7 @@ func _combo_asset_row(stage: MeleeComboStage, prop: String, value: Variant, mode
 ## 偏移按「角色 × 步号 × 方向」存进 MeleeComboStage.fx_step_offsets（键 `角色:步号`），
 ## 关掉「按步号分别设置」则写角色基线 fx_char_offsets[角色]；
 ## 都没配就回退旧 fx_frame_offsets[步号] / fx_offset（与运行时同一解析链）。
-func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = false) -> void:
+func _open_combo_preview(stage: Resource, index: int, p_use_fire: bool = false) -> void:
 	if _combo_preview_overlay != null:
 		return
 	if not (_res is WeaponData) or stage == null:
@@ -1978,7 +2035,7 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 		"char_id": cid,
 		"direction": 0,
 		"step": 0,
-		"fire": bool(p_use_fire) and stage.fx_fire_sheet != null,
+		"fire": bool(p_use_fire) and stage.get("fx_fire_sheet") != null,
 		## 默认按步号分开写（与偏移预览「按步号分别设置」默认开一致）。
 		"scope": "step",
 		"frame": 1,
@@ -2003,7 +2060,9 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
 
-	var title := _label("偏移预览：%s · 第 %d 段（斩击图集）" % [wd.item_name, index + 1], 16, C_TEXT)
+	var title_text: String = ("动作图预览：%s · 搓招连段（ショウダウン）" % wd.item_name) \
+		if _is_showdown_stage(stage) else ("偏移预览：%s · 第 %d 段（斩击图集）" % [wd.item_name, index + 1])
+	var title := _label(title_text, 16, C_TEXT)
 	title.position = Vector2(18, 14)
 	title.size = Vector2(700, 26)
 	panel.add_child(title)
@@ -2070,14 +2129,15 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	wt_pick.custom_minimum_size = Vector2(62, 26)
 	wt_pick.tooltip_text = "选择本段专用角色行走图（只影响本段动作帧）；留空 = 跟随角色/武器默认"
 	wt_pick.pressed.connect(func():
-		var cur: String = stage.walk_texture.resource_path if stage.walk_texture != null else ""
+		var cur_wt: Texture2D = stage.get("walk_texture") as Texture2D
+		var cur: String = cur_wt.resource_path if cur_wt != null else ""
 		_open_browser(MODE_TEXTURE, cur, func(path: String):
 			if path.is_empty():
 				return
 			if not ResourceLoader.exists(path):
 				_toast_show("资源不存在：%s" % path, C_ERR)
 				return
-			stage.walk_texture = load(path) as Texture2D
+			stage.set("walk_texture", load(path) as Texture2D)
 			_dirty = true
 			_update_header()
 			_combo_preview_refresh(wd, stage, index, state, preview, ui, true)))
@@ -2086,7 +2146,7 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	wt_clear.custom_minimum_size = Vector2(46, 26)
 	wt_clear.tooltip_text = "清空本段专用行走图 → 回退角色/武器默认行走图"
 	wt_clear.pressed.connect(func():
-		stage.walk_texture = null
+		stage.set("walk_texture", null)
 		_dirty = true
 		_update_header()
 		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
@@ -2199,21 +2259,35 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	close.pressed.connect(func():
 		overlay.queue_free()
 		_combo_preview_overlay = null
-		_combo_preview_reopen_stage(stage, index))
+		if _is_showdown_stage(stage):
+			## 搓招连段：关掉动作图预览 → 回到（重建刷新后的）搓招连段面板。
+			if _showdown_overlay != null:
+				_showdown_overlay.queue_free()
+				_showdown_overlay = null
+			_open_showdown_editor()
+		else:
+			_combo_preview_reopen_stage(stage, index))
 	panel.add_child(close)
 
 	_combo_preview_refresh(wd, stage, index, state, preview, ui, true)
 
 
+## 预览/编辑对象是否为搓招连段配置（ShowdownConfig：有 startup_msec 字段）。
+func _is_showdown_stage(stage: Resource) -> bool:
+	return stage != null and stage.get("startup_msec") != null
+
+
 ## 连段总步数：取角色动作序列与图集帧序列的较长者（至少 1 步）。
-func _combo_step_count(stage: MeleeComboStage) -> int:
+func _combo_step_count(stage: Resource) -> int:
 	if stage == null:
 		return 1
-	return maxi(1, maxi(stage.char_sequence.size(), stage.fx_frames.size()))
+	var sq: Array = stage.get("char_sequence") if stage.get("char_sequence") is Array else []
+	var ff: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
+	return maxi(1, maxi(sq.size(), ff.size()))
 
 
 ## 当前显示的偏移 + 来源层（与 MeleeComboStage.resolve_fx_offset 同一条链）。
-func _combo_offset_effective(stage: MeleeComboStage, cid: String, direction: int, step: int) -> Dictionary:
+func _combo_offset_effective(stage: Resource, cid: String, direction: int, step: int) -> Dictionary:
 	if stage == null:
 		return {"value": Vector2.ZERO, "source": "none"}
 	var cd: CharacterData = _character_by_id(cid)
@@ -2225,7 +2299,7 @@ func _combo_offset_effective(stage: MeleeComboStage, cid: String, direction: int
 
 
 ## 写入当前层：按步号 → fx_step_offsets["角色:步号"]；角色基线 → fx_char_offsets["角色"]。
-func _combo_offset_commit(stage: MeleeComboStage, state: Dictionary, value: Vector2) -> void:
+func _combo_offset_commit(stage: Resource, state: Dictionary, value: Vector2) -> void:
 	if stage == null:
 		return
 	var cid: String = str(state.get("char_id", ""))
@@ -2248,22 +2322,24 @@ func _combo_offset_commit(stage: MeleeComboStage, state: Dictionary, value: Vect
 
 
 ## 删掉「角色:步号」这一条，让该步回退到角色基线 / 旧偏移。
-func _combo_offset_drop_step(stage: MeleeComboStage, state: Dictionary) -> bool:
+func _combo_offset_drop_step(stage: Resource, state: Dictionary) -> bool:
 	if stage == null:
 		return false
 	var cid: String = str(state.get("char_id", ""))
 	if cid.is_empty():
 		return false
 	var key: String = "%s:%d" % [cid, maxi(0, int(state.get("step", 0)))]
-	if not stage.fx_step_offsets.has(key):
+	var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
+	if not s_so.has(key):
 		return false
-	stage.fx_step_offsets.erase(key)
+	s_so.erase(key)
+	stage.set("fx_step_offsets", s_so)
 	_dirty = true
 	_update_header()
 	return true
 
 
-func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index: int,
+func _combo_preview_refresh(wd: WeaponData, stage: Resource, stage_index: int,
 		state: Dictionary, preview: Control, ui: Dictionary, reset_drag: bool = false) -> void:
 	if stage == null:
 		return
@@ -2271,7 +2347,12 @@ func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index:
 	state["step"] = clampi(int(state.get("step", 0)), 0, steps - 1)
 	state["direction"] = clampi(int(state.get("direction", 0)), 0, 3)
 	state["frame"] = clampi(int(state.get("frame", 1)), 0, 2)
-	var fire: bool = bool(state.get("fire", false)) and stage.fx_fire_sheet != null
+	var s_ffs: Variant = stage.get("fx_fire_sheet")
+	var s_wt: Texture2D = stage.get("walk_texture") as Texture2D
+	var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
+	var s_seq: Array = stage.get("char_sequence") if stage.get("char_sequence") is Array else []
+	var s_frames: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
+	var fire: bool = bool(state.get("fire", false)) and s_ffs != null
 	state["fire"] = fire
 	var cid: String = str(state.get("char_id", ""))
 	var cd: CharacterData = _character_by_id(cid)
@@ -2286,38 +2367,38 @@ func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index:
 	if ui.has("step_opt"):
 		## 步号下拉按当前段重建（角色动作 + 图集列绑在一起），并标出已有单独条目的步（✓）。
 		var sop: OptionButton = ui["step_opt"] as OptionButton
-		var seq: Array = stage.char_sequence
-		var frames: Array = stage.fx_frames
+		var seq: Array = s_seq
+		var frames: Array = s_frames
 		sop.clear()
 		for i: int in steps:
 			var ci: int = int(seq[clampi(i, 0, seq.size() - 1)]) if not seq.is_empty() else 0
 			var col: int = int(frames[clampi(i, 0, frames.size() - 1)]) if not frames.is_empty() else 0
-			var has_entry: bool = stage.fx_step_offsets.has("%s:%d" % [cid, i]) \
-				or stage.fx_step_offsets.has("*:%d" % i)
+			var has_entry: bool = s_so.has("%s:%d" % [cid, i]) \
+				or s_so.has("*:%d" % i)
 			sop.add_item("第%d步  idx=%d  图集列%d%s" % [i + 1, ci, col, "  ✓" if has_entry else ""], i)
 		if sop.item_count > 0:
 			sop.select(clampi(step, 0, sop.item_count - 1))
 	if ui.has("walk_tex_label"):
 		var wtl: Label = ui["walk_tex_label"] as Label
-		if stage.walk_texture != null:
-			wtl.text = stage.walk_texture.resource_path.get_file() if not stage.walk_texture.resource_path.is_empty() else "（内嵌纹理）"
-			wtl.tooltip_text = stage.walk_texture.resource_path
+		if s_wt != null:
+			wtl.text = s_wt.resource_path.get_file() if not s_wt.resource_path.is_empty() else "（内嵌纹理）"
+			wtl.tooltip_text = s_wt.resource_path
 		else:
 			wtl.text = "未设置（跟随角色/武器默认）"
 			wtl.tooltip_text = "留空回退：角色 weapon_walk_textures[武器状态名] → 武器 weapon_walk_texture"
 	if ui.has("walk_tex_clear"):
-		(ui["walk_tex_clear"] as Button).disabled = stage.walk_texture == null
+		(ui["walk_tex_clear"] as Button).disabled = s_wt == null
 	if ui.has("fire_check"):
 		var fc: CheckBox = ui["fire_check"] as CheckBox
 		fc.set_pressed_no_signal(fire)
-		fc.disabled = stage.fx_fire_sheet == null
+		fc.disabled = s_ffs == null
 		fc.tooltip_text = "开：预览/调整炎强化图集 fx_fire_sheet\n" \
-			+ ("本段已配炎图集" if stage.fx_fire_sheet != null else "本段没配 fx_fire_sheet → 先在单段面板里选")
+			+ ("本段已配炎图集" if s_ffs != null else "本段没配 fx_fire_sheet → 先在单段面板里选")
 	if ui.has("scope_check"):
 		(ui["scope_check"] as CheckBox).set_pressed_no_signal(scope == "step")
 	if ui.has("drop_step"):
 		var drop: Button = ui["drop_step"] as Button
-		drop.disabled = scope != "step" or not stage.fx_step_offsets.has("%s:%d" % [cid, step])
+		drop.disabled = scope != "step" or not s_so.has("%s:%d" % [cid, step])
 	if ui.has("frame"):
 		(ui["frame"] as SpinBox).set_value_no_signal(float(state["frame"]))
 	if ui.has("x"):
@@ -2339,8 +2420,8 @@ func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index:
 		elif scope == "step" and str(eff["source"]) in ["frame", "legacy", "none"]:
 			write_note = "（拖动后本步单独设一条）"
 		var dirty_note: String = " · 未保存（Ctrl+S）" if _dirty else ""
-		var seq2: Array = stage.char_sequence
-		var frames2: Array = stage.fx_frames
+		var seq2: Array = s_seq
+		var frames2: Array = s_frames
 		var ci2: int = int(seq2[clampi(step, 0, seq2.size() - 1)]) if not seq2.is_empty() else 0
 		var col2: int = int(frames2[clampi(step, 0, frames2.size() - 1)]) if not frames2.is_empty() else 0
 		var v: Vector2 = eff["value"] as Vector2
@@ -2351,7 +2432,7 @@ func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index:
 			roundi(v.x), roundi(v.y), source, write_note]
 
 
-func _combo_preview_reopen_stage(stage: MeleeComboStage, index: int) -> void:
+func _combo_preview_reopen_stage(stage: Resource, index: int) -> void:
 	## 关闭预览后重开单段面板：把拖动改过的偏移等最新值刷新到字段控件上。
 	if _combo_overlay != null:
 		_combo_overlay.queue_free()
@@ -5481,3 +5562,764 @@ func _button(text: String, primary: bool) -> Button:
 		b.add_theme_stylebox_override("hover", _panel_sb(Color("#3d3d3d"), Color("#505050"), 3))
 		b.add_theme_stylebox_override("pressed", _panel_sb(Color("#2a2a2a"), Color("#454545"), 3))
 	return b
+
+
+# ── 搓招连段（WeaponData.showdown / SHOWDOWN_CONFIG）──────────────────────────
+## 2026-12-31 用户需求：搓招连段（ショウダウン）节奏要能在物品编辑器里微调，并带预览编辑界面。
+## 字段全部来自 SHOWDOWN_CONFIG（前摇 / 段间隔 / 收招时长 / 半径 / 逐段倍率 / 击退硬直）；
+## 浮层左侧是节奏时间轴 + 双持姿态/斩击图集动画预览（SHOWDOWN_PREVIEW），右侧是字段编辑。
+func _showdown_summary_text(cfg: SHOWDOWN_CONFIG) -> String:
+	if cfg == null:
+		return "（未配置：本武器不能搓招）"
+	return "前摇 %d ms · 间隔 %d ms · %d 段 · 收招 %d ms（整段 %d ms）· 半径 %d px" % [
+		cfg.startup_msec, cfg.hit_interval_msec, cfg.get_hit_count(),
+		cfg.get_effective_total_msec(), cfg.get_full_duration_msec(), roundi(cfg.radius)]
+
+
+func _build_showdown_row() -> Control:
+	var wd: WeaponData = _res as WeaponData
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var cfg: SHOWDOWN_CONFIG = wd.showdown if wd != null else null
+	var summary := _label(_showdown_summary_text(cfg), 11, C_MUTED if cfg == null else C_TEXT)
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary.clip_text = true
+	summary.tooltip_text = "搓招输入：武器连段第 2 段结束前按推击键 → 第 2 段结束时发动本连段"
+	box.add_child(summary)
+	var edit := _button("编辑 / 节奏预览", false)
+	edit.custom_minimum_size = Vector2(128, 26)
+	edit.pressed.connect(func(): _open_showdown_editor())
+	box.add_child(edit)
+	if cfg == null:
+		var mk := _button("+ 配置", false)
+		mk.custom_minimum_size = Vector2(62, 26)
+		mk.tooltip_text = "给本武器加上搓招连段配置（默认值 = 咲夜原版换算）"
+		mk.pressed.connect(func():
+			wd.showdown = SHOWDOWN_CONFIG.new()
+			_dirty = true
+			_update_header()
+			_rebuild_inspector())
+		box.add_child(mk)
+	else:
+		var clr := _button("清空", false)
+		clr.custom_minimum_size = Vector2(46, 26)
+		clr.tooltip_text = "清空配置 → 本武器不能搓招"
+		clr.pressed.connect(func():
+			wd.showdown = null
+			_dirty = true
+			_update_header()
+			_rebuild_inspector())
+		box.add_child(clr)
+	return box
+
+
+func _open_showdown_editor() -> void:
+	if _showdown_overlay != null or not (_res is WeaponData):
+		return
+	var wd: WeaponData = _res as WeaponData
+	if wd.showdown == null:
+		wd.showdown = SHOWDOWN_CONFIG.new()
+		_dirty = true
+		_update_header()
+	var cfg: SHOWDOWN_CONFIG = wd.showdown
+	var players: Array[Dictionary] = _player_entries()
+	var cid: String = "sakuya"
+	if not players.is_empty():
+		var has_sakuya: bool = false
+		for p: Dictionary in players:
+			if str(p["id"]) == "sakuya":
+				has_sakuya = true
+		if not has_sakuya:
+			cid = str(players[0]["id"])
+	var char_cd: CharacterData = _character_by_id(cid)
+	var state: Dictionary = {"char_id": cid, "direction": 0}
+
+	var vp: Vector2 = get_viewport_rect().size
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_showdown_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	panel.size = Vector2(1080, minf(820.0, vp.y - 40.0))
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+
+	var title := _label("搓招连段（ショウダウン）：%s" % wd.item_name, 16, C_TEXT)
+	title.position = Vector2(18, 12)
+	title.size = Vector2(700, 24)
+	panel.add_child(title)
+	var sub := _label("输入：连段第 2 段结束前按推击键 → 第 2 段结束时发动。改右侧数值立即预览；Ctrl+S 保存到 .tres", 11, C_MUTED)
+	sub.position = Vector2(18, 36)
+	sub.size = Vector2(760, 18)
+	panel.add_child(sub)
+
+	var close := _button("关闭", true)
+	close.position = Vector2(panel.size.x - 108, 10)
+	close.size = Vector2(90, 30)
+	close.pressed.connect(func():
+		overlay.queue_free()
+		_showdown_overlay = null
+		_rebuild_inspector())
+	panel.add_child(close)
+
+	## 动作图预览 / 微调：与连段单段同一套浮层（角色动作帧 + 斩击图集 + 按步号拖动偏移）。
+	var anim_btn := _button("动作图预览 / 微调", false)
+	anim_btn.position = Vector2(panel.size.x - 302, 10)
+	anim_btn.size = Vector2(184, 30)
+	anim_btn.tooltip_text = "打开动作图预览：角色动作序列帧 + 斩击图集（按方向取行），可拖动修改逐帧偏移"
+	anim_btn.pressed.connect(func(): _open_combo_preview(wd.showdown, 0, false))
+	panel.add_child(anim_btn)
+
+	## ── 左：节奏/动作预览 ──
+	var preview: Control = SHOWDOWN_PREVIEW.new()
+	preview.position = Vector2(18, 62)
+	preview.size = Vector2(560, 520)
+	preview.set("font", _font)
+	panel.add_child(preview)
+	preview.call("set_data", cfg, char_cd, 0)
+
+	var ui: Dictionary = {}
+	## 时间轴拖动条（拖动 = 暂停并跳到该时刻；播放时自动跟随）
+	var full_now: int = maxi(1, cfg.get_full_duration_msec())
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = float(full_now)
+	slider.step = 1.0
+	slider.value = 0.0
+	slider.position = Vector2(18, 596)
+	slider.size = Vector2(560, 22)
+	slider.value_changed.connect(func(v: float):
+		if preview.get("playing"):
+			preview.call("set_playing", false)
+			(ui["play_btn"] as Button).text = "▶ 播放"
+		preview.call("scrub_to", v)
+		(ui["time_label"] as Label).text = "t = %d / %d ms" % [roundi(v), roundi(slider.max_value)])
+	panel.add_child(slider)
+	ui["slider"] = slider
+	preview.connect("time_updated", func(t: float):
+		slider.set_value_no_signal(t)
+		(ui["time_label"] as Label).text = "t = %d / %d ms" % [roundi(t), roundi(slider.max_value)])
+
+	var play_btn := _button("⏸ 暂停", false)
+	play_btn.position = Vector2(18, 624)
+	play_btn.size = Vector2(92, 30)
+	play_btn.pressed.connect(func():
+		var now_playing: bool = not bool(preview.get("playing"))
+		preview.call("set_playing", now_playing)
+		play_btn.text = "⏸ 暂停" if now_playing else "▶ 播放")
+	panel.add_child(play_btn)
+	ui["play_btn"] = play_btn
+
+	var restart_btn := _button("⟲ 重播", false)
+	restart_btn.position = Vector2(118, 624)
+	restart_btn.size = Vector2(92, 30)
+	restart_btn.pressed.connect(func():
+		preview.call("restart")
+		preview.call("set_playing", true)
+		play_btn.text = "⏸ 暂停")
+	panel.add_child(restart_btn)
+
+	var dir_opt := _offset_option([["下", 0], ["左", 1], ["右", 2], ["上", 3]], 0)
+	dir_opt.position = Vector2(230, 624)
+	dir_opt.size = Vector2(90, 30)
+	dir_opt.item_selected.connect(func(i: int):
+		state["direction"] = i
+		preview.call("set_direction", i))
+	panel.add_child(dir_opt)
+	var dir_lbl := _label("方向", 11, C_MUTED)
+	dir_lbl.position = Vector2(218, 604)
+	panel.add_child(dir_lbl)
+
+	var time_label := _label("", 11, C_MUTED)
+	time_label.position = Vector2(334, 632)
+	time_label.size = Vector2(248, 18)
+	panel.add_child(time_label)
+	ui["time_label"] = time_label
+
+	var warn_label := _label("", 11, Color("#e2b93d"))
+	warn_label.position = Vector2(18, 664)
+	warn_label.size = Vector2(560, 40)
+	warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(warn_label)
+	ui["warn_label"] = warn_label
+
+	## ── 右：字段编辑（按 showdown_config.gd 的 @export_group 分组 + 中文说明）──
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(600, 62)
+	scroll.size = Vector2(panel.size.x - 618, panel.size.y - 232)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.custom_minimum_size = Vector2(scroll.size.x - 22, 0)
+	vb.add_theme_constant_override("separation", 4)
+	scroll.add_child(vb)
+	ui["fields_vb"] = vb
+
+	var refresh_preview := func():
+		var full: int = maxi(1, cfg.get_full_duration_msec())
+		slider.max_value = float(full)
+		preview.call("set_data", cfg, char_cd, int(state.get("direction", 0)))
+		warn_label.text = ""
+		var natural: int = (cfg.get_hit_count() - 1) * maxi(1, cfg.hit_interval_msec) + maxi(1, cfg.hit_interval_msec)
+		if cfg.total_msec < natural:
+			warn_label.text = "⚠ total_msec (%d) 小于「最后一段命中 + 一个间隔」(%d) → 运行期自动兜底为 %d ms" % [
+				cfg.total_msec, natural, cfg.get_effective_total_msec()]
+		var timing_lbl: Label = ui.get("timing_label")
+		if timing_lbl != null:
+			timing_lbl.text = "整段时长 %d ms = 前摇 %d + 收招 %d；第 1 段命中 %d ms，第 %d 段命中 %d ms" % [
+				cfg.get_full_duration_msec(), cfg.startup_msec, cfg.get_effective_total_msec(),
+				cfg.startup_msec, cfg.get_hit_count(), cfg.startup_msec + (cfg.get_hit_count() - 1) * maxi(1, cfg.hit_interval_msec)]
+
+	var infos: Dictionary = {}
+	for pp: Dictionary in cfg.get_property_list():
+		var usage: int = int(pp.get("usage", 0))
+		if usage & PROPERTY_USAGE_EDITOR == 0 or usage & PROPERTY_USAGE_STORAGE == 0:
+			continue
+		var pname: String = str(pp.get("name", ""))
+		if pname in ["script", "resource_local_to_scene", "resource_path", "resource_name"]:
+			continue
+		infos[pname] = pp
+	var parsed: Dictionary = _parse_script_groups("res://script/showdown_config.gd")
+	var docs: Dictionary = parsed.get("field_doc", {})
+	var groups: Array[Dictionary] = []
+	var gidx: Dictionary = {}
+	for gname: String in parsed.get("groups", []):
+		if not gidx.has(gname):
+			gidx[gname] = groups.size()
+			groups.append({"name": gname, "fields": []})
+	for field: String in parsed.get("order", []):
+		var gname2: String = str((parsed.get("field_group", {}) as Dictionary).get(field, "常规"))
+		if not gidx.has(gname2):
+			gidx[gname2] = groups.size()
+			groups.append({"name": gname2, "fields": []})
+		(groups[int(gidx[gname2])]["fields"] as Array).append(field)
+	var timing_lbl2 := _label("", 11, Color("#9fb58f"))
+	timing_lbl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	timing_lbl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(timing_lbl2)
+	ui["timing_label"] = timing_lbl2
+
+	var seen_fields: Dictionary = {}
+	for group: Dictionary in groups:
+		var usable: Array[String] = []
+		for field: String in (group.get("fields", []) as Array):
+			if infos.has(field) and not seen_fields.has(field):
+				usable.append(field)
+		if usable.is_empty():
+			continue
+		vb.add_child(_label("▾  %s" % str(group.get("name", "字段")), 12, C_ACCENT))
+		for field: String in usable:
+			seen_fields[field] = true
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			vb.add_child(row)
+			var name_lbl := _label(field, 11, C_MUTED)
+			name_lbl.custom_minimum_size = Vector2(176, 0)
+			name_lbl.clip_text = true
+			name_lbl.tooltip_text = "%s
+类型：%s" % [field, _type_name(int(infos[field].get("type", 0)))]
+			row.add_child(name_lbl)
+			var ctrl := _combo_field_control(cfg, field, infos[field], refresh_preview)
+			ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(ctrl)
+			var doc_clean: String = str(docs.get(field, "")).strip_edges()
+			if not doc_clean.is_empty():
+				var doc_margin := MarginContainer.new()
+				doc_margin.add_theme_constant_override("margin_left", 184)
+				doc_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var doc_lbl := _label(doc_clean, 10, Color("#8f8f8f"))
+				doc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				doc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				doc_margin.add_child(doc_lbl)
+				vb.add_child(doc_margin)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.position = Vector2(600, panel.size.y - 158)
+	btn_row.size = Vector2(panel.size.x - 618, 32)
+	btn_row.add_theme_constant_override("separation", 8)
+	panel.add_child(btn_row)
+	var reset_btn := _button("恢复默认值", false)
+	reset_btn.tooltip_text = "恢复为 SHOWDOWN_CONFIG 默认值（前摇 800 / 间隔 220 / 6 段 / 收招 1450）"
+	reset_btn.pressed.connect(func():
+		var def: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+		for field2: String in infos.keys():
+			cfg.set(field2, def.get(field2))
+		_dirty = true
+		_update_header()
+		overlay.queue_free()
+		_showdown_overlay = null
+		_open_showdown_editor())
+	btn_row.add_child(reset_btn)
+	var save_btn := _button("保存到 .tres", true)
+	save_btn.pressed.connect(func():
+		_save_current(false)
+		(ui["status"] as Label).text = "已保存到 %s" % _selected_path
+		_toast_show("已保存：%s" % _selected_path.get_file(), C_OK))
+	btn_row.add_child(save_btn)
+
+	var status := _label("", 11, C_MUTED)
+	status.position = Vector2(600, panel.size.y - 118)
+	status.size = Vector2(panel.size.x - 618, 56)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(status)
+	ui["status"] = status
+
+	var hint := _label(
+		"· 前摇越短 = 蓄势/无敌前摇越短（第 1 段命中提前）；段间隔越小 = 连斩越密。\n"
+		+ "· 收招总时长决定无敌/锁定什么时候结束；命中调度自动用「前摇 + i×间隔」。\n"
+		+ "· hit_damage_mults 条数 = 段数（逗号分隔，如 2, 2, 2, 2, 2, 4）；音效时间点跟着前摇/间隔自动走。\n"
+		+ "· 改完点「保存到 .tres」或 Ctrl+S；游戏内立刻生效（无需重开编辑器）。",
+		10, C_MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(0, 96)
+	vb.add_child(hint)
+
+	refresh_preview.call()
+
+
+# ── 武器攻击动作序列预览 / 编辑（近战第一击 / 第二击 / 远程射击）────────────────
+## 用户需求：其他近战武器与远程武器的攻击序列也要能预览和编辑（同连段预览那种可视化微调）。
+## 左侧按 weapon.get_attack_walk_texture / melee_attack*_sequence / attack_frame_durations 循环播放，
+## 近战可拖武器单体动作图（写 melee_weapon_sprite_*_step_offsets，同「偏移预览」）；
+## 右侧可直接改序列（Array[int]）、每帧时长（Array[float]，秒）、攻击行走图（weapon_attack_walk_texture）。
+func _attack_mode_label(mode: String) -> String:
+	match mode:
+		"ranged": return "远程射击"
+		"melee2": return "近战第二击"
+	return "近战第一击"
+
+
+func _attack_fields_for_mode(mode: String) -> Dictionary:
+	match mode:
+		"ranged":
+			return {"seq": "attack_char_sequence", "dur": "attack_frame_durations", "label": "远程射击"}
+		"melee2":
+			return {"seq": "melee_attack2_char_sequence", "dur": "melee_attack2_frame_durations", "label": "近战第二击"}
+	return {"seq": "melee_attack_char_sequence", "dur": "melee_attack_frame_durations", "label": "近战第一击"}
+
+
+func _attack_effective_seq(wd: WeaponData, mode: String) -> Array[int]:
+	match mode:
+		"ranged":
+			return wd.attack_char_sequence.duplicate()
+		"melee2":
+			return wd.get_melee_attack2_char_sequence().duplicate()
+	return wd.get_melee_attack_char_sequence().duplicate()
+
+
+func _attack_effective_durations(wd: WeaponData, mode: String) -> Array[float]:
+	var out: Array[float] = []
+	var n: int = _attack_effective_seq(wd, mode).size()
+	for i: int in n:
+		match mode:
+			"ranged":
+				out.append(wd.get_attack_frame_duration(i))
+			"melee2":
+				out.append(wd.get_melee_attack2_frame_duration(i))
+			_:
+				out.append(wd.get_melee_attack_frame_duration(i))
+	return out
+
+
+func _open_attack_preview() -> void:
+	if _attack_overlay != null:
+		return
+	if not (_res is WeaponData):
+		_toast_show("攻击动作预览只支持武器资源", C_WARN)
+		return
+	var wd: WeaponData = _res as WeaponData
+	var players: Array[Dictionary] = _player_entries()
+	if players.is_empty():
+		_toast_show("没扫描到玩家角色资源", C_ERR)
+		return
+	var modes: Array[String] = []
+	if wd.is_ranged:
+		modes.append("ranged")
+	else:
+		modes.append("melee")
+		if wd.has_melee_attack2():
+			modes.append("melee2")
+	var cid: String = "nobita"
+	var has_nobita: bool = false
+	for p: Dictionary in players:
+		if str(p["id"]) == "nobita":
+			has_nobita = true
+	if not has_nobita:
+		cid = str(players[0]["id"])
+	var state: Dictionary = {
+		"mode": modes[0],
+		"char_id": cid,
+		"direction": 0,
+		"step": 0,
+		"frame": 1,
+	}
+
+	var vp: Vector2 = get_viewport_rect().size
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_attack_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	panel.size = Vector2(1120, 840)
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+
+	var title := _label("攻击动作预览 / 编辑：%s" % wd.item_name, 16, C_TEXT)
+	title.position = Vector2(18, 14)
+	title.size = Vector2(640, 26)
+	panel.add_child(title)
+	var sub := _label("自动循环播放当前攻击序列；右侧改序列/每帧时长/行走图立即预览；近战可拖武器动作图改偏移；Ctrl+S 保存", 11, C_MUTED)
+	sub.position = Vector2(18, 40)
+	sub.size = Vector2(760, 18)
+	panel.add_child(sub)
+
+	var preview: Control = null
+	var ui: Dictionary = {}
+	var tabs: Dictionary = {}
+	if modes.size() > 1:
+		var group := ButtonGroup.new()
+		for i: int in range(modes.size()):
+			var m: String = modes[i]
+			var b := _button(_attack_mode_label(m), false)
+			b.toggle_mode = true
+			b.button_group = group
+			b.button_pressed = (m == modes[0])
+			b.position = Vector2(18 + i * 128, 66)
+			b.size = Vector2(120, 30)
+			panel.add_child(b)
+			tabs[m] = b
+	ui["tabs"] = tabs
+
+	preview = WEAPON_ATTACK_PREVIEW.new()
+	preview.position = Vector2(18, 104)
+	preview.size = Vector2(660, 596)
+	preview.set("font", _font)
+	panel.add_child(preview)
+
+	## 时间轴 / 播放控制
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1000.0
+	slider.step = 1.0
+	slider.position = Vector2(18, 708)
+	slider.size = Vector2(660, 22)
+	slider.value_changed.connect(func(v: float):
+		if bool(preview.get("playing")):
+			preview.call("set_playing", false)
+			(ui["play_btn"] as Button).text = "▶ 播放"
+		preview.call("scrub_to", v)
+		(ui["time_label"] as Label).text = "步号 %d / %d · t = %d / %d ms" % [
+			int(preview.get("step")) + 1, maxi(1, (preview.get("seq") as Array).size()),
+			roundi(float(preview.get("time_msec"))), int(preview.call("get_total_msec"))])
+	panel.add_child(slider)
+	ui["slider"] = slider
+
+	var play_btn := _button("⏸ 暂停", false)
+	play_btn.position = Vector2(18, 736)
+	play_btn.size = Vector2(92, 30)
+	play_btn.pressed.connect(func():
+		var on: bool = not bool(preview.get("playing"))
+		preview.call("set_playing", on)
+		play_btn.text = "⏸ 暂停" if on else "▶ 播放")
+	panel.add_child(play_btn)
+	ui["play_btn"] = play_btn
+
+	var restart_btn := _button("⟲ 重播", false)
+	restart_btn.position = Vector2(118, 736)
+	restart_btn.size = Vector2(92, 30)
+	restart_btn.pressed.connect(func():
+		preview.call("restart")
+		preview.call("set_playing", true)
+		play_btn.text = "⏸ 暂停")
+	panel.add_child(restart_btn)
+
+	var dir_opt := _offset_option([["下", 0], ["左", 1], ["右", 2], ["上", 3]], 0)
+	dir_opt.position = Vector2(224, 736)
+	dir_opt.size = Vector2(84, 30)
+	dir_opt.item_selected.connect(func(i: int):
+		state["direction"] = i
+		preview.call("set_direction", i))
+	panel.add_child(dir_opt)
+	var dir_lbl := _label("方向", 11, C_MUTED)
+	dir_lbl.position = Vector2(224, 718)
+	panel.add_child(dir_lbl)
+
+	var time_label := _label("", 11, C_MUTED)
+	time_label.position = Vector2(320, 744)
+	time_label.size = Vector2(360, 18)
+	panel.add_child(time_label)
+	ui["time_label"] = time_label
+
+	preview.connect("step_changed", func(st: int, total: int):
+		state["step"] = st
+		(ui["time_label"] as Label).text = "步号 %d / %d · t = %d / %d ms" % [
+			st + 1, total + 1, roundi(float(preview.get("time_msec"))), int(preview.call("get_total_msec"))])
+	## 拖武器动作图 → 写偏移（与「偏移预览」同一套 melee_weapon_sprite_step_offsets）
+	preview.connect("weapon_offset_edited", func(m: String, d: int, st: int, v: Vector2):
+		var offset_state: Dictionary = {
+			"mode": "weapon", "char_id": str(state.get("char_id", "")), "direction": d,
+			"step": st, "scope": "step", "second": m == "melee2",
+		}
+		_offset_commit(wd, offset_state, v)
+		(ui["status"] as Label).text = "武器偏移已写入：%s 第%d步 方向%s (%d, %d) · 未保存（Ctrl+S）" % [
+			str(state.get("char_id", "")), st + 1, ["下", "左", "右", "上"][clampi(d, 0, 3)],
+			roundi(v.x), roundi(v.y)])
+
+	var close := _button("关闭", true)
+	close.position = Vector2(986, 796)
+	close.size = Vector2(116, 32)
+	close.pressed.connect(func():
+		overlay.queue_free()
+		_attack_overlay = null
+		_rebuild_inspector())
+	panel.add_child(close)
+
+	## ── 右：序列 / 时长 / 行走图 编辑 ──
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(700, 104)
+	scroll.size = Vector2(400, 680)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.custom_minimum_size = Vector2(scroll.size.x - 22, 0)
+	vb.add_theme_constant_override("separation", 8)
+	scroll.add_child(vb)
+
+	var mode_info := _label("", 12, Color("#9fb58f"))
+	mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(mode_info)
+	ui["mode_info"] = mode_info
+
+	var seq_edit := LineEdit.new()
+	seq_edit.placeholder_text = "角色索引序列，逗号分隔（例：4, 5, 5）"
+	seq_edit.add_theme_font_override("font", _font)
+	seq_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+	vb.add_child(_offset_preview_row("攻击序列", seq_edit))
+	ui["seq_edit"] = seq_edit
+
+	var dur_edit := LineEdit.new()
+	dur_edit.placeholder_text = "每帧时长（秒），逗号分隔（例：0.14, 0.09, 0.17）"
+	dur_edit.add_theme_font_override("font", _font)
+	dur_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+	vb.add_child(_offset_preview_row("每帧时长(秒)", dur_edit))
+	ui["dur_edit"] = dur_edit
+
+	var wt_row := HBoxContainer.new()
+	wt_row.add_theme_constant_override("separation", 4)
+	var wt_label := _label("", 11, C_MUTED)
+	wt_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wt_label.clip_text = true
+	wt_row.add_child(wt_label)
+	var wt_pick := _button("选择…", false)
+	wt_pick.custom_minimum_size = Vector2(62, 26)
+	wt_pick.tooltip_text = "选择武器攻击行走图 weapon_attack_walk_texture（留空 = 攻击时沿用举起武器行走图）"
+	wt_pick.pressed.connect(func():
+		_open_browser(MODE_TEXTURE, wd.weapon_attack_walk_texture.resource_path if wd.weapon_attack_walk_texture != null else "", func(path: String):
+			if path.is_empty():
+				return
+			if not ResourceLoader.exists(path):
+				_toast_show("资源不存在：%s" % path, C_ERR)
+				return
+			wd.weapon_attack_walk_texture = load(path) as Texture2D
+			_dirty = true
+			_update_header()
+			preview.call("reload_from_weapon")
+			_refresh_attack_preview_fields(wd, state, preview, ui)))
+	wt_row.add_child(wt_pick)
+	var wt_clear := _button("清空", false)
+	wt_clear.custom_minimum_size = Vector2(46, 26)
+	wt_clear.tooltip_text = "清空 weapon_attack_walk_texture → 攻击时沿用举起武器行走图"
+	wt_clear.pressed.connect(func():
+		wd.weapon_attack_walk_texture = null
+		_dirty = true
+		_update_header()
+		preview.call("reload_from_weapon")
+		_refresh_attack_preview_fields(wd, state, preview, ui))
+	wt_row.add_child(wt_clear)
+	vb.add_child(_offset_preview_row("攻击行走图", wt_row))
+	ui["wt_label"] = wt_label
+	ui["wt_clear"] = wt_clear
+
+	var reset_note := _label(
+		"· 留空的序列/时长会回退：近战第一击 → attack_*；近战第二击 → 第一击；时长再回退 0.1 秒/帧。\n"
+		+ "· 改「攻击序列 / 每帧时长」后按回车或失焦生效（立刻写入当前武器显式字段）。\n"
+		+ "· 角色侧若在 CharacterData 配了同名攻击行走图，优先于 weapon_attack_walk_texture。\n"
+		+ "· 近战可拖左侧武器动作图改偏移（写 melee_weapon_sprite_step_offsets / 第二击表）。",
+		11, C_MUTED)
+	reset_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reset_note.custom_minimum_size = Vector2(0, 110)
+	vb.add_child(reset_note)
+
+	var save_btn := _button("保存到 .tres", true)
+	save_btn.pressed.connect(func():
+		_save_current(false)
+		(ui["status"] as Label).text = "已保存到 %s" % _selected_path
+		_toast_show("已保存：%s" % _selected_path.get_file(), C_OK))
+	vb.add_child(save_btn)
+
+	var status := _label("", 11, C_MUTED)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(0, 56)
+	vb.add_child(status)
+	ui["status"] = status
+
+	## 字段提交：序列 / 时长写回当前模式的显式字段（并立刻刷新预览）
+	seq_edit.text_submitted.connect(func(_t: String): _attack_commit_seq(wd, state, preview, ui))
+	seq_edit.focus_exited.connect(func(): _attack_commit_seq(wd, state, preview, ui))
+	dur_edit.text_submitted.connect(func(_t: String): _attack_commit_dur(wd, state, preview, ui))
+	dur_edit.focus_exited.connect(func(): _attack_commit_dur(wd, state, preview, ui))
+
+	for m: String in modes:
+		if not tabs.has(m):
+			continue
+		(tabs[m] as Button).pressed.connect(func():
+			state["mode"] = m
+			state["step"] = 0
+			preview.call("set_data", wd, _character_by_id(str(state.get("char_id", cid))), m, int(state.get("direction", 0)))
+			preview.call("restart")
+			_refresh_attack_preview_fields(wd, state, preview, ui))
+
+	preview.call("set_data", wd, _character_by_id(cid), modes[0], 0)
+	_refresh_attack_preview_fields(wd, state, preview, ui)
+
+
+## 刷新攻击动作预览浮层的字段文本/状态（不改武器数据）。
+func _refresh_attack_preview_fields(wd: WeaponData, state: Dictionary, preview: Control, ui: Dictionary) -> void:
+	var mode: String = str(state.get("mode", "melee"))
+	var fields: Dictionary = _attack_fields_for_mode(mode)
+	var cid: String = str(state.get("char_id", ""))
+	var cd: CharacterData = _character_by_id(cid)
+	var seq: Array[int] = _attack_effective_seq(wd, mode)
+	var durs: Array[float] = _attack_effective_durations(wd, mode)
+	var seq_parts: Array[String] = []
+	for v: int in seq:
+		seq_parts.append(str(v))
+	var dur_parts: Array[String] = []
+	for d: float in durs:
+		dur_parts.append(("%.3f" % d).rstrip("0").rstrip("."))
+	if ui.has("seq_edit"):
+		(ui["seq_edit"] as LineEdit).text = ", ".join(seq_parts)
+	if ui.has("dur_edit"):
+		(ui["dur_edit"] as LineEdit).text = ", ".join(dur_parts)
+	if ui.has("mode_info"):
+		var seq_explicit: bool = not (wd.get(str(fields["seq"])) as Array).is_empty()
+		var dur_explicit: bool = not (wd.get(str(fields["dur"])) as Array).is_empty()
+		var total_ms: int = 0
+		for d: float in durs:
+			total_ms += int(round(d * 1000.0))
+		(ui["mode_info"] as Label).text = "%s · %s（%s）\n序列 %d 步 · 共 %d ms\n序列来源：%s  时长来源：%s" % [
+			str(fields["label"]), cd.character_name if cd != null else cid, cid,
+			seq.size(), total_ms,
+			"显式字段 %s" % str(fields["seq"]) if seq_explicit else "回退默认（编辑后写入显式字段）",
+			"显式字段 %s" % str(fields["dur"]) if dur_explicit else "回退默认 0.1s/帧"]
+	if ui.has("wt_label"):
+		var lbl: Label = ui["wt_label"] as Label
+		var eff: Texture2D = wd.get_attack_walk_texture(cd)
+		var w: Texture2D = wd.weapon_attack_walk_texture
+		if eff != null:
+			var nm: String = eff.resource_path.get_file() if not eff.resource_path.is_empty() else "（内嵌纹理）"
+			var src_note: String = "weapon_attack_walk_texture" if (w != null and eff == w) else "角色侧/武器默认（优先）"
+			lbl.text = "%s  [%s]" % [nm, src_note]
+			lbl.tooltip_text = eff.resource_path
+		else:
+			lbl.text = "未设置（攻击时沿用举起武器行走图）"
+			lbl.tooltip_text = ""
+	if ui.has("wt_clear"):
+		(ui["wt_clear"] as Button).disabled = wd.weapon_attack_walk_texture == null
+	if ui.has("slider"):
+		var total_now: int = maxi(1, int(preview.call("get_total_msec")))
+		(ui["slider"] as HSlider).max_value = float(total_now)
+		(ui["slider"] as HSlider).set_value_no_signal(float(int(preview.get("time_msec"))))
+	if ui.has("time_label"):
+		(ui["time_label"] as Label).text = "步号 %d / %d · t = %d / %d ms" % [
+			int(preview.get("step")) + 1, maxi(1, seq.size()),
+			roundi(float(preview.get("time_msec"))), int(preview.call("get_total_msec"))]
+
+
+func _attack_commit_seq(wd: WeaponData, state: Dictionary, preview: Control, ui: Dictionary) -> void:
+	var mode: String = str(state.get("mode", "melee"))
+	var fields: Dictionary = _attack_fields_for_mode(mode)
+	var le: LineEdit = ui.get("seq_edit") as LineEdit
+	if le == null:
+		return
+	var out: Array[int] = []
+	for piece: String in le.text.split(","):
+		var t: String = piece.strip_edges()
+		if t.is_empty():
+			continue
+		if not t.is_valid_int():
+			_toast_show("序列格式不对：%s（逗号分隔的整数）" % t, C_ERR)
+			_refresh_attack_preview_fields(wd, state, preview, ui)
+			return
+		out.append(int(t))
+	if out.is_empty():
+		_toast_show("序列不能为空", C_WARN)
+		_refresh_attack_preview_fields(wd, state, preview, ui)
+		return
+	var prop: String = str(fields["seq"])
+	if out == (wd.get(prop) as Array):
+		return
+	wd.set(prop, out)
+	_dirty = true
+	_update_header()
+	preview.call("reload_from_weapon")
+	_refresh_attack_preview_fields(wd, state, preview, ui)
+	(ui["status"] as Label).text = "已写入 %s（%d 步）· 未保存（Ctrl+S）" % [prop, out.size()]
+
+
+func _attack_commit_dur(wd: WeaponData, state: Dictionary, preview: Control, ui: Dictionary) -> void:
+	var mode: String = str(state.get("mode", "melee"))
+	var fields: Dictionary = _attack_fields_for_mode(mode)
+	var le: LineEdit = ui.get("dur_edit") as LineEdit
+	if le == null:
+		return
+	var out: Array[float] = []
+	for piece: String in le.text.split(","):
+		var t: String = piece.strip_edges()
+		if t.is_empty():
+			continue
+		if not t.is_valid_float() or float(t) <= 0.0:
+			_toast_show("时长格式不对：%s（逗号分隔的正数秒）" % t, C_ERR)
+			_refresh_attack_preview_fields(wd, state, preview, ui)
+			return
+		out.append(float(t))
+	if out.is_empty():
+		_refresh_attack_preview_fields(wd, state, preview, ui)
+		return
+	var prop: String = str(fields["dur"])
+	var old: Array = wd.get(prop) as Array
+	if old.size() == out.size():
+		var same: bool = true
+		for i: int in out.size():
+			if absf(float(old[i]) - out[i]) > 0.0001:
+				same = false
+				break
+		if same:
+			return
+	wd.set(prop, out)
+	_dirty = true
+	_update_header()
+	preview.call("reload_from_weapon")
+	_refresh_attack_preview_fields(wd, state, preview, ui)
+	(ui["status"] as Label).text = "已写入 %s（%d 帧）· 未保存（Ctrl+S）" % [prop, out.size()]

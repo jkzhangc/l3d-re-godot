@@ -15,6 +15,7 @@
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫炎/赤姫炎_attack1.png" id="10_fire1"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左炎/赤姫左炎_attack1.png" id="11_fire2"]
 [ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
+[ext_resource type="Script" path="res://script/showdown_config.gd" id="showdown_cfg"]
 [ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
 [ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫左/赤姫左_attack1.png" id="tex_aka_left1"]
@@ -119,6 +120,17 @@ left = Vector2(4, 32)
 right = Vector2(-4, 32)
 up = Vector2(2, 32)
 
+[sub_resource type="Resource" id="showdown_rp"]
+script = ExtResource("showdown_cfg")
+startup_msec = 800
+hit_interval_msec = 220
+total_msec = 1450
+radius = 122.0
+hit_damage_mults = Array[float]([2.0, 2.0, 2.0, 2.0, 2.0, 4.0])
+knockback = 460.0
+knockback_stun = 0.45
+stun = 0.5
+
 [resource]
 script = ExtResource("1")
 attack_power = 230
@@ -166,6 +178,7 @@ melee_weapon_sprite_attack2_step_offsets = {
 melee_weapon_sprite_charged = ExtResource("10_fire1")
 melee_weapon_sprite_charged_attack2 = ExtResource("11_fire2")
 melee_combo_stages = Array[ExtResource("mc_stage_script")]([SubResource("combo_rp_1"), SubResource("combo_rp_2"), SubResource("combo_rp_3")])
+showdown = SubResource("showdown_rp")
 melee_combo_exceed_damage_mult = 1.0
 melee_combo_exceed_consumes_charge = false
 item_id = "red_princess"

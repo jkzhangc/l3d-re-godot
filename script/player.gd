@@ -704,7 +704,6 @@ func _process(delta: float) -> void:
 			and not network_swallow_locked:
 		try_activate_awaken()
 	_sanitize_facing_lock()
-	_try_sakuya_showdown_attack_input()
 	_try_shove_interrupt()
 
 
@@ -733,16 +732,6 @@ func _process(delta: float) -> void:
 ## 【联机】本函数**只管单机**：联机实体的状态机已被 `_disable_network_state_machine()`
 ##   关掉，推击由 `NetworkWorld._capture_shove_input()` 独立处理（Host 权威结算），
 ##   两条路径互斥，不会双触发。
-## 咲夜搓招前两段（确定键→确定键→推击键 = ショウダウン）：确定键只记录蓄势，
-## 不消费、不打断本次普通攻击（普通/觉醒均可；收尾在推击键，见 `_try_shove_interrupt`）。
-func _try_sakuya_showdown_attack_input() -> void:
-	if network_controlled or _is_dying or _throwable_mode or _sakuya == null:
-		return
-	if not Input.is_action_just_pressed("确定键"):
-		return
-	_sakuya.try_showdown_attack()
-
-
 func _try_shove_interrupt() -> void:
 	if network_controlled or _is_dying:
 		return
@@ -751,8 +740,9 @@ func _try_shove_interrupt() -> void:
 	## 投掷物瞄准中不推（要与投掷/取消键区分开）；空手状态**允许**推击。
 	if _throwable_mode:
 		return
-	## 咲夜搓招收尾（确定键→确定键→推击键 = ショウダウン）：推击键作为连段输入消费（不执行推击）。
-	if _sakuya != null and _sakuya.try_showdown_finish():
+	## 咲夜搓招（原作 X→X→Z 改编）：武器连段第 2 段结束前按推击键 → 预约ショウダウン，
+	## 第 2 段动作结束由服务 update() 直接发动；本次推击键被消费，不执行普通推击。
+	if _sakuya != null and _sakuya.try_buffer_showdown():
 		return
 	## 蓄力中推击 = 取消蓄力，推击本身照常执行。
 	if _sakuya != null:
@@ -2974,12 +2964,12 @@ func sakuya_is_invincible() -> bool:
 	return _sakuya != null and _sakuya.is_invincible()
 
 
-func sakuya_try_showdown_attack() -> bool:
-	return _sakuya != null and _sakuya.try_showdown_attack()
+func sakuya_try_buffer_showdown() -> bool:
+	return _sakuya != null and _sakuya.try_buffer_showdown()
 
 
-func sakuya_try_showdown_finish() -> bool:
-	return _sakuya != null and _sakuya.try_showdown_finish()
+func sakuya_consume_showdown_started() -> bool:
+	return _sakuya != null and _sakuya.consume_showdown_started()
 
 
 func sakuya_try_taunt() -> bool:

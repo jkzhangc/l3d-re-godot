@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
+const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
 
 ## ── 架构定位 ──
 ## 系统：玩家特殊行动（咲夜 / 桜井咲夜 专属机制）｜ 层：服务类（RefCounted，由 player 持有）
@@ -24,6 +25,7 @@ const SFX_SHOWDOWN_B := preload("res://sound/咲夜_ショウダウン２.ogg")
 const SFX_FIRE_CHARGE := preload("res://sound/炎6.ogg")
 const SFX_FIRE_SLASH := preload("res://sound/炎1.ogg")
 const SFX_BLADE := preload("res://sound/剣3.ogg")
+const SFX_WIND := preload("res://sound/風10.ogg")
 const SFX_BATTO := preload("res://sound/抜刀.ogg")
 const SFX_WHIFF := preload("res://sound/回避2.ogg")
 const SFX_IMPACT := preload("res://sound/大地5.ogg")
@@ -50,14 +52,14 @@ const TEX_MAX_BED: Array[Texture2D] = [
 	preload("res://art/WeaponAttack/マキシマムベッド/マキシマムベッド４.png"),
 ]
 
-## ショウダウン：前摇（秒）内被打会取消；之后无敌到收招结束。
-## 普通形态前摇约 0.8s（#449 蓄力 4+4 段 WAIT 0.1）被打可取消；觉醒中不取消。
-## 前 5 段基数 60、第 6 段 120（对照赤姫一段 30 → ×2.0 / ×4.0），觉醒再 ×3。
-const SHOWDOWN_STARTUP_MSEC: int = 800
-const SHOWDOWN_TOTAL_MSEC: int = 1450
-const SHOWDOWN_HIT_COUNT: int = 6
-const SHOWDOWN_HIT_INTERVAL_MSEC: int = 220
-const SHOWDOWN_RADIUS: float = 122.0
+## ショウダウン（搓招连段）：节奏 / 判定 / 逐段倍率全部读当前武器的 `WeaponData.showdown`
+## （SHOWDOWN_CONFIG，物品编辑器「搓招连段」可微调并预览；默认值 = 原作换算：
+##  前摇 800ms（#449 蓄力 4+4 段 WAIT 0.1，普通形态可被受击取消、觉醒中不取消）、
+##  6 段间隔 220ms、前 5 段基数 60、末段 120（对照赤姫一段 30 → ×2.0 / ×4.0）、半径 122px）。
+const SHOWDOWN_DEFAULT_STARTUP_MSEC: int = 800
+const SHOWDOWN_DEFAULT_TOTAL_MSEC: int = 1450
+const SHOWDOWN_DEFAULT_HIT_INTERVAL_MSEC: int = 220
+const SHOWDOWN_DEFAULT_RADIUS: float = 122.0
 ## 原作 #446：MAXBED 666 = 25/50/100，对照赤姫连段一段 30 的比值（觉醒 ×3 另乘）。
 const MAXIMUM_BASE_RATIO: Array[float] = [25.0 / 30.0, 50.0 / 30.0, 100.0 / 30.0]
 ## デビルブリンガー投掷轨迹：前投/背投飞行时间与落点距离。
@@ -84,9 +86,11 @@ var _max_charging: bool = false
 var _max_charge_started_msec: int = 0
 # ── 挑発冷却 ──
 var _taunt_ready_msec: int = 0
-# ── ショウダウン输入序列（X→X→Z）──
-var _combo_step: int = 0
-var _combo_until_msec: int = 0
+# ── ショウダウン（连段第二段结束前按推击 → 第二段结束后直接发动）──
+## 已预约：在武器连段第 2 段动作结束前按下推击键；第 2 段结束时由 update() 直接发动。
+var _showdown_buffered: bool = false
+## Host 联机广播用：已发动但还没通知 NetworkWorld 广播表现。
+var _showdown_started_unannounced: bool = false
 ## 专属近战连段（数据驱动：WeaponData.melee_combo_stages）
 var _slash_stage: int = 0          ## 当前段（1 起，兼容旧测试/日志）
 var _combo_index: int = -1         ## 当前段下标（0 起；-1 = 未在连段中）
@@ -228,6 +232,7 @@ func update(delta: float, allow_input: bool) -> void:
 	_update_throws(now)
 	_update_fx(now)
 	_update_max_beds(now)
+	_update_showdown_buffer(now)
 	# 抓取中：目标钉在面前，等 Z/X 出招；超时/目标消失自动放开
 	if _grab_target != null:
 		if not is_instance_valid(_grab_target) or _grab_target.get("_is_dead") == true \
@@ -263,6 +268,8 @@ func update(delta: float, allow_input: bool) -> void:
 			i += 1
 	if _showdown_in_progress and _pending_hits.is_empty() and now >= _invincible_until_msec:
 		_showdown_in_progress = false
+		## 循环播放的斬击图集（fx_loop）在收招结束时统一清掉。
+		_clear_fx()
 
 
 # ═══════════════════════════════════════
@@ -397,7 +404,7 @@ func _clear_grab_pose() -> void:
 
 func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
 		cols: Array, col_ms: int, follow: bool, offset: Vector2 = Vector2.ZERO,
-		frame_offsets: Array = []) -> void:
+		frame_offsets: Array = [], loop: bool = false) -> void:
 	if sheet == null or cols.is_empty():
 		return
 	var tree: SceneTree = _p.get_tree()
@@ -422,7 +429,7 @@ func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: in
 	_fx_anims.append({
 		"node": sp, "cw": cw, "ch": ch, "row": row, "cols": cols.duplicate(),
 		"col_ms": maxi(1, col_ms), "start": _now(), "follow": follow, "offset": offset,
-		"frame_offsets": frame_offsets.duplicate(),
+		"frame_offsets": frame_offsets.duplicate(), "loop": loop,
 	})
 
 
@@ -438,6 +445,8 @@ func _update_fx(now: int) -> void:
 		var col_ms: int = int(a.get("col_ms", 100))
 		var elapsed: int = now - int(a.get("start", now))
 		var idx: int = mini(int(elapsed / col_ms), maxi(0, cols.size() - 1))
+		if bool(a.get("loop", false)) and not cols.is_empty():
+			idx = int(elapsed / col_ms) % cols.size()
 		var cw: int = int(a.get("cw", 1))
 		var ch: int = int(a.get("ch", 1))
 		node.region_rect = Rect2(int(cols[idx]) * cw, int(a.get("row", 0)) * ch, cw, ch)
@@ -448,7 +457,7 @@ func _update_fx(now: int) -> void:
 			if idx >= 0 and idx < fo.size() and fo[idx] is Vector2:
 				foff = fo[idx] as Vector2
 			node.global_position = _p.global_position + Vector2(0, -16) + foff
-		if elapsed >= col_ms * cols.size():
+		if not bool(a.get("loop", false)) and elapsed >= col_ms * cols.size():
 			node.queue_free()
 			_fx_anims.remove_at(i)
 		else:
@@ -592,7 +601,8 @@ func _throw_grab(front: bool) -> void:
 	_invincible_from_msec = now
 	_invincible_until_msec = maxi(_invincible_until_msec, now + duration + 220)
 	_play(SFX_THROW_B if randf() < 0.25 else SFX_THROW_A)
-	_play(SFX_BLADE)
+	## 原作投掷/连摔是 咲夜_投げ + 風10，没有剣3（之前误播剑音）。
+	_play(SFX_WIND)
 	var tcd: CharacterData = _char()
 	var ttex: Texture2D = TEX_MELEE_SINGLE
 	if tcd != null and tcd.sakuya_throw_pose_texture != null:
@@ -1003,13 +1013,22 @@ func _resolve_combo_walk_texture(wd: WeaponData) -> Texture2D:
 
 
 # ═══════════════════════════════════════
-# ショウダウン（普通/觉醒均可：确定键 → 确定键 → 推击键）
+# ショウダウン（普通/觉醒均可：武器连段第二段结束前按推击 → 第二段结束后直接发动）
+#   对应原作 X→X→Z：前两段メインB 攻击打完后按 メインA 接ショウダウン；
+#   本作三连段共用确定键，故「确定键打到第 2 段后、第 2 段结束前按推击键」作为搓招输入。
 # ═══════════════════════════════════════
+
+func _current_showdown_weapon() -> WeaponData:
+	var st: PlayerState = _state()
+	var wd: WeaponData = _p._weapon_data as WeaponData
+	if wd == null and st != null:
+		wd = st.get_active_weapon()
+	return wd
+
 
 func _can_showdown() -> bool:
 	## 原作 #449：X→X→Z 即可发动，普通形态也能放（觉醒只是伤害 ×3 + 判定更大）。
-	## 本作键位：确定键 ×2（记录，普通攻击照常）→ 推击键收尾（2026-12-31 用户定稿）。
-	## 连段出招中也能接（会取消当前连段/调度命中），蓄力/抓取/投掷飞行/已在ショウダウン中不可。
+	## 蓄力/抓取/投掷飞行/已在ショウダウン中不可。
 	if not is_sakuya() or _p._is_dying:
 		return false
 	if _max_charging or _grab_target != null or _showdown_in_progress or not _pending_throws.is_empty():
@@ -1019,48 +1038,72 @@ func _can_showdown() -> bool:
 		return false
 	if not _p.is_weapon_mode_active():
 		return false
-	var st: PlayerState = _state()
-	if st == null:
+	var wd: WeaponData = _current_showdown_weapon()
+	if wd == null or wd.is_ranged:
 		return false
-	var wd: WeaponData = _p._weapon_data as WeaponData
-	if wd == null:
-		wd = st.get_active_weapon()
-	return wd != null and not wd.is_ranged
+	## 只有配置了 `showdown`（SHOWDOWN_CONFIG）的武器能搓招：レッドクイーン / 赤姫；
+	## 拳、打刀、閻魔刀等未配置的武器不触发（之前任何近战都能蓄势 → 拳击连按也响剣3）。
+	return wd.showdown != null
 
 
-## 确定键（搓招前两段）：只记录蓄势，不消费、不打断本次普通攻击。返回是否记录成功。
-## 1.5 秒内连按两次确定键 → 等推击键收尾。
-func try_showdown_attack() -> bool:
+## 当前武器上的ショウダウン配置；未配置返回 null。
+func _showdown_config() -> SHOWDOWN_CONFIG:
+	var wd: WeaponData = _current_showdown_weapon()
+	return wd.showdown if wd != null else null
+
+
+## 解析ショウダウン时间参数：{startup, interval, total, count, cfg}（毫秒）。
+## 没配（联机纯表现/兜底）时用默认值。total 已兜底覆盖最后一段命中 + 一个段间隔。
+func _showdown_timing(cfg: SHOWDOWN_CONFIG) -> Dictionary:
+	var startup: int = maxi(0, cfg.startup_msec) if cfg != null else SHOWDOWN_DEFAULT_STARTUP_MSEC
+	var interval: int = maxi(1, cfg.hit_interval_msec) if cfg != null else SHOWDOWN_DEFAULT_HIT_INTERVAL_MSEC
+	var count: int = cfg.get_hit_count() if cfg != null else 6
+	var total: int = cfg.get_effective_total_msec() if cfg != null \
+		else maxi(SHOWDOWN_DEFAULT_TOTAL_MSEC, (count - 1) * interval + interval)
+	return {"startup": startup, "interval": interval, "total": total, "count": count}
+
+
+## 推击键（搓招输入）：当前正处在武器连段**第 2 段**且该段尚未结束（含连段窗口内）→
+## 记录预约，返回 true = 本次推击键被消费（不执行普通推击）。第 2 段动作结束时由
+## `_update_showdown_buffer()` 直接发动ショウダウン；输入本身不播音效。
+func try_buffer_showdown() -> bool:
 	if not _can_showdown():
 		return false
+	var wd: WeaponData = _current_showdown_weapon()
+	if _combo_index != 1 or _combo_weapon != wd:
+		return false
 	var now: int = _now()
-	if now <= _combo_until_msec and _combo_step == 1:
-		_combo_step = 2
-		_combo_until_msec = now + 1500
-		_play(SFX_BLADE)
-		print("[咲夜] ショウダウン 蓄势 2/2（再按推击键收尾）")
+	if now > _combo_expire_msec:
+		return false
+	if _showdown_buffered:
 		return true
-	_combo_step = 1
-	_combo_until_msec = now + 1500
-	print("[咲夜] ショウダウン 蓄势 1/2")
+	_showdown_buffered = true
+	print("[咲夜] ショウダウン 予約：第 2 段结束时发动")
 	return true
 
 
-## 推击键（搓招收尾）：已蓄势 2 段则发动ショウダウン并返回 true = 已作为连段输入消费（不执行推击）。
-func try_showdown_finish() -> bool:
+## 每帧检查预约：第 2 段动作结束时间到达（_combo_ready_msec）→ 直接进入ショウダウン。
+func _update_showdown_buffer(now: int) -> void:
+	if not _showdown_buffered:
+		return
 	if not _can_showdown():
-		_combo_step = 0
-		_combo_until_msec = 0
-		return false
-	var now: int = _now()
-	if now <= _combo_until_msec and _combo_step >= 2:
-		_combo_step = 0
-		_combo_until_msec = 0
+		_showdown_buffered = false
+		return
+	var wd: WeaponData = _current_showdown_weapon()
+	if _combo_index != 1 or _combo_weapon != wd:
+		_showdown_buffered = false
+		return
+	if now >= _combo_ready_msec:
+		_showdown_buffered = false
 		_start_showdown()
-		return true
-	_combo_step = 0
-	_combo_until_msec = 0
-	return false
+
+
+## Host 联机：取走「刚发动ショウダウン、还没广播表现」标志（NetworkWorld 每帧轮询）。
+func consume_showdown_started() -> bool:
+	if not _showdown_started_unannounced:
+		return false
+	_showdown_started_unannounced = false
+	return true
 
 
 func _start_showdown() -> void:
@@ -1069,6 +1112,8 @@ func _start_showdown() -> void:
 		return
 	var now: int = _now()
 	## 接在连段出招中时：取消当前连段状态与旧斩击特效，避免残留连段 busy/图集。
+	_showdown_buffered = false
+	_showdown_started_unannounced = true
 	_combo_index = -1
 	_combo_weapon = null
 	_combo_ready_msec = 0
@@ -1084,30 +1129,37 @@ func _start_showdown() -> void:
 	if wd_sd != null:
 		base *= _p.sakuya_get_melee_damage_mult(wd_sd)
 	base *= _p.get_attack_damage_mult()
-	## 原作：前 5 段 666=60（赤姫一段 30 的 2 倍），第 6 段 120（4 倍）。
-	var mults: Array[float] = [2.0, 2.0, 2.0, 2.0, 2.0, 4.0]
+	## 节奏 / 逐段倍率 / 判定全部来自武器配置 `WeaponData.showdown`（SHOWDOWN_CONFIG）。
+	var cfg: SHOWDOWN_CONFIG = _showdown_config()
+	var tm: Dictionary = _showdown_timing(cfg)
+	var startup: int = int(tm["startup"])
+	var interval: int = int(tm["interval"])
+	var count: int = int(tm["count"])
+	var total: int = int(tm["total"])
+	var hit_radius: float = cfg.radius if cfg != null else SHOWDOWN_DEFAULT_RADIUS
 	_showdown_in_progress = true
-	_showdown_startup_until_msec = now + SHOWDOWN_STARTUP_MSEC
-	_invincible_from_msec = now + SHOWDOWN_STARTUP_MSEC
-	_invincible_until_msec = now + SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC
+	_showdown_startup_until_msec = now + startup
+	_invincible_from_msec = now + startup
+	_invincible_until_msec = now + startup + total
 	_busy_until_msec = _invincible_until_msec
 	_pending_hits.clear()
 	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集 + 发动音。
 	## （段数音 SFX_SHOWDOWN_A/B 由下面调度命中的 sound 字段各自触发，避免重复播。）
 	_play_showdown_visuals(false)
-	for i: int in SHOWDOWN_HIT_COUNT:
-		var at: int = now + SHOWDOWN_STARTUP_MSEC + i * SHOWDOWN_HIT_INTERVAL_MSEC
-		var is_last: bool = i == SHOWDOWN_HIT_COUNT - 1
-		var dmg: float = base * mults[i % mults.size()]
+	for i: int in count:
+		var at: int = now + startup + i * interval
+		var is_last: bool = i == count - 1
+		var mult: float = cfg.get_damage_mult(i) if cfg != null else (4.0 if is_last else 2.0)
+		var dmg: float = base * mult
 		_pending_hits.append({
 			"at": at,
 			"damage": dmg,
 			"dir": dir,
-			"radius": SHOWDOWN_RADIUS,
+			"radius": hit_radius,
 			"dot": 0.05,
-			"knockback": 460.0 if is_last else 0.0,
-			"kb_stun": 0.45 if is_last else 0.0,
-			"stun": 0.5,
+			"knockback": (cfg.knockback if cfg != null else 460.0) if is_last else 0.0,
+			"kb_stun": (cfg.knockback_stun if cfg != null else 0.45) if is_last else 0.0,
+			"stun": cfg.stun if cfg != null else 0.5,
 			"element": WeaponData.Element.NONE,
 			"label": "ショウダウン %d段目" % (i + 1),
 			"sound": SFX_SHOWDOWN_A if i == 0 else (SFX_SHOWDOWN_B if i == 3 else null),
@@ -1115,8 +1167,7 @@ func _start_showdown() -> void:
 			"hit_sound": wd_sd.hit_sound if wd_sd != null else null,
 		})
 	print("[咲夜] ショウダウン発動！%d 段連撃（前摇 %dms %s，之后无敌 %dms）" % [
-		SHOWDOWN_HIT_COUNT, SHOWDOWN_STARTUP_MSEC,
-		"觉醒中不可打断" if awakened else "可被受击取消", SHOWDOWN_TOTAL_MSEC])
+		count, startup, "觉醒中不可打断" if awakened else "可被受击取消", total])
 
 
 ## 联机 Client 表现：按 Host 广播重播ショウダウン演出（姿态 + 斩击图集 + 音效）；
@@ -1132,20 +1183,60 @@ func play_showdown_presentation() -> void:
 ## 段数音由 `_pending_hits` 里各段条目的 "sound" 触发。
 func _play_showdown_visuals(schedule_sfx: bool) -> void:
 	var cd: CharacterData = _char()
+	var cfg: SHOWDOWN_CONFIG = _showdown_config()
 	var sd_pose: Texture2D = TEX_MELEE_DUAL
 	if cd != null and cd.sakuya_showdown_pose_texture != null:
 		sd_pose = cd.sakuya_showdown_pose_texture
+	## 配置了 walk_texture 就用配置的（ShowdownConfig「角色攻击动作」可改动作图与序列）。
+	if cfg != null and cfg.walk_texture != null:
+		sd_pose = cfg.walk_texture
 	var sd_sheet: Texture2D = TEX_SHOWDOWN_SWORD
 	if cd != null and cd.sakuya_showdown_fx_sheet != null:
 		sd_sheet = cd.sakuya_showdown_fx_sheet
-	_set_pose("showdown", sd_pose, [6, 7, 7, 3, 3, 0], 140,
-		SHOWDOWN_STARTUP_MSEC + SHOWDOWN_TOTAL_MSEC)
-	_spawn_sheet_fx(sd_sheet, 4, 4, _p._facing,
-		[0, 0, 1, 1, 2, 2, 3, 3], 135, true, Vector2.ZERO)
-	_play(SFX_EXCEED)
+	if cfg != null and cfg.fx_sheet != null:
+		sd_sheet = cfg.fx_sheet
+	var tm: Dictionary = _showdown_timing(cfg)
+	var startup: int = int(tm["startup"])
+	var interval: int = int(tm["interval"])
+	var count: int = int(tm["count"])
+	var total: int = int(tm["total"])
+	## 动作序列 / 每帧时长 / 是否循环 / 图集列行帧与偏移全部来自 ShowdownConfig（缺省 = 旧默认）。
+	var pose_seq: Array[int] = [6, 7, 7, 3, 3, 0]
+	var pose_msec: int = 140
+	var pose_loop: bool = true
+	if cfg != null:
+		if not cfg.char_sequence.is_empty():
+			pose_seq = cfg.char_sequence
+		pose_msec = maxi(1, cfg.char_frame_msec)
+		pose_loop = cfg.char_loop
+	_set_pose("showdown", sd_pose, pose_seq, pose_msec, startup + total, pose_loop)
+	var fx_frames: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3]
+	var fx_ms: int = 135
+	var fx_cols: int = 4
+	var fx_rows: int = 4
+	var fx_loop: bool = false
+	var fx_off: Vector2 = Vector2.ZERO
+	var fx_frame_offs: Array[Vector2] = []
+	if cfg != null:
+		if not cfg.fx_frames.is_empty():
+			fx_frames = cfg.fx_frames
+		fx_ms = maxi(1, cfg.fx_frame_msec)
+		fx_cols = maxi(1, cfg.fx_cols)
+		fx_rows = maxi(1, cfg.fx_rows)
+		fx_loop = cfg.fx_loop
+		fx_off = cfg.fx_offset
+		var char_key: String = cd.get_character_key() if cd != null else ""
+		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing)
+	_spawn_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing,
+		fx_frames, fx_ms, true, fx_off, fx_frame_offs, fx_loop)
+	## 原作 #449：4 段 WAIT 0.1 蓄势（前摇一半）后 SE 咲夜_イクシード + 剣3；前摇满才无敌开砍。
+	## 时长全部跟 SHOWDOWN_CONFIG 走（改前摇/间隔后音效节点自动跟着移动）。
+	_delayed_sfx(SFX_EXCEED, startup / 2)
+	_delayed_sfx(SFX_BLADE, startup / 2)
 	if schedule_sfx:
-		_delayed_sfx(SFX_SHOWDOWN_A, SHOWDOWN_STARTUP_MSEC)
-		_delayed_sfx(SFX_SHOWDOWN_B, SHOWDOWN_STARTUP_MSEC + 3 * SHOWDOWN_HIT_INTERVAL_MSEC)
+		_delayed_sfx(SFX_SHOWDOWN_A, startup)
+		var b_idx: int = clampi(3, 0, maxi(0, count - 1))
+		_delayed_sfx(SFX_SHOWDOWN_B, startup + b_idx * interval)
 
 
 ## 延迟播一次音效（毫秒）；实体已失效/离树则跳过。
@@ -1243,7 +1334,8 @@ func release_maximum() -> bool:
 	var dmg: float = base * mults[clampi(tier - 1, 0, mults.size() - 1)]
 	var now: int = _now()
 	_play(SFX_BATTO)
-	_play(SFX_BLADE)
+	## 原作 MAXBED 释放 SE 是 抜刀 + 風10（不是剣3）。
+	_play(SFX_WIND)
 	_launch_max_bed_waves(cd, tier, dir, dmg, kb[tier - 1], stuns[tier - 1], now, wd_mb)
 	_busy_until_msec = maxi(_busy_until_msec, now + 350)
 	print("[咲夜] マキシマムベッド %d段（蓄力 %.2fs）：剑气前进 %d 格 × %d 道（伤害 %.0f/道）" % [
@@ -1477,6 +1569,8 @@ func reset_transient() -> void:
 	_combo_weapon = null
 	_combo_expire_msec = 0
 	_combo_ready_msec = 0
+	_showdown_buffered = false
+	_showdown_started_unannounced = false
 	_last_combo_cast = {}
 	_max_bed_waves.clear()
 	if is_instance_valid(_grab_target):
@@ -1495,8 +1589,6 @@ func reset_transient() -> void:
 	_busy_until_msec = 0
 	_max_charging = false
 	_max_charge_started_msec = 0
-	_combo_step = 0
-	_combo_until_msec = 0
 	_pending_hits.clear()
 	_showdown_in_progress = false
 	_showdown_startup_until_msec = 0

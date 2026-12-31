@@ -1,5 +1,7 @@
 class_name WeaponData extends ItemData
 
+const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
+
 ## ── 架构定位 ──
 ## 系统：武器数据 ｜ 层：数据（Resource）
 ## 联机：ID/路径白名单，禁止远端传 Resource
@@ -539,6 +541,13 @@ func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vec
 @export var melee_combo_exceed_consumes_charge: bool = true
 ## イクシード层数 > 0 时是否使用各段的 `fx_fire_sheet` 炎图集。
 @export var melee_combo_exceed_fire_fx: bool = true
+
+
+@export_group("搓招连段（ショウダウン：工具「编辑 / 节奏预览」）")
+## 搓招连段配置（前摇 / 段间隔 / 收招时长 / 半径 / 逐段伤害倍率 / 击退）；
+## 留空 = 本武器不能搓招。输入：武器连段第 2 段结束前按推击键 → 第 2 段结束时发动本连段。
+## 在物品编辑器本字段的「编辑 / 节奏预览」里微调，带时间轴与动作图集预览。
+@export var showdown: SHOWDOWN_CONFIG = null
 
 
 @export_group("近战推击")

@@ -8,7 +8,7 @@ extends Node
 ##   ⑤ ウィルス活性化：TP 持续消耗、格斗 ×3、被伤 ×0.5、回血
 ##   ⑥ ハイキック反击：前方超推 + TP +2
 ##   ⑦ デビルブリンガー：抓取 → 前投/背投，动作中无敌
-##   ⑧ ショウダウン：确定×2→推击键，前摇可打断，之后无敌多段
+##   ⑧ ショウダウン：连段第 2 段结束前按推击预约 → 第 2 段结束直接发动，前摇可打断，之后无敌多段
 ##   ⑨ マキシマムベッド：长按三段蓄力，消耗 5 TP 放冲击波
 ##   ⑩ 二刀流：打刀伤害 ×1.25
 ## 用法：godot --headless --path . res://tools/sakuya_kit_check.tscn
@@ -19,6 +19,7 @@ const RED_QUEEN_PATH := "res://object/weapon_red_queen.tres"
 const UCHI_PATH := "res://object/weapon_uchigatana.tres"
 const WHITELIST := preload("res://script/network_whitelist.gd")
 const CATALOG := preload("res://script/item_catalog_data.gd")
+const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
 
 var _fail: int = 0
 
@@ -73,6 +74,23 @@ func _make_enemy(pos: Vector2, hp: float = 1000.0) -> FakeEnemy:
 	e.add_to_group("enemy")
 	add_child(e)
 	return e
+
+
+## 让咲夜进入武器连段第 2 段（出招中，尚未结束）：段1 → 快进 → 段2。
+func _enter_combo_stage2(pl: Node, svc: RefCounted, wd: WeaponData) -> void:
+	svc.call("reset_transient")
+	pl.call("sakuya_try_red_slash", wd)
+	svc.set("_combo_ready_msec", 0)
+	(svc.get("_pending_hits") as Array).clear()
+	pl.call("sakuya_try_red_slash", wd)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.set("_busy_until_msec", 0)
+
+
+## 快进到第 2 段结束并驱动一次服务 update。
+func _finish_combo_stage2(svc: RefCounted) -> void:
+	svc.set("_combo_ready_msec", Time.get_ticks_msec() - 1)
+	svc.call("update", 0.0, false)
 
 
 func _ready() -> void:
@@ -319,7 +337,7 @@ func _ready() -> void:
 	var none: bool = bool(player.call("sakuya_start_devil_bringer", skill))
 	_check("无目标不进入抓取", none, false)
 
-	print("=== 10) ショウダウン（确定→确定→推击） ===")
+	print("=== 10) ショウダウン（连段第 2 段结束前按推击 → 第 2 段结束直接发动） ===")
 	pst.current_tp = 100
 	pst.sakuya_exceed_charges = 0
 	## 清掉上一段投掷收招的短暂锁定（测试不等待真实时间）
@@ -333,18 +351,23 @@ func _ready() -> void:
 	player.set("current_hp", 150.0)
 	pst.current_hp = 150.0
 	var dummy: FakeEnemy = _make_enemy(Vector2(50, 0), 2000.0)
-	_check("第一段确定键 = 记录蓄势 1/2（不消费）", bool(player.call("sakuya_try_showdown_attack")), true)
-	_check("第二段确定键 = 记录蓄势 2/2", bool(player.call("sakuya_try_showdown_attack")), true)
-	_check("推击键收尾 → 发动", bool(player.call("sakuya_try_showdown_finish")), true)
+	player.call("update_facing", Vector2.RIGHT)
+	_enter_combo_stage2(player, svc, rp)
+	_check("第 2 段出招中（阶段 2）", int(svc.get("_slash_stage")), 2)
+	_check("第 2 段结束前按推击 → 预约成功（消费推击键）", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_check("预约后尚未立刻发动（等第 2 段结束）", bool(svc.get("_showdown_in_progress")), false)
+	_finish_combo_stage2(svc)
+	_check("第 2 段结束 → 直接发动ショウダウン", bool(svc.get("_showdown_in_progress")), true)
 	_check("进入动作锁定", bool(player.call("sakuya_is_busy")), true)
 	## 前摇期间未无敌、受击取消
 	_check("前摇未无敌", bool(player.call("sakuya_is_invincible")), false)
 	svc.call("on_incoming_hit")
 	_check("觉醒中前摇受击不取消（锁定保持）", bool(player.call("sakuya_is_busy")), true)
 	## 再发动并推进到无敌帧
-	player.call("sakuya_try_showdown_attack")
-	player.call("sakuya_try_showdown_attack")
-	player.call("sakuya_try_showdown_finish")
+	_enter_combo_stage2(player, svc, rp)
+	_check("再次预约（觉醒）", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	_check("再次发动成功", bool(svc.get("_showdown_in_progress")), true)
 	svc.set("_showdown_startup_until_msec", Time.get_ticks_msec() - 1)
 	svc.set("_invincible_from_msec", Time.get_ticks_msec() - 1)
 	_check("发动后无敌", bool(player.call("sakuya_is_invincible")), true)
@@ -364,6 +387,87 @@ func _ready() -> void:
 	player.call("deactivate_awaken")
 	svc.call("update", 0.0, false)
 	_check("ショウダウン后还原红后", pst.get_active_weapon() == rq, true)
+
+	print("=== 10.2) 搓招连段数据驱动（WeaponData.showdown / ShowdownConfig） ===")
+	var rq_cfg: Resource = rq.showdown
+	var fists_data: WeaponData = load("res://object/player_fists.tres") as WeaponData
+	_check("红后已配置搓招连段", rq_cfg != null, true)
+	_check("赤姫已配置搓招连段", rp.showdown != null, true)
+	_check("拳未配置搓招连段", fists_data.showdown == null, true)
+	if rq_cfg != null:
+		_check("默认前摇 800ms / 间隔 220ms / 6 段 / 收招 1450ms / 半径 122",
+			"%d,%d,%d,%d,%d" % [int(rq_cfg.get("startup_msec")), int(rq_cfg.get("hit_interval_msec")),
+			int(rq_cfg.call("get_hit_count")), int(rq_cfg.get("total_msec")), roundi(float(rq_cfg.get("radius")))],
+			"800,220,6,1450,122")
+	var custom_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	custom_cfg.startup_msec = 300
+	custom_cfg.hit_interval_msec = 100
+	custom_cfg.total_msec = 200  ## 小于「最后命中 + 间隔」(300) → 兜底 300
+	custom_cfg.radius = 80.0
+	var custom_mults: Array[float] = [1.0, 2.0, 3.0]
+	custom_cfg.hit_damage_mults = custom_mults
+	custom_cfg.char_sequence = [3, 4] as Array[int]
+	custom_cfg.char_frame_msec = 90
+	custom_cfg.fx_frames = [0, 1] as Array[int]
+	custom_cfg.fx_frame_msec = 50
+	custom_cfg.fx_loop = true
+	custom_cfg.fx_offset = Vector2(5, 6)
+	_check("收招时长不足时自动兜底为 最后命中 + 一个间隔 = 300", custom_cfg.get_effective_total_msec(), 300)
+	_check("整段时长 = 前摇 300 + 收招 300 = 600", custom_cfg.get_full_duration_msec(), 600)
+	rq.showdown = custom_cfg
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	_check("改配置后仍可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	_check("表现配置：角色动作序列来自配置 [3,4]", str(svc.get("_pose_seq")), str([3, 4]))
+	_check("表现配置：角色动作每帧 90ms", int(svc.get("_pose_frame_ms")), 90)
+	_check("表现配置：角色动作循环 = 配置", bool(svc.get("_pose_loop")), true)
+	var sd_fx_anims: Array = svc.get("_fx_anims")
+	_check("表现配置：斩击图集已生成", sd_fx_anims.size(), 1)
+	if sd_fx_anims.size() > 0:
+		var fa: Dictionary = sd_fx_anims[0] as Dictionary
+		_check("表现配置：图集列序列来自配置 [0,1]", str(fa.get("cols")), str([0, 1]))
+		_check("表现配置：图集每帧 50ms", int(fa.get("col_ms")), 50)
+		_check("表现配置：图集循环开关来自配置", bool(fa.get("loop")), true)
+	var ch_hits: Array = svc.get("_pending_hits")
+	_check("改配置后按配置段数调度（3 段）", ch_hits.size(), 3)
+	if ch_hits.size() >= 3:
+		var now_ms: int = Time.get_ticks_msec()
+		var h0: Dictionary = ch_hits[0] as Dictionary
+		var h1: Dictionary = ch_hits[1] as Dictionary
+		var h2: Dictionary = ch_hits[2] as Dictionary
+		_check("第 1 段命中时刻 ≈ 前摇 300ms", int(h0["at"]) - now_ms >= 250 and int(h0["at"]) - now_ms <= 340, true)
+		_check("第 2/3 段间隔 = 100ms", int(h1["at"]) - int(h0["at"]) == 100 and int(h2["at"]) - int(h1["at"]) == 100, true)
+		_check("命中半径来自配置 = 80", float(h0["radius"]), 80.0)
+		_check_range("第 1 段伤害 = 武器 170 × 倍率 1.0", float(h0["damage"]), 169.5, 170.5)
+		_check_range("第 3 段伤害 = 武器 170 × 倍率 3.0", float(h2["damage"]), 509.5, 510.5)
+		_check("末段带击退、前两段无", float(h0["knockback"]) == 0.0 and float(h2["knockback"]) > 0.0, true)
+	_check("无敌区间按配置延长（前摇 300 + 收招 300 ≈ 600ms）",
+		int(svc.get("_invincible_until_msec")) - Time.get_ticks_msec() >= 540
+		and int(svc.get("_invincible_until_msec")) - Time.get_ticks_msec() <= 640, true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+	rq.showdown = rq_cfg
+
+	print("=== 10.5) ショウダウン输入边界（只认第 2 段推击预约；第 1 段/拳/打刀不触发） ===")
+	player.call("enter_weapon_mode", rq)
+	pst.active_weapon_slot = "secondary"
+	svc.call("reset_transient")
+	_check("不在连段中按推击 → 不预约", bool(player.call("sakuya_try_buffer_showdown")), false)
+	_check("第 1 段出招中按推击 → 不预约", bool(player.call("sakuya_try_red_slash", rq))
+		and not bool(player.call("sakuya_try_buffer_showdown")), true)
+	_enter_combo_stage2(player, svc, rq)
+	_check("第 2 段出招中按推击 → 预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_check("重复按推击仍为已预约（幂等）", bool(player.call("sakuya_try_buffer_showdown")), true)
+	svc.call("reset_transient")
+	var fists_w: WeaponData = load("res://object/player_fists.tres") as WeaponData
+	player.call("enter_weapon_mode", fists_w)
+	_check("拳（空手）不能预约ショウダウン", bool(player.call("sakuya_try_buffer_showdown")), false)
+	player.call("enter_weapon_mode", uchi)
+	_check("打刀不能预约ショウダウン", bool(player.call("sakuya_try_buffer_showdown")), false)
+	player.call("enter_weapon_mode", rq)
+	pst.active_weapon_slot = "secondary"
+	svc.call("reset_transient")
 
 	print("=== 11) マキシマムベッド ===")
 	player.call("enter_weapon_mode", rq)
@@ -406,17 +510,20 @@ func _ready() -> void:
 	pst.active_weapon_slot = "secondary"
 	_check("切回第二格 = レッドクイーン", pst.get_active_weapon() == rq, true)
 
-	print("=== 12) 无觉醒：MAXBED 不可蓄力，ショウダウン可发动（确定→确定→推击，不要求觉醒） ===")
+	print("=== 12) 无觉醒：MAXBED 不可蓄力，ショウダウン可发动（第 2 段推击预约，不要求觉醒） ===")
 	_check("未觉醒不可蓄力", bool(player.call("sakuya_can_maximum", rq)), false)
 	player.call("enter_weapon_mode", rq)
-	_check("普通形态第一段确定键记录", bool(player.call("sakuya_try_showdown_attack")), true)
-	_check("普通形态第二段确定键记录", bool(player.call("sakuya_try_showdown_attack")), true)
-	_check("普通形态推击键可发动", bool(player.call("sakuya_try_showdown_finish")), true)
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	_check("普通形态第 2 段结束前按推击 → 预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	_check("普通形态第 2 段结束 → 发动", bool(svc.get("_showdown_in_progress")), true)
 	svc.call("on_incoming_hit")
 	_check("普通形态前摇可被受击取消", bool(player.call("sakuya_is_busy")), false)
 	svc.set("_busy_until_msec", 0)
 	svc.set("_invincible_until_msec", 0)
 	svc.set("_invincible_from_msec", 0)
+	svc.call("reset_transient")
 
 	print("=== 12.5) 角色默认推击动作序列（CharacterData 优先于武器）+ 联机ショウダウン表现 ===")
 	_check("咲夜默认推击序列 = [7,7]", str(cd.shove_char_sequence), str([7, 7]))

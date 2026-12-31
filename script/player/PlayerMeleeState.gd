@@ -159,8 +159,8 @@ func process_update(delta: float) -> void:
 			## 推击键的读取已上移到 `Player._try_shove_interrupt()`（2026-10-03）：
 			## 推击要能打断**任何**武器状态（攻击中/换弹中…），收敛为 Player 层唯一入口。
 			## 详见 player.gd 的 `_try_shove_interrupt` 注释。
-			## 咲夜ショウダウン（确定键→确定键→推击键）：前两段确定键在 Player 层轮询记录，
-			## 收尾在推击键（`_try_shove_interrupt`）；这里不再拦截确定键。
+			## 咲夜ショウダウン：现在改为「连段第 2 段结束前按推击键 → 第 2 段结束直接发动」，
+			## 输入在 Player._try_shove_interrupt，发动在 player_sakuya_service._update_showdown_buffer。
 			## 咲夜：觉醒中且当前是第一格（閻魔刀マキシマム）→ 长按确定键 = マキシマムベッド蓄力
 			## （必须在普通攻击判定之前；按下即进入蓄力，松开由上面的锁定分支放出/取消）。
 			if character.has_method("sakuya_can_maximum") and character.sakuya_can_maximum(_wd):

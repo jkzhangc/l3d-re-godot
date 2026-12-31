@@ -610,6 +610,7 @@ func _physics_process(delta: float) -> void:
 	if net.is_host:
 		_capture_host_input(inputs_frozen)
 		_simulate_host_players(delta)
+		_poll_host_showdown_broadcasts()
 		## buff 显示同步（2026-11-09）：集合变化才发，倒计时由 Client 本地递减。
 		_sync_host_buffs()
 		# Host 权威推进顺序：先 reconcile 倒地表现与流血（可能把玩家转成真死亡），
@@ -1525,13 +1526,6 @@ func _capture_sa_input() -> void:
 
 func _capture_fire_input() -> void:
 	var local_id := int(net.my_peer_id)
-	## 咲夜搓招前两段（确定键→确定键→推击键 = ショウダウン）：按下确定键时记录蓄势。
-	## 只记录、不拦截本次普通攻击请求；真正发动在推击键（`_try_host_shove` 开头收尾）。
-	if Input.is_action_just_pressed("确定键"):
-		if net.is_host:
-			_try_host_sakuya_showdown_attack(local_id)
-		elif _client_ready_to_send():
-			showdown_attack_request.rpc_id(1)
 	var entry: Dictionary = _players.get(local_id, {})
 	var state := entry.get("state") as PlayerState
 	var weapon: WeaponData = state.get_active_weapon() if state else null
@@ -2289,16 +2283,6 @@ func _get_network_reload_duration(wd: WeaponData, load_count: int) -> float:
 	return maxf(0.1, duration)
 
 
-## Host 权威：记录咲夜搓招前两段（确定键）的蓄势（只记录输入，不消费普通攻击、不改状态）。
-func _try_host_sakuya_showdown_attack(peer_id: int) -> void:
-	if not net.is_host or _host_finale_actions_blocked() or not _players.has(peer_id):
-		return
-	var node := _player_node(_players[peer_id])
-	if not is_instance_valid(node) or not node.has_method("sakuya_try_showdown_attack"):
-		return
-	node.call("sakuya_try_showdown_attack")
-
-
 ## Host 权威推击：客户端只发送一次意图；命中查询、击退和疲劳均只在 Host 执行。
 func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	if not net.is_host or not _players.has(peer_id):
@@ -2307,11 +2291,10 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	var node := _player_node(entry)
 	if not is_instance_valid(node):
 		return
-	## 咲夜搓招收尾（确定键→确定键→推击键 = ショウダウン）：先于推击校验（疲劳/忙碌也能发动，
-	## 与单机 `_try_shove_interrupt` 同序）；发动成功 → 消费本次推击并广播表现给 Client。
-	if not _host_finale_actions_blocked() and node.has_method("sakuya_try_showdown_finish") \
-			and bool(node.call("sakuya_try_showdown_finish")):
-		_broadcast_showdown_presentation(peer_id)
+	## 咲夜搓招（原作 X→X→Z 改编）：武器连段第 2 段结束前按推击 → 预约ショウダウン（消费本次推击）。
+	## Host 权威实体的服务 update() 会在第 2 段结束时直接发动，再由 _poll_host_showdown_broadcasts 广播。
+	if not _host_finale_actions_blocked() and node.has_method("sakuya_try_buffer_showdown") \
+			and bool(node.call("sakuya_try_buffer_showdown")):
 		return
 	if _is_host_combat_busy(peer_id, true):
 		return
@@ -2339,6 +2322,18 @@ func _try_host_shove(peer_id: int, claimed_position: Variant = null) -> void:
 	print("[NetworkWorld] HOST_SHOVE peer=%d weapon=%s" % [peer_id, wd.item_id])
 
 
+## Host 每帧轮询各权威玩家：服务侧刚发动ショウダウン（连段第 2 段结束预约触发）→ 广播表现给 Client。
+func _poll_host_showdown_broadcasts() -> void:
+	if not net.is_host:
+		return
+	for key: Variant in _players.keys():
+		var peer_id := int(key)
+		var node := _player_node(_players[peer_id])
+		if is_instance_valid(node) and node.has_method("sakuya_consume_showdown_started") \
+				and bool(node.call("sakuya_consume_showdown_started")):
+			_broadcast_showdown_presentation(peer_id)
+
+
 ## Host 确认发动ショウダウン后：广播给 Client 重播同一套演出（纯表现，不结算伤害/无敌）。
 func _broadcast_showdown_presentation(peer_id: int) -> void:
 	_send_to_ready_clients(&"showdown_presentation", [peer_id])
@@ -2353,16 +2348,6 @@ func showdown_presentation(peer_id: int) -> void:
 	if is_instance_valid(node) and node.has_method("play_network_showdown_presentation"):
 		node.call("play_network_showdown_presentation")
 	print("[NetworkWorld] CLIENT_SHOWDOWN peer=%d" % peer_id)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func showdown_attack_request() -> void:
-	if not net.is_host:
-		return
-	var sender := multiplayer.get_remote_sender_id()
-	if sender <= 1 or not _players.has(sender):
-		return
-	_try_host_sakuya_showdown_attack(sender)
 
 
 func _schedule_host_shove_hit(node: CharacterBody2D, wd: WeaponData, facing: Vector2) -> void:
