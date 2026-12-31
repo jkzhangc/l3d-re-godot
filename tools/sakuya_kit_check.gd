@@ -732,6 +732,23 @@ func _ready() -> void:
 	svc.call("_update_pose", Time.get_ticks_msec())
 	_check("段3 走过 250ms 停在末帧 5（不会回到首帧 4 重播）", int(player.get("_special_anim_char_idx")), 5)
 	svc.call("reset_transient")
+	## 单段专用行走图 walk_texture：设了用本段专用，留空沿用原解析链
+	var save_walk: Texture2D = st_rq.walk_texture
+	var alt_tex: Texture2D = load("res://art/Characters/咲夜セット挑発.png")
+	pst.active_weapon_slot = "secondary"
+	player.set("_facing", 0)
+	st_rq.walk_texture = null
+	_check("未设 walk_texture 出斩", bool(player.call("sakuya_try_red_slash", rq)), true)
+	_check("未设 walk_texture → 沿用角色/武器默认行走图",
+		svc.get("_pose_tex") == svc.call("_resolve_combo_walk_texture", rq), true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+	st_rq.walk_texture = alt_tex
+	_check("设了 walk_texture 出斩", bool(player.call("sakuya_try_red_slash", rq)), true)
+	_check("walk_texture 生效：本段动作改用专用行走图", svc.get("_pose_tex") == alt_tex, true)
+	st_rq.walk_texture = save_walk
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
 	st_rq.fx_step_offsets = save_step
 	st_rq.fx_char_offsets = save_char
 	(svc.get("_pending_hits") as Array).clear()

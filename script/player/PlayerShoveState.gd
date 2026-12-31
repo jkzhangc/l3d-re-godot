@@ -94,6 +94,14 @@ func process_update(delta: float) -> void:
 
 	_update_debug_region()
 
+	## 咲夜搓招（推击→推击→确定键 = ショウダウン）：推击动画中按确定键也能收尾，
+	## 否则第三键落在推击状态里会被静默吞掉，必须等动画播完才按得上。
+	if not _return_state.is_empty() and Input.is_action_just_pressed("确定键") \
+			and character.has_method("sakuya_try_showdown_finish") \
+			and character.sakuya_try_showdown_finish():
+		_finish()
+		return
+
 	_timer -= delta
 	if _timer <= 0.0:
 		_seq_idx += 1

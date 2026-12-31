@@ -2063,6 +2063,42 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 	ui["step_opt"] = step_opt
 	vb.add_child(_offset_preview_row("攻击步号", step_opt))
 
+	## 角色行走图（可选）：不设 → 沿用原来的解析链（角色 weapon_walk_textures[武器状态名] → 武器 weapon_walk_texture）。
+	var wt_box := HBoxContainer.new()
+	wt_box.add_theme_constant_override("separation", 6)
+	var wt_pick := _button("选择…", false)
+	wt_pick.custom_minimum_size = Vector2(62, 26)
+	wt_pick.tooltip_text = "选择本段专用角色行走图（只影响本段动作帧）；留空 = 跟随角色/武器默认"
+	wt_pick.pressed.connect(func():
+		var cur: String = stage.walk_texture.resource_path if stage.walk_texture != null else ""
+		_open_browser(MODE_TEXTURE, cur, func(path: String):
+			if path.is_empty():
+				return
+			if not ResourceLoader.exists(path):
+				_toast_show("资源不存在：%s" % path, C_ERR)
+				return
+			stage.walk_texture = load(path) as Texture2D
+			_dirty = true
+			_update_header()
+			_combo_preview_refresh(wd, stage, index, state, preview, ui, true)))
+	wt_box.add_child(wt_pick)
+	var wt_clear := _button("清空", false)
+	wt_clear.custom_minimum_size = Vector2(46, 26)
+	wt_clear.tooltip_text = "清空本段专用行走图 → 回退角色/武器默认行走图"
+	wt_clear.pressed.connect(func():
+		stage.walk_texture = null
+		_dirty = true
+		_update_header()
+		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+	wt_box.add_child(wt_clear)
+	var wt_lbl := _label("", 10, C_MUTED)
+	wt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wt_lbl.clip_text = true
+	wt_box.add_child(wt_lbl)
+	vb.add_child(_offset_preview_row("角色行走图", wt_box))
+	ui["walk_tex_label"] = wt_lbl
+	ui["walk_tex_clear"] = wt_clear
+
 	## 炎图集素材（与偏移预览的「第二击素材」同位）：勾上 = 预览/编辑 fx_fire_sheet。
 	var fire_box := HBoxContainer.new()
 	fire_box.add_theme_constant_override("separation", 8)
@@ -2151,7 +2187,7 @@ func _open_combo_preview(stage: MeleeComboStage, index: int, p_use_fire: bool = 
 		+ "· 偏移按 角色 × 步号 × 方向 存：键 `角色:步号`（如 sakuya:0），\n"
 		+ "　`*:步号` 可让所有角色共用；关掉「按步号分别设置」写角色基线 fx_char_offsets。\n"
 		+ "· 都没有时回退旧的 fx_frame_offsets[步号] → fx_offset；拖动即写入当前层。\n"
-		+ "· cols / rows / fx_frames / 时长 / 行走图 在单段面板改；Ctrl+S 保存。",
+		+ "· cols / rows / fx_frames / 时长 在单段面板改；角色行走图可在右侧「选择…」（留空 = 跟随默认）；Ctrl+S 保存。",
 		11, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(0, 118)
@@ -2261,6 +2297,16 @@ func _combo_preview_refresh(wd: WeaponData, stage: MeleeComboStage, stage_index:
 			sop.add_item("第%d步  idx=%d  图集列%d%s" % [i + 1, ci, col, "  ✓" if has_entry else ""], i)
 		if sop.item_count > 0:
 			sop.select(clampi(step, 0, sop.item_count - 1))
+	if ui.has("walk_tex_label"):
+		var wtl: Label = ui["walk_tex_label"] as Label
+		if stage.walk_texture != null:
+			wtl.text = stage.walk_texture.resource_path.get_file() if not stage.walk_texture.resource_path.is_empty() else "（内嵌纹理）"
+			wtl.tooltip_text = stage.walk_texture.resource_path
+		else:
+			wtl.text = "未设置（跟随角色/武器默认）"
+			wtl.tooltip_text = "留空回退：角色 weapon_walk_textures[武器状态名] → 武器 weapon_walk_texture"
+	if ui.has("walk_tex_clear"):
+		(ui["walk_tex_clear"] as Button).disabled = stage.walk_texture == null
 	if ui.has("fire_check"):
 		var fc: CheckBox = ui["fire_check"] as CheckBox
 		fc.set_pressed_no_signal(fire)

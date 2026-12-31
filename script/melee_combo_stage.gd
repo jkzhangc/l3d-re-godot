@@ -33,12 +33,12 @@ extends Resource
 @export var stun: float = 0.35
 
 @export_group("角色动作（行走图）")
+## 本段专用角色行走图（可选）：留空则回退「角色 weapon_walk_textures[武器状态名] → 武器 weapon_walk_texture」。
+@export var walk_texture: Texture2D = null
 ## 本段角色动作序列：实际行走图（见 walk_texture / 角色 weapon_walk_textures）上的 char_idx 序列。
 @export var char_sequence: Array[int] = []
 ## 角色动作每帧时长（毫秒）。
 @export var char_frame_msec: int = 90
-## 可选：本段专用角色行走图；留空则回退「角色 weapon_walk_textures[武器状态名] → 武器 weapon_walk_texture」。
-@export var walk_texture: Texture2D = null
 
 @export_group("斩击图集表现")
 ## 本段斩击图集（3 列 × 4 行 / 或 4 列 × 4 行，由 fx_cols / fx_rows 指定）。
