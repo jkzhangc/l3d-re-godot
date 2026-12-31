@@ -11,6 +11,7 @@
 [ext_resource type="AudioStream" path="res://sound/抜刀.ogg" id="snd_batto"]
 [ext_resource type="AudioStream" path="res://sound/剣3.ogg" id="snd_blade"]
 [ext_resource type="AudioStream" path="res://sound/炎1.ogg" id="snd_fire1"]
+[ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
 [ext_resource type="Texture2D" path="res://art/Ui/装備アイコンレッドクイーンW.png" id="4"]
 [ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
@@ -72,7 +73,7 @@ damage_mult = 1.5
 range_cells = Vector2i(3, 2)
 startup_msec = 100
 total_msec = 300
-chain_window_msec = 400
+chain_window_msec = 100
 char_sequence = Array[int]([4, 5])
 char_frame_msec = 95
 fx_sheet = ExtResource("tex_nsword1")
@@ -81,7 +82,7 @@ fx_cols = 3
 fx_rows = 4
 fx_frames = Array[int]([0, 1, 2])
 fx_frame_msec = 55
-attack_sfx = ExtResource("snd_batto")
+attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
 stun = 0.35
 [sub_resource type="Resource" id="combo_rp_2"]
@@ -90,7 +91,7 @@ damage_mult = 1.0
 range_cells = Vector2i(3, 2)
 startup_msec = 100
 total_msec = 300
-chain_window_msec = 400
+chain_window_msec = 100
 char_sequence = Array[int]([4, 5])
 char_frame_msec = 95
 fx_sheet = ExtResource("tex_aka_left1")
@@ -108,7 +109,7 @@ damage_mult = 3.0
 range_cells = Vector2i(3, 2)
 startup_msec = 200
 total_msec = 620
-chain_window_msec = 400
+chain_window_msec = 100
 char_sequence = Array[int]([6, 7, 3, 1])
 char_frame_msec = 150
 fx_sheet = ExtResource("tex_rp_sd")
@@ -117,7 +118,7 @@ fx_cols = 4
 fx_rows = 4
 fx_frames = Array[int]([0, 1, 2, 3])
 fx_frame_msec = 90
-attack_sfx = ExtResource("snd_batto")
+attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
 knockback = 460.0
 knockback_stun = 0.45
@@ -125,7 +126,7 @@ stun = 0.5
 
 [resource]
 script = ExtResource("1")
-attack_power = 78
+attack_power = 230
 attack_speed = 1.25
 weapon_state_name = "RedPrincess"
 weapon_walk_texture = ExtResource("2")
@@ -138,7 +139,7 @@ attack_sound = ExtResource("5")
 empty_fire_sound = ExtResource("5")
 raise_sound = ExtResource("9_y6n5v")
 lower_sound = ExtResource("9_y6n5v")
-hit_sound = ExtResource("6")
+hit_sound = ExtResource("snd_kiru8")
 hit_effect_anim = ExtResource("7")
 melee_weapon_sprite = ExtResource("7_2nkj4")
 melee_weapon_sprite_seq_cols = {

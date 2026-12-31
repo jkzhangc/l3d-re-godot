@@ -444,6 +444,7 @@ func _update_sakuya_awaken_icons(state: PlayerState) -> void:
 		var t2: Texture2D = SAKUYA_ICONS_RQ_W[charges]
 		secondary_icon.texture = t2
 		secondary_icon.size = t2.get_size()
+		secondary_icon.visible = true
 
 
 func _update_weapons() -> void:
@@ -452,9 +453,13 @@ func _update_weapons() -> void:
 		_update_sakuya_awaken_icons(state)
 		return
 	if _last_sakuya_icon_sig != "":
+		## 退出觉醒专属图标：必须强制刷新一次 —— 第一格空槽时 primary 为 null，
+		## 而 _last_primary_weapon 刚被清成 null，脏检查 `primary != null` 会判"没变"，
+		## 导致第一格残留 閻魔刀マキシマム 图标（用户实测「形态切回来后右边武器没切回来」）。
 		_last_sakuya_icon_sig = ""
 		_last_primary_weapon = null
 		_last_secondary_weapon = null
+		_force_refresh = true
 	var primary: WeaponData = state.get_combat_weapon("primary")
 	var secondary: WeaponData = state.get_combat_weapon("secondary")
 	## 图标脏检查：只有"当前武器对象变化"才重赋 texture/size（武器引用不变 → 图标必不变）。

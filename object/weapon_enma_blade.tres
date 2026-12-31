@@ -1,15 +1,18 @@
 [gd_resource type="Resource" script_class="WeaponData" format=3]
 
 [ext_resource type="Script" path="res://script/weapon_data.gd" id="1"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="2"]
+[ext_resource type="Script" path="res://script/bullet_data.gd" id="2_gx3kl"]
 [ext_resource type="Texture2D" path="res://art/Ui/装備アイコン閻魔刀マキシマム.png" id="4"]
 [ext_resource type="AudioStream" path="res://sound/回避2.ogg" id="5"]
 [ext_resource type="AudioStream" path="res://sound/(効果音)打撃3.ogg" id="6"]
+[ext_resource type="AudioStream" path="res://sound/斬る8.ogg" id="snd_kiru8"]
 [ext_resource type="PackedScene" path="res://anim/anim_effect_hit.tscn" id="7"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/閻魔刀刃(咲夜)/閻魔刀刃(咲夜)_attack1.png" id="7_enma"]
+[ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="7_toxci"]
 [ext_resource type="Texture2D" path="res://art/Weapon/A武器セット５.png" id="8"]
 [ext_resource type="Script" path="res://script/weapon_effect_offsets.gd" id="8_y6n5v"]
 [ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット居合い1.png" id="12_bgfmt"]
 
 [sub_resource type="Resource" id="Resource_enma_0"]
 script = ExtResource("8_y6n5v")
@@ -34,20 +37,19 @@ up = Vector2(-6, 32)
 
 [resource]
 script = ExtResource("1")
-attack_power = 40
+attack_power = 230
 attack_speed = 1.25
 weapon_state_name = "EnmaBlade"
-weapon_walk_texture = ExtResource("2")
-weapon_raise_char_sequence = Array[int]([0])
-weapon_raise_frame_durations = Array[float]([0.1])
+weapon_walk_texture = ExtResource("12_bgfmt")
+weapon_raise_char_sequence = Array[int]([0, 1])
+weapon_raise_frame_durations = Array[float]([0.08, 0.1])
 is_ranged = false
-weapon_slot = 0
 critical_rate = 20.0
 attack_sound = ExtResource("5")
 empty_fire_sound = ExtResource("5")
 raise_sound = ExtResource("9_y6n5v")
 lower_sound = ExtResource("9_y6n5v")
-hit_sound = ExtResource("6")
+hit_sound = ExtResource("snd_kiru8")
 hit_effect_anim = ExtResource("7")
 melee_weapon_sprite = ExtResource("7_enma")
 melee_weapon_sprite_seq_cols = {

@@ -354,7 +354,7 @@ func _ready() -> void:
 	if hits.size() > 0:
 		var first: Dictionary = (hits[0] as Dictionary).duplicate()
 		svc.call("_run_scheduled_hit", first)
-		_check_range("第一段伤害 = 攻击×3×2.0", dummy.last_damage, 83.0, 85.0)
+		_check_range("第一段伤害 = 赤姫攻击230×3(觉醒)×2.0", dummy.last_damage, 1379.0, 1381.0)
 	dummy.free()
 	(svc.get("_pending_hits") as Array).clear()
 	svc.set("_showdown_in_progress", false)
@@ -395,7 +395,8 @@ func _ready() -> void:
 		waves[wi] = wv
 	svc.call("_update_max_beds", Time.get_ticks_msec())
 	_check("冲击波命中（并行剑气可重叠多段）", max_target.hit_count >= 1, true)
-	_check_range("三段伤害 = 攻击×3×(100/30)", max_target.last_damage, 139.0, 141.0)
+	_check_range("三段伤害 = 閻魔刀攻击230×3(觉醒)×(100/30)", max_target.last_damage, 2299.0, 2301.0)
+	_check("剑气波带命中反馈武器", (waves[0] as Dictionary).get("weapon") == enma, true)
 	max_target.free()
 	svc.set("_busy_until_msec", 0)
 	player.call("deactivate_awaken")
@@ -479,6 +480,19 @@ func _ready() -> void:
 	_check("赤姫配了 3 段专属连段（数据）", rp.melee_combo_stages.size(), 3)
 	_check("普通红后段1 判定 3×1", rq.melee_combo_stages[0].range_cells, Vector2i(3, 1))
 	_check("觉醒赤姫段3 判定 3×2", rp.melee_combo_stages[2].range_cells, Vector2i(3, 2))
+	## 武器攻击力：专属起码跟打刀(167)差不多，觉醒两把更高
+	var uchi_w: WeaponData = load(UCHI_PATH) as WeaponData
+	_check("红后攻击力 ≥ 打刀", rq.attack_power >= uchi_w.attack_power, true)
+	_check("赤姫攻击力 > 红后（觉醒更强）", rp.attack_power > rq.attack_power, true)
+	_check("閻魔刀攻击力 > 红后（觉醒更强）", enma.attack_power > rq.attack_power, true)
+	_check("红后配置命中特效动画", rq.hit_effect_anim != null, true)
+	_check("赤姫配置命中特效动画", rp.hit_effect_anim != null, true)
+	_check("閻魔刀配置命中特效动画", enma.hit_effect_anim != null, true)
+	_check("閻魔刀命中音效 = 斬る8", enma.hit_sound.resource_path.get_file() if enma.hit_sound else "", "斬る8.ogg")
+	_check("连段段支持逐帧偏移字段", rq.melee_combo_stages[0].get("fx_frame_offsets") is Array, true)
+	## 关掉暴击率让伤害断言可预期（单独再测 100% 暴击）
+	rq.critical_rate = 0.0
+	rp.critical_rate = 0.0
 	## 判定矩形：普通红后前方 1 格深 × 3 格宽（居中）
 	var slash_target: FakeEnemy = _make_enemy(Vector2(32, 0), 5000.0)
 	var mid_target: FakeEnemy = _make_enemy(Vector2(64, 0), 5000.0)
@@ -488,10 +502,17 @@ func _ready() -> void:
 	_check("段1 调度 1 条命中", (svc.get("_pending_hits") as Array).size(), 1)
 	var sh: Array = svc.get("_pending_hits")
 	if sh.size() > 0:
-		var h1: Dictionary = (sh[0] as Dictionary).duplicate()
+		var raw_h1: Dictionary = sh[0] as Dictionary
+		_check("连段调度带命中特效武器", raw_h1.get("weapon") == rq, true)
+		_check("连段调度带暴击标志", raw_h1.has("crit"), true)
+		_check("连段调度带命中音效", raw_h1.get("hit_sound") == rq.hit_sound, true)
+		var h1: Dictionary = raw_h1.duplicate()
 		sh.clear()
+		pst.sakuya_tp_damage_accum = 0.0
+		var tp_before_hit: int = pst.current_tp
 		svc.call("_run_scheduled_hit", h1)
-		_check_range("普通红后段1 伤害 = 基准 ×1.0（矩形内命中）", slash_target.last_damage, 13.0, 15.0)
+		_check_range("普通红后段1 伤害 = 武器攻击170 ×1.0（矩形内命中）", slash_target.last_damage, 169.5, 170.5)
+		_check("连段命中积攒 TP（170 伤害 → +3 TP）", pst.current_tp - tp_before_hit, 3)
 		## 数据可配「本段是否额外增伤 + 百分比」：开启 +50% → 21
 		var st_bonus: MeleeComboStage = rq.melee_combo_stages[0]
 		st_bonus.damage_bonus_enabled = true
@@ -505,7 +526,7 @@ func _ready() -> void:
 			var hb: Dictionary = (shb[0] as Dictionary).duplicate()
 			shb.clear()
 			svc.call("_run_scheduled_hit", hb)
-			_check_range("+50% 增伤生效：基准 ×1.5", slash_target.last_damage, 20.0, 22.0)
+			_check_range("+50% 增伤生效：170 ×1.5", slash_target.last_damage, 254.5, 255.5)
 		st_bonus.damage_bonus_enabled = false
 		st_bonus.damage_bonus_percent = 0.0
 		## 恢复「刚打完第 1 段、处于连段窗口内」的状态以便继续验证续段
@@ -531,6 +552,49 @@ func _ready() -> void:
 	_check("3 段后下一次从第 1 段重新开始（不重复第 3 段）", bool(player.call("sakuya_try_red_slash", rq)), true)
 	_check("回绕后阶段 = 1", int(svc.get("_slash_stage")), 1)
 	(svc.get("_pending_hits") as Array).clear()
+	## 0.1 秒连段窗口（2026-12-31 用户定稿）：超时没按下 → 不接上一击，回到第 1 段重新计时
+	_check("红后 3 段连段窗口均为 0.1 秒", str([rq.melee_combo_stages[0].chain_window_msec,
+		rq.melee_combo_stages[1].chain_window_msec, rq.melee_combo_stages[2].chain_window_msec]), str([100, 100, 100]))
+	_check("赤姫 3 段连段窗口均为 0.1 秒", str([rp.melee_combo_stages[0].chain_window_msec,
+		rp.melee_combo_stages[1].chain_window_msec, rp.melee_combo_stages[2].chain_window_msec]), str([100, 100, 100]))
+	svc.call("reset_transient")
+	_check("超时测试：第 1 斩", bool(player.call("sakuya_try_red_slash", rq)), true)
+	_check("超时测试：阶段 1", int(svc.get("_slash_stage")), 1)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.set("_combo_ready_msec", 0)
+	svc.set("_combo_expire_msec", Time.get_ticks_msec() - 1)
+	_check("超过 0.1 秒没按：不再接上一击，回到第 1 段", bool(player.call("sakuya_try_red_slash", rq)), true)
+	_check("超时后重新计时：阶段仍为 1", int(svc.get("_slash_stage")), 1)
+	var sh_exp: Array = svc.get("_pending_hits")
+	if sh_exp.size() > 0:
+		_check("连段调度条带命中音效 hit_sound（斬る8）", (sh_exp[0] as Dictionary).get("hit_sound") == rq.hit_sound, true)
+		sh_exp.clear()
+	## 音效配置（#446 三段均为 回避2；#447/#472 命中音 斬る8）
+	_check("红后 3 段攻击音效均为 回避2", rq.melee_combo_stages[0].attack_sfx.resource_path.get_file()
+		+ "," + rq.melee_combo_stages[1].attack_sfx.resource_path.get_file() + ","
+		+ rq.melee_combo_stages[2].attack_sfx.resource_path.get_file(), "回避2.ogg,回避2.ogg,回避2.ogg")
+	_check("赤姫 3 段攻击音效均为 回避2", rp.melee_combo_stages[0].attack_sfx.resource_path.get_file()
+		+ "," + rp.melee_combo_stages[1].attack_sfx.resource_path.get_file() + ","
+		+ rp.melee_combo_stages[2].attack_sfx.resource_path.get_file(), "回避2.ogg,回避2.ogg,回避2.ogg")
+	_check("红后命中音效 = 斬る8", rq.hit_sound.resource_path.get_file() if rq.hit_sound else "", "斬る8.ogg")
+	_check("赤姫命中音效 = 斬る8", rp.hit_sound.resource_path.get_file() if rp.hit_sound else "", "斬る8.ogg")
+	_check("咲夜受伤音效 = 咲夜_ダメージ（#431）", cd.hurt_sound.resource_path.get_file() if cd.hurt_sound else "", "咲夜_ダメージ.ogg")
+	_check("咲夜死亡音效 = 咲夜_やられ（#13）", cd.death_sound.resource_path.get_file() if cd.death_sound else "", "咲夜_やられ.ogg")
+	## 暴击与通用近战一致：critical_rate=100 → 伤害 × critical_damage(2.0)
+	svc.call("reset_transient")
+	rq.critical_rate = 100.0
+	slash_target.last_damage = 0.0
+	_check("暴击测试出斩", bool(player.call("sakuya_try_red_slash", rq)), true)
+	var sh_crit: Array = svc.get("_pending_hits")
+	var crit_flag: bool = false
+	if sh_crit.size() > 0:
+		var hc: Dictionary = (sh_crit[0] as Dictionary).duplicate()
+		sh_crit.clear()
+		crit_flag = bool(hc.get("crit", false))
+		svc.call("_run_scheduled_hit", hc)
+		_check_range("暴击伤害 = 170 ×2.0", slash_target.last_damage, 339.5, 340.5)
+	_check("暴击标志写入调度条", crit_flag, true)
+	rq.critical_rate = 0.0
 	## 普通红后：イクシード层数 >0 → 本段 ×1.5 并扣 1 层
 	svc.call("reset_transient")
 	pst.sakuya_exceed_charges = 1
@@ -541,7 +605,7 @@ func _ready() -> void:
 		var h2: Dictionary = (sh2[0] as Dictionary).duplicate()
 		sh2.clear()
 		svc.call("_run_scheduled_hit", h2)
-		_check_range("普通红后带炎伤害 = 基准 ×1.5", slash_target.last_damage, 20.0, 22.0)
+		_check_range("普通红后带炎伤害 = 170 ×1.5", slash_target.last_damage, 254.5, 255.5)
 	## 觉醒第二格（赤姫/レッドクイーンW）：段1 = 攻击 ×3 ×1.5；矩形 3×2
 	pst.current_tp = 50
 	player.set("_awaken_active", false)
@@ -555,8 +619,8 @@ func _ready() -> void:
 		var h3: Dictionary = (sh3[0] as Dictionary).duplicate()
 		sh3.clear()
 		svc.call("_run_scheduled_hit", h3)
-		_check_range("觉醒赤姫段1 伤害 = 基准 ×3 ×1.5", slash_target.last_damage, 62.0, 64.0)
-		_check_range("觉醒赤姫段1 矩形 3×2：前方 2 格命中", mid_target.last_damage, 62.0, 64.0)
+		_check_range("觉醒赤姫段1 伤害 = 230 ×3(觉醒) ×1.5", slash_target.last_damage, 1034.5, 1035.5)
+		_check_range("觉醒赤姫段1 矩形 3×2：前方 2 格命中", mid_target.last_damage, 1034.5, 1035.5)
 		_check("觉醒赤姫段1 矩形 3×2：前方 3 格仍不命中", behind_target.hit_count, 0)
 		_check("觉醒赤姫段1 矩形 3×2：侧向 2 格外不命中", side_target.hit_count, 0)
 	(svc.get("_pending_hits") as Array).clear()
@@ -568,6 +632,36 @@ func _ready() -> void:
 	behind_target.free()
 	side_target.free()
 	slash_target.free()
+
+	print("=== 16) HUD 觉醒专属图标切换 / 退出觉醒还原（空主格不残留） ===")
+	var hud: CanvasLayer = preload("res://scene/ui/combat_hud.tscn").instantiate()
+	add_child(hud)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var p_icon: TextureRect = hud.get_node_or_null("PrimaryWeaponIcon")
+	var s_icon: TextureRect = hud.get_node_or_null("SecondaryWeaponIcon")
+	_check("HUD 图标节点存在", p_icon != null and s_icon != null, true)
+	if p_icon != null and s_icon != null:
+		var empty_tex: Texture2D = load("res://art/Ui/装備アイコン.png")
+		var enma_awaken_tex: Texture2D = load("res://art/Ui/装備アイコン閻魔刀マキシマム.png")
+		var rq_w_tex: Texture2D = load("res://art/Ui/装備アイコンレッドクイーンW.png")
+		pst.awaken_form_active = false
+		pst.active_weapon_slot = "secondary"
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check("普通形态：主格空槽显示占位图标", p_icon.texture == empty_tex, true)
+		_check("普通形态：副格显示レッドクイーン图标", s_icon.texture == rq.icon, true)
+		pst.awaken_form_active = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check("觉醒形态：主格显示閻魔刀マキシマム图标", p_icon.texture == enma_awaken_tex, true)
+		_check("觉醒形态：副格显示レッドクイーンW图标", s_icon.texture == rq_w_tex, true)
+		pst.awaken_form_active = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check("退出觉醒：主格空槽还原为占位图标（不残留閻魔刀マキシマム）", p_icon.texture == empty_tex, true)
+		_check("退出觉醒：副格图标还原为レッドクイーン", s_icon.texture == rq.icon, true)
+	hud.queue_free()
 	player.queue_free()
 	print("\n失败 %d 项" % _fail)
 	await get_tree().process_frame

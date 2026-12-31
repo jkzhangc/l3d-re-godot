@@ -22,8 +22,9 @@ extends Resource
 @export var startup_msec: int = 100
 ## 本段动作总时长（毫秒）：期间不能接下一段/不能触发其它攻击。
 @export var total_msec: int = 300
-## 本段结束后保持连段阶段的时间（毫秒），超时则下一次从第 1 段重新开始。
-@export var chain_window_msec: int = 260
+## 本段结束后保持连段阶段的时间（毫秒）：超过这段时间没按下攻击键就重置连段，
+## 下一次从第 1 段重新开始（2026-12-31 用户定稿：0.1 秒 = 100）。
+@export var chain_window_msec: int = 100
 ## 本段击退距离（像素，0 = 无击退）。
 @export var knockback: float = 0.0
 ## 击退后的硬直时间（秒）。
@@ -52,8 +53,11 @@ extends Resource
 @export var fx_frames: Array[int] = [0, 1, 2]
 ## 图集每帧时长（毫秒）。
 @export var fx_frame_msec: int = 60
-## 图集跟随时挂在玩家身上的偏移（像素）。
+## 统一偏移（像素）：挂在玩家身体中心（玩家原点 + (0,-16)）上；逐帧偏移没填的帧用它。
 @export var fx_offset: Vector2 = Vector2.ZERO
+## 逐帧偏移（可选，与 fx_frames 同下标）：某帧有 Vector2 条目就用它播该帧的图集位置，
+## 缺省/越界的帧沿用 fx_offset。物品编辑器「动作图预览」里拖动图集即逐帧写入。
+@export var fx_frame_offsets: Array[Vector2] = []
 
 @export_group("音效")
 ## 起手/挥空音效。

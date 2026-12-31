@@ -27,6 +27,9 @@ const SFX_BLADE := preload("res://sound/剣3.ogg")
 const SFX_BATTO := preload("res://sound/抜刀.ogg")
 const SFX_WHIFF := preload("res://sound/回避2.ogg")
 const SFX_IMPACT := preload("res://sound/大地5.ogg")
+const VX_ANIM_SPRITE := preload("res://script/vx_anim_sprite.gd")
+const ELEMENT_FX := preload("res://script/element_fx.gd")
+const ACHIEVEMENTS := preload("res://script/achievements.gd")
 
 ## 技能动作/表现贴图（角色行走图与武器攻击图集）。
 const TEX_TAUNT := preload("res://art/Characters/咲夜セット挑発.png")
@@ -379,7 +382,8 @@ func _clear_grab_pose() -> void:
 # ═══════════════════════════════════════
 
 func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
-		cols: Array, col_ms: int, follow: bool, offset: Vector2 = Vector2.ZERO) -> void:
+		cols: Array, col_ms: int, follow: bool, offset: Vector2 = Vector2.ZERO,
+		frame_offsets: Array = []) -> void:
 	if sheet == null or cols.is_empty():
 		return
 	var tree: SceneTree = _p.get_tree()
@@ -390,17 +394,21 @@ func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: in
 		return
 	var cw: int = int(sheet.get_width() / maxi(1, sheet_cols))
 	var ch: int = int(sheet.get_height() / maxi(1, sheet_rows))
+	var first_off: Vector2 = offset
+	if not frame_offsets.is_empty() and frame_offsets[0] is Vector2:
+		first_off = frame_offsets[0] as Vector2
 	var sp := Sprite2D.new()
 	sp.texture = sheet
 	sp.region_enabled = true
 	sp.centered = true
 	sp.z_index = 3
 	sp.region_rect = Rect2(int(cols[0]) * cw, row * ch, cw, ch)
-	sp.global_position = _p.global_position + Vector2(0, -16) + offset
+	sp.global_position = _p.global_position + Vector2(0, -16) + first_off
 	map_root.add_child(sp)
 	_fx_anims.append({
 		"node": sp, "cw": cw, "ch": ch, "row": row, "cols": cols.duplicate(),
 		"col_ms": maxi(1, col_ms), "start": _now(), "follow": follow, "offset": offset,
+		"frame_offsets": frame_offsets.duplicate(),
 	})
 
 
@@ -420,7 +428,12 @@ func _update_fx(now: int) -> void:
 		var ch: int = int(a.get("ch", 1))
 		node.region_rect = Rect2(int(cols[idx]) * cw, int(a.get("row", 0)) * ch, cw, ch)
 		if bool(a.get("follow", true)) and is_instance_valid(_p):
-			node.global_position = _p.global_position + Vector2(0, -16) + (a.get("offset", Vector2.ZERO) as Vector2)
+			## 逐帧偏移（与 fx_frames 同下标）优先；该帧没配就用统一 fx_offset。
+			var foff: Vector2 = a.get("offset", Vector2.ZERO) as Vector2
+			var fo: Array = a.get("frame_offsets", [])
+			if idx >= 0 and idx < fo.size() and fo[idx] is Vector2:
+				foff = fo[idx] as Vector2
+			node.global_position = _p.global_position + Vector2(0, -16) + foff
 		if elapsed >= col_ms * cols.size():
 			node.queue_free()
 			_fx_anims.remove_at(i)
@@ -838,21 +851,28 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 	_combo_ready_msec = now + maxi(1, stage.total_msec)
 	_busy_until_msec = maxi(_busy_until_msec, _combo_ready_msec)
 	_combo_expire_msec = _combo_ready_msec + maxi(0, stage.chain_window_msec)
-	var cd: CharacterData = _char()
 	var st: PlayerState = _state()
-	var base: float = float(cd.get_effective_attack()) if cd != null else 10.0
+	## 伤害基数 = 武器攻击力（与通用近战 `WeaponData.get_effective_damage()` 同一入口）；
+	## 之前误用角色基础攻击 base_attack(14) → 专属武器伤害只有通用近战的零头。
+	var base: float = float(wd.get_effective_damage())
 	var mult: float = stage.damage_mult
 	## 本段额外增伤（数据可配：是否启用 + 增伤百分比）。
 	if stage.damage_bonus_enabled:
 		mult *= 1.0 + stage.damage_bonus_percent / 100.0
-	if _p.is_awaken_active() and cd != null:
-		mult *= maxf(1.0, cd.virus_melee_mult)
+	## 觉醒 ×3 / 打刀二刀流 ×1.25：与通用近战同一入口
+	mult *= _p.sakuya_get_melee_damage_mult(wd)
+	## アドレナリン等攻击倍率（与通用近战一致）
+	mult *= _p.get_attack_damage_mult()
 	## イクシード/蓄力层数：普通红后消耗 1 层并 ×exceed_mult；觉醒赤姫只换炎图（consumes=false）。
 	var fire: bool = get_exceed_charges() > 0
 	if fire and wd.melee_combo_exceed_consumes_charge:
 		mult *= wd.melee_combo_exceed_damage_mult
 		if st != null:
 			st.sakuya_exceed_charges = maxi(0, st.sakuya_exceed_charges - 1)
+	## 暴击（与通用近战一致：每次挥砍掷一次，全段目标共用）
+	var crit: bool = _roll_weapon_crit(wd)
+	if crit:
+		mult *= wd.critical_damage
 	var dmg: float = base * mult
 	## 角色动作（行走图）：本段序列 / 帧时长 / 图集全部来自数据。
 	var pose_tex: Texture2D = stage.walk_texture
@@ -865,7 +885,7 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 	if fire and wd.melee_combo_exceed_fire_fx and stage.fx_fire_sheet != null:
 		sheet = stage.fx_fire_sheet
 	_spawn_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
-		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset)
+		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset, stage.fx_frame_offsets)
 	if stage.attack_sfx != null:
 		_play(stage.attack_sfx)
 	if fire and stage.fire_sfx != null:
@@ -885,6 +905,11 @@ func try_weapon_combo(wd: WeaponData) -> bool:
 		"element": WeaponData.Element.FIRE if fire else WeaponData.Element.NONE,
 		"label": "%s %d段目" % [wd.item_name, idx + 1],
 		"sound": null,
+		## 命中音效（原作 #447/#472：斬る8）——只在真的打到敌人时播一次。
+		"hit_sound": wd.hit_sound,
+		## 命中特效（hit_effect_anim）与暴击标志：由 _run_scheduled_hit 统一播放/传递。
+		"weapon": wd,
+		"crit": crit,
 	})
 	print("[咲夜] %s %d/%d（伤害 %.1f，判定 %d×%d 格，%s）" % [
 		wd.item_name, idx + 1, count, dmg, stage.range_cells.x, stage.range_cells.y,
@@ -1003,9 +1028,13 @@ func _start_showdown() -> void:
 	var now: int = _now()
 	var dir: Vector2 = _p.get_facing_vector()
 	var awakened: bool = _p.is_awaken_active()
-	var base: float = float(cd.get_effective_attack())
-	if awakened:
-		base *= maxf(1.0, cd.virus_melee_mult)
+	## 伤害基数 = 当前武器攻击力（普通红后 / 觉醒赤姫）× 觉醒近战倍率 × 攻击增益。
+	var st_sd: PlayerState = _state()
+	var wd_sd: WeaponData = st_sd.get_active_weapon() if st_sd != null else null
+	var base: float = float(wd_sd.get_effective_damage()) if wd_sd != null else float(cd.get_effective_attack())
+	if wd_sd != null:
+		base *= _p.sakuya_get_melee_damage_mult(wd_sd)
+	base *= _p.get_attack_damage_mult()
 	## 原作：前 5 段 666=60（赤姫一段 30 的 2 倍），第 6 段 120（4 倍）。
 	var mults: Array[float] = [2.0, 2.0, 2.0, 2.0, 2.0, 4.0]
 	_showdown_in_progress = true
@@ -1041,6 +1070,8 @@ func _start_showdown() -> void:
 			"element": WeaponData.Element.NONE,
 			"label": "ショウダウン %d段目" % (i + 1),
 			"sound": SFX_SHOWDOWN_A if i == 0 else (SFX_SHOWDOWN_B if i == 3 else null),
+			"weapon": wd_sd,
+			"hit_sound": wd_sd.hit_sound if wd_sd != null else null,
 		})
 	_play(SFX_EXCEED)
 	print("[咲夜] ショウダウン発動！%d 段連撃（前摇 %dms %s，之后无敌 %dms）" % [
@@ -1115,9 +1146,14 @@ func release_maximum() -> bool:
 	if cd == null:
 		return false
 	var dir: Vector2 = _p.get_facing_vector()
-	var base: float = float(cd.get_effective_attack())
-	if _p.is_awaken_active():
-		base *= maxf(1.0, cd.virus_melee_mult)
+	## 伤害基数 = 当前武器（觉醒第一格 閻魔刀マキシマム）攻击力 × 觉醒近战倍率 × 攻击增益；
+	## 之前用角色基础攻击(14) → 剑气伤害只有几十点。
+	var st_mb: PlayerState = _state()
+	var wd_mb: WeaponData = st_mb.get_active_weapon() if st_mb != null else null
+	var base: float = float(wd_mb.get_effective_damage()) if wd_mb != null else float(cd.get_effective_attack())
+	if wd_mb != null:
+		base *= _p.sakuya_get_melee_damage_mult(wd_mb)
+	base *= _p.get_attack_damage_mult()
 	var mults: Array[float] = MAXIMUM_BASE_RATIO
 	if cd.sakuya_max_bed_tier_damage_mult.size() >= 3:
 		mults = cd.sakuya_max_bed_tier_damage_mult
@@ -1127,7 +1163,7 @@ func release_maximum() -> bool:
 	var now: int = _now()
 	_play(SFX_BATTO)
 	_play(SFX_BLADE)
-	_launch_max_bed_waves(cd, tier, dir, dmg, kb[tier - 1], stuns[tier - 1], now)
+	_launch_max_bed_waves(cd, tier, dir, dmg, kb[tier - 1], stuns[tier - 1], now, wd_mb)
 	_busy_until_msec = maxi(_busy_until_msec, now + 350)
 	print("[咲夜] マキシマムベッド %d段（蓄力 %.2fs）：剑气前进 %d 格 × %d 道（伤害 %.0f/道）" % [
 		tier, float(held) / 1000.0,
@@ -1142,7 +1178,7 @@ func release_maximum() -> bool:
 ## マキシマムベッド：生成前进的剑气波（原作 こうげき1 页14/8 自主移动 0.0 前进 5/25 格）。
 ## tier 1/2：单道 3 格宽 × 5 格；tier 3（满蓄）：中心 + 左右各隔 1/2 格共 5 道并行 × 25 格。
 func _launch_max_bed_waves(cd: CharacterData, tier: int, dir: Vector2, dmg: float,
-		kb: float, stun: float, now: int) -> void:
+		kb: float, stun: float, now: int, wd: WeaponData = null) -> void:
 	var range_cells: int = 5
 	if cd.sakuya_max_bed_tier_range_cells.size() >= 3:
 		range_cells = cd.sakuya_max_bed_tier_range_cells[clampi(tier - 1, 0, 2)]
@@ -1165,7 +1201,7 @@ func _launch_max_bed_waves(cd: CharacterData, tier: int, dir: Vector2, dmg: floa
 			"dir": dvec, "lvec": lvec, "lane_off": off, "origin": origin,
 			"range_px": dist, "width_px": float(width_cells) * 32.0,
 			"start": now, "duration": dur_ms, "dmg": dmg, "knockback": kb,
-			"stun": stun, "hit": {},
+			"stun": stun, "hit": {}, "weapon": wd,
 		})
 		if map_root != null and tex != null:
 			var sp := Sprite2D.new()
@@ -1215,8 +1251,16 @@ func _update_max_beds(now: int) -> void:
 			if lat > half_w:
 				continue
 			hit[eid] = true
+			var wave_wd: WeaponData = w.get("weapon", null) as WeaponData
+			var hp_before: float = float(e.get("current_hp")) if e.get("current_hp") != null else 0.0
 			e.take_damage(float(w.get("dmg", 0.0)), float(w.get("knockback", 0.0)), dir,
 				false, 0.35, float(w.get("stun", 0.5)), 0, WeaponData.Element.NONE)
+			var hp_after: float = float(e.get("current_hp")) if e.get("current_hp") != null else hp_before
+			_after_hit_target(e, hp_before, hp_after, false, wave_wd)
+			## 每道剑气最多播一次命中音（多敌人同帧命中不叠音）。
+			if not bool(w.get("hit_sound_played", false)) and wave_wd != null and wave_wd.hit_sound != null:
+				_play_hit_sfx(wave_wd.hit_sound)
+				w["hit_sound_played"] = true
 		w["hit"] = hit
 		_max_bed_waves[i] = w
 		i += 1
@@ -1236,6 +1280,8 @@ func _run_scheduled_hit(h: Dictionary) -> void:
 	var kb: float = float(h.get("knockback", 0.0))
 	var kb_stun: float = float(h.get("kb_stun", 0.0))
 	var stun: float = float(h.get("stun", 0.0))
+	var crit: bool = bool(h.get("crit", false))
+	var fb_wd: WeaponData = h.get("weapon", null) as WeaponData
 	var count: int = 0
 	var rect_shape: bool = String(h.get("shape", "")) == "rect"
 	var rect_w: int = int(h.get("rect_w", 3))
@@ -1264,14 +1310,83 @@ func _run_scheduled_hit(h: Dictionary) -> void:
 				continue
 			if to_e.length() > 1.0 and to_e.normalized().dot(dir) < min_dot:
 				continue
-		e.take_damage(dmg, kb, dir, false, kb_stun, stun, 0, element)
+		var hp_before: float = float(e.get("current_hp")) if e.get("current_hp") != null else 0.0
+		e.take_damage(dmg, kb, dir, crit, kb_stun, stun, 0, element)
+		var hp_after: float = float(e.get("current_hp")) if e.get("current_hp") != null else hp_before
+		_after_hit_target(e, hp_before, hp_after, crit, fb_wd)
 		count += 1
 	var snd: AudioStream = h.get("sound", null)
 	if snd != null:
 		_play(snd)
-	print("[咲夜] %s：命中 %d 个敌人（伤害 %.0f%s）" % [
+	var hsnd: AudioStream = h.get("hit_sound", null)
+	if hsnd != null and count > 0:
+		_play_hit_sfx(hsnd)
+	print("[咲夜] %s：命中 %d 个敌人（伤害 %.0f%s%s）" % [
 		String(h.get("label", "攻击")), count, dmg,
-		"，炎" if element == WeaponData.Element.FIRE else ""])
+		"，炎" if element == WeaponData.Element.FIRE else "", "，暴击" if crit else ""])
+
+
+## 一次命中后的统一反馈（与通用近战 PlayerMeleeAttackState._check_melee_hits 对齐）：
+##   ① 伤害积攒 TP（咲夜 50 伤害 → 1 TP）② 章节统计/击杀/成就 ③ 命中特效 hit_effect_anim。
+func _after_hit_target(target: Node2D, hp_before: float, hp_after: float, crit: bool, wd: WeaponData) -> void:
+	var dealt: float = maxf(0.0, hp_before - hp_after)
+	if dealt > 0.0 and _p.has_method("sakuya_on_damage_dealt"):
+		_p.sakuya_on_damage_dealt(dealt)
+	_record_chapter_hit(hp_before, hp_after, target, crit)
+	_spawn_weapon_hit_effect(wd, target)
+
+
+func _spawn_weapon_hit_effect(wd: WeaponData, target: Node2D) -> void:
+	if wd == null or wd.hit_effect_anim == null or target == null or not is_instance_valid(target):
+		return
+	var tree: SceneTree = _p.get_tree()
+	if tree == null:
+		return
+	var map_root: Node = MAP_SCENE_QUERY.get_map_root(tree)
+	if map_root == null:
+		return
+	var hf: Node2D = target if wd.hit_effect_follow else null
+	var fx_offset: Vector2 = wd.hit_effect_offset_override
+	if fx_offset == Vector2.ZERO and "hurt_effect_offset" in target:
+		fx_offset = target.hurt_effect_offset
+	VX_ANIM_SPRITE.play_scene(wd.hit_effect_anim, target.global_position, map_root, 10.0, hf, fx_offset)
+
+
+func _record_chapter_hit(hp_before: float, hp_after: float, target: Node, crit: bool) -> void:
+	if _p == null or not _p.is_inside_tree():
+		return
+	var st: PlayerState = _state()
+	if st == null:
+		return
+	var chapter_stats: Node = _p.get_node_or_null("/root/ChapterStats")
+	if chapter_stats == null:
+		return
+	var actual_damage: float = maxf(0.0, hp_before - hp_after)
+	if chapter_stats.has_method("record_damage_dealt"):
+		chapter_stats.record_damage_dealt(st.seat_index, actual_damage)
+	if hp_before > 0.0 and hp_after <= 0.0:
+		if chapter_stats.has_method("record_kill"):
+			chapter_stats.record_kill(st.seat_index, crit, target, true)
+		ACHIEVEMENTS.on_kill(st.seat_index, false)
+
+
+func _roll_weapon_crit(wd: WeaponData) -> bool:
+	if wd == null or wd.critical_rate <= 0.0:
+		return false
+	if wd.critical_rate >= 100.0:
+		return true
+	return randf() * 100.0 < wd.critical_rate
+
+
+## 命中音效：与通用近战同音量增益（ELEMENT_FX.HIT_SOUND_VOLUME_DB = +5dB）。
+func _play_hit_sfx(stream: AudioStream) -> void:
+	if stream == null or _p == null:
+		return
+	var tree: SceneTree = _p.get_tree()
+	if tree == null:
+		return
+	Global.play_sfx_managed(stream, MAP_SCENE_QUERY.get_map_root(tree), false, 1.0,
+		Vector2.INF, ELEMENT_FX.HIT_SOUND_VOLUME_DB)
 
 
 ## 角色切换 / 死亡 / 复活时清掉所有临时状态（不丢 PlayerState 里的蓄力层数）。
@@ -1361,4 +1476,3 @@ class AttackRectDebug extends Node2D:
 		draw_colored_polygon(pts, Color(1.0, 0.15, 0.15, 0.28))
 		var outline: PackedVector2Array = PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]])
 		draw_polyline(outline, Color(1.0, 0.25, 0.25, 0.95), 2.0)
-

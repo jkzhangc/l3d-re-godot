@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://script/character_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://art/Face/主人公顔2.png" id="7_qd3fp"]
 [ext_resource type="Texture2D" path="res://art/misc/キャラ選択アイコン.png" id="10_8bskh"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット居合い1.png" id="37_plrtp"]
 [ext_resource type="Script" path="res://script/skill_data.gd" id="skill_data"]
 [ext_resource type="Resource" path="res://object/skill_sa_devil_bringer.tres" id="skill_sa"]
 [ext_resource type="AudioStream" path="res://sound/咲夜_キック・掴み.ogg" id="s_counter"]
@@ -19,28 +20,28 @@
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器２.png" id="t_m2"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器３.png" id="t_m3"]
 [ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマグナム.png" id="t_magnum"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器Ｃ.png" id="t_mc"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器.png" id="t_melee"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットソートオフ.png" id="t_pistol"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアサルトライフル.png" id="t_rifle"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットRPG7.png" id="t_rpg"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜歩行セット.png" id="t_run"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットショットガン.png" id="t_shotgun"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット２丁マシンガン.png" id="t_smg"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアルテミス.png" id="t_sniper"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマインスロアー.png" id="t_stinger"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット.png" id="t_walk"]
-[ext_resource type="Resource" path="res://object/weapon_red_queen.tres" id="weapon_rq"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_melee_b"]
-[ext_resource type="Resource" path="res://object/weapon_red_princess.tres" id="weapon_rp"]
-[ext_resource type="Resource" path="res://object/weapon_enma_blade.tres" id="weapon_enma"]
-[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット挑発.png" id="t_taunt"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="t_sd_sword"]
-[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png" id="t_sd_fire"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド１.png" id="t_mbed1"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド２.png" id="t_mbed2"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド３.png" id="t_mbed3"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/マキシマムベッド/マキシマムベッド４.png" id="t_mbed4"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器Ｃ.png" id="t_mc"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器.png" id="t_melee"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器B.png" id="t_melee_b"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットソートオフ.png" id="t_pistol"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアサルトライフル.png" id="t_rifle"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットRPG7.png" id="t_rpg"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜歩行セット.png" id="t_run"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(炎剣)/赤姫ショウダウン(炎剣)_attack1.png" id="t_sd_fire"]
+[ext_resource type="Texture2D" path="res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png" id="t_sd_sword"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットショットガン.png" id="t_shotgun"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット２丁マシンガン.png" id="t_smg"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットアルテミス.png" id="t_sniper"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セットマインスロアー.png" id="t_stinger"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット挑発.png" id="t_taunt"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット.png" id="t_walk"]
+[ext_resource type="Resource" path="res://object/weapon_enma_blade.tres" id="weapon_enma"]
+[ext_resource type="Resource" path="res://object/weapon_red_princess.tres" id="weapon_rp"]
+[ext_resource type="Resource" path="res://object/weapon_red_queen.tres" id="weapon_rq"]
 
 [resource]
 script = ExtResource("1")
@@ -65,6 +66,7 @@ weapon_walk_textures = {
 "Bowgun": ExtResource("t_bowgun"),
 "Cleaver": ExtResource("t_cleaver"),
 "CombatKnife": ExtResource("t_cleaver"),
+"EnmaBlade": ExtResource("37_plrtp"),
 "Extinguisher": ExtResource("t_mc"),
 "FireAxe": ExtResource("t_m1"),
 "Fists": ExtResource("t_fist"),
@@ -81,7 +83,6 @@ weapon_walk_textures = {
 "RLauncher2": ExtResource("t_rpg"),
 "RedPrincess": ExtResource("t_melee_b"),
 "RedQueen": ExtResource("t_melee"),
-"EnmaBlade": ExtResource("t_melee_b"),
 "Rifle": ExtResource("t_rifle"),
 "Shotgun": ExtResource("t_shotgun"),
 "Shovel": ExtResource("t_m3"),
@@ -122,11 +123,3 @@ sakuya_showdown_fx_sheet = ExtResource("t_sd_sword")
 sakuya_showdown_fire_fx_sheet = ExtResource("t_sd_fire")
 sakuya_showdown_pose_texture = ExtResource("t_melee_b")
 sakuya_max_bed_textures = Array[Texture2D]([ExtResource("t_mbed3"), ExtResource("t_mbed4"), ExtResource("t_mbed2"), ExtResource("t_mbed1")])
-sakuya_max_bed_tier_msec = Array[int]([500, 1000, 1500])
-sakuya_max_bed_tier_damage_mult = Array[float]([0.8333333, 1.6666666, 3.3333333])
-sakuya_max_bed_tier_range_cells = Array[int]([5, 5, 25])
-sakuya_max_bed_tier_lanes = Array[int]([1, 1, 5])
-sakuya_max_bed_wave_speed = 420.0
-sakuya_max_bed_wave_width_cells = 3
-taunt_range_cells = 2
-taunt_cell_size_px = 32.0
