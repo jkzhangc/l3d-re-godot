@@ -52,13 +52,15 @@ const TEX_MAX_BED: Array[Texture2D] = [
 	preload("res://art/WeaponAttack/マキシマムベッド/マキシマムベッド４.png"),
 ]
 
-## ショウダウン（搓招连段）：节奏 / 判定 / 逐段倍率全部读当前武器的 `WeaponData.showdown`
+## ショウダウン（搓招连段）：时序 / 判定 / 逐段倍率全部读当前武器的 `WeaponData.showdown`
 ## （SHOWDOWN_CONFIG，物品编辑器「搓招连段」可微调并预览；默认值 = 原作换算：
 ##  前摇 800ms（#449 蓄力 4+4 段 WAIT 0.1，普通形态可被受击取消、觉醒中不取消）、
-##  6 段间隔 220ms、前 5 段基数 60、末段 120（对照赤姫一段 30 → ×2.0 / ×4.0）、半径 122px）。
+##  动作序列 6 步 × 140ms、后摇 600ms、前 5 段基数 60、末段 120（对照赤姫一段 30 → ×2.0 / ×4.0）、半径 122px）。
+## 时序规则：前摇期间不播放动作序列与图集；动作序列逐帧播完一遍后，后摇期间保持最后一帧；
+## 命中时刻 = 前摇 + 命中帧步号 × 单帧时长；整段总时长 = 前摇 + 步数×单帧时长 + 后摇（自动计算）。
 const SHOWDOWN_DEFAULT_STARTUP_MSEC: int = 800
-const SHOWDOWN_DEFAULT_TOTAL_MSEC: int = 1450
-const SHOWDOWN_DEFAULT_HIT_INTERVAL_MSEC: int = 220
+const SHOWDOWN_DEFAULT_RECOVERY_MSEC: int = 600
+const SHOWDOWN_DEFAULT_FRAME_MSEC: int = 140
 const SHOWDOWN_DEFAULT_RADIUS: float = 122.0
 ## 原作 #446：MAXBED 666 = 25/50/100，对照赤姫连段一段 30 的比值（觉醒 ×3 另乘）。
 const MAXIMUM_BASE_RATIO: Array[float] = [25.0 / 30.0, 50.0 / 30.0, 100.0 / 30.0]
@@ -340,21 +342,29 @@ func _restore_awaken_state_flags() -> void:
 # ═══════════════════════════════════════
 
 ## loop=false：序列播完停在最后一帧直到 duration 结束（挥砍动作不该循环播放）。
+## delay_msec > 0：延迟到 delay_msec 后开始播放；延迟期间不覆盖角色显示（如ショウダウン前摇）。
+## duration_ms 从调用时刻起算（含延迟段），到点后恢复普通显示。
 func _set_pose(mode: String, tex: Texture2D, seq: Array[int], frame_ms: int, duration_ms: int,
-		loop: bool = true, frame_textures: Array = []) -> void:
+		loop: bool = true, frame_textures: Array = [], delay_msec: int = 0) -> void:
 	if (tex == null and frame_textures.is_empty()) or seq.is_empty():
 		_clear_pose()
 		return
+	var t0: int = _now()
 	_pose_mode = mode
 	_pose_tex = tex
 	_pose_seq = seq.duplicate()
 	_pose_texs = frame_textures.duplicate()
 	_pose_frame_ms = maxi(1, frame_ms)
 	_pose_loop = loop
-	_pose_start_msec = _now()
-	_pose_until_msec = _pose_start_msec + maxi(1, duration_ms)
+	_pose_start_msec = t0 + maxi(0, delay_msec)
+	_pose_until_msec = maxi(t0 + maxi(1, duration_ms), _pose_start_msec + 1)
 	_grab_pose_shown = false
-	_update_pose(_now())
+	if t0 < _pose_start_msec:
+		## 延迟段：不播放序列（也不沿用上一段动作覆盖），角色保持普通显示。
+		if not _grab_pose_shown:
+			_p.clear_special_anim_override()
+	else:
+		_update_pose(t0)
 
 
 func _update_pose(now: int) -> void:
@@ -362,6 +372,9 @@ func _update_pose(now: int) -> void:
 		return
 	if now >= _pose_until_msec:
 		_clear_pose()
+		return
+	if now < _pose_start_msec:
+		## 延迟段（前摇）：还没开始播放动作序列，保持普通显示。
 		return
 	var idx: int = int((now - _pose_start_msec) / _pose_frame_ms)
 	if _pose_loop:
@@ -485,6 +498,7 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 		return
 	var info: Dictionary = a.get("char_step", {}) if a.get("char_step") is Dictionary else {}
 	var step_i: int = 0
+	var holding: bool = false
 	if not info.is_empty():
 		var p_el: int = now - int(info.get("start", now))
 		var fm: int = maxi(1, int(info.get("frame_msec", 140)))
@@ -493,6 +507,9 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 		if bool(info.get("loop", true)):
 			step_i %= cnt
 		else:
+			## 不循环：序列播完后（后摇）保持最后一帧。
+			if step_i >= cnt:
+				holding = true
 			step_i = mini(step_i, cnt - 1)
 	var seq_cols: Dictionary = a.get("seq_cols", {}) if a.get("seq_cols") is Dictionary else {}
 	var max_col: int = maxi(0, int(a.get("sheet_cols", 1)) - 1)
@@ -501,6 +518,15 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 		col_i = clampi(step_i, 0, max_col)
 	elif seq_cols.has(step_i):
 		col_i = clampi(int(seq_cols[step_i]), 0, max_col)
+	elif holding:
+		## 后摇保持最后一帧：末步在列映射里缺键时，回退到 <= 当前步最后一个有映射的步。
+		var found_step: int = -1
+		for k: Variant in seq_cols.keys():
+			var ki: int = int(k)
+			if ki <= step_i and ki > found_step:
+				found_step = ki
+		if found_step >= 0:
+			col_i = clampi(int(seq_cols[found_step]), 0, max_col)
 	if col_i < 0:
 		if node.visible:
 			node.visible = false
@@ -1154,15 +1180,34 @@ func _showdown_config() -> SHOWDOWN_CONFIG:
 	return wd.showdown if wd != null else null
 
 
-## 解析ショウダウン时间参数：{startup, interval, total, count, cfg}（毫秒）。
-## 没配（联机纯表现/兜底）时用默认值。total 已兜底覆盖最后一段命中 + 一个段间隔。
+## 解析ショウダウン时间参数（毫秒）：
+## {startup 前摇, frame_msec 默认单帧时长, seq_count 动作序列步数, seq_duration 序列时长,
+##  recovery 后摇, total 整段总时长(前摇+序列+后摇), count 命中段数}。
+## 没配（联机纯表现/兜底）时用默认值。
 func _showdown_timing(cfg: SHOWDOWN_CONFIG) -> Dictionary:
 	var startup: int = maxi(0, cfg.startup_msec) if cfg != null else SHOWDOWN_DEFAULT_STARTUP_MSEC
-	var interval: int = maxi(1, cfg.hit_interval_msec) if cfg != null else SHOWDOWN_DEFAULT_HIT_INTERVAL_MSEC
+	var frame_ms: int = cfg.get_frame_msec() if cfg != null else SHOWDOWN_DEFAULT_FRAME_MSEC
+	var seq_count: int = cfg.get_sequence_frame_count() if cfg != null else 6
+	var recovery: int = maxi(0, cfg.recovery_msec) if cfg != null else SHOWDOWN_DEFAULT_RECOVERY_MSEC
+	var seq_duration: int = seq_count * frame_ms
 	var count: int = cfg.get_hit_count() if cfg != null else 6
-	var total: int = cfg.get_effective_total_msec() if cfg != null \
-		else maxi(SHOWDOWN_DEFAULT_TOTAL_MSEC, (count - 1) * interval + interval)
-	return {"startup": startup, "interval": interval, "total": total, "count": count}
+	var total: int = cfg.get_full_duration_msec() if cfg != null else startup + seq_duration + recovery
+	return {
+		"startup": startup, "frame_msec": frame_ms, "seq_count": seq_count,
+		"seq_duration": seq_duration, "recovery": recovery, "total": total, "count": count,
+	}
+
+
+## 第 hit_index 段命中时刻（毫秒，相对发动时刻）：有配置读命中帧数组，没配兜底均分。
+func _showdown_hit_time_rel(cfg: SHOWDOWN_CONFIG, tm: Dictionary, hit_index: int) -> int:
+	if cfg != null:
+		return cfg.get_hit_time_msec(hit_index)
+	var startup: int = int(tm.get("startup", SHOWDOWN_DEFAULT_STARTUP_MSEC))
+	var frame_ms: int = int(tm.get("frame_msec", SHOWDOWN_DEFAULT_FRAME_MSEC))
+	var seq_count: int = maxi(1, int(tm.get("seq_count", 6)))
+	var count: int = maxi(1, int(tm.get("count", 6)))
+	var fi: int = clampi(int(clampi(hit_index, 0, count - 1) * seq_count / count), 0, seq_count - 1)
+	return startup + fi * frame_ms
 
 
 ## 推击键（搓招输入）：当前正处在武器连段**第 2 段**且该段尚未结束（含连段窗口内）→
@@ -1231,25 +1276,25 @@ func _start_showdown() -> void:
 	if wd_sd != null:
 		base *= _p.sakuya_get_melee_damage_mult(wd_sd)
 	base *= _p.get_attack_damage_mult()
-	## 节奏 / 逐段倍率 / 判定全部来自武器配置 `WeaponData.showdown`（SHOWDOWN_CONFIG）。
+	## 时序 / 逐段倍率 / 判定全部来自武器配置 `WeaponData.showdown`（SHOWDOWN_CONFIG）。
 	var cfg: SHOWDOWN_CONFIG = _showdown_config()
 	var tm: Dictionary = _showdown_timing(cfg)
 	var startup: int = int(tm["startup"])
-	var interval: int = int(tm["interval"])
 	var count: int = int(tm["count"])
 	var total: int = int(tm["total"])
 	var hit_radius: float = cfg.radius if cfg != null else SHOWDOWN_DEFAULT_RADIUS
 	_showdown_in_progress = true
 	_showdown_startup_until_msec = now + startup
 	_invincible_from_msec = now + startup
-	_invincible_until_msec = now + startup + total
+	_invincible_until_msec = now + total
 	_busy_until_msec = _invincible_until_msec
 	_pending_hits.clear()
 	## 演出：双持姿态（咲夜セット近接武器B idx 6→7→3…）+ 4×4 斩击图集 + 发动音。
 	## （段数音 SFX_SHOWDOWN_A/B 由下面调度命中的 sound 字段各自触发，避免重复播。）
 	_play_showdown_visuals(false)
 	for i: int in count:
-		var at: int = now + startup + i * interval
+		## 命中时刻 = 前摇 + 命中帧步号 × 单帧时长（命中帧数组由配置指定）。
+		var at: int = now + _showdown_hit_time_rel(cfg, tm, i)
 		var is_last: bool = i == count - 1
 		var mult: float = cfg.get_damage_mult(i) if cfg != null else (4.0 if is_last else 2.0)
 		var dmg: float = base * mult
@@ -1299,18 +1344,12 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 		sd_sheet = cfg.fx_sheet
 	var tm: Dictionary = _showdown_timing(cfg)
 	var startup: int = int(tm["startup"])
-	var interval: int = int(tm["interval"])
 	var count: int = int(tm["count"])
 	var total: int = int(tm["total"])
-	## 动作序列 / 每帧时长 / 是否循环 / 图集列行帧与偏移全部来自 ShowdownConfig（缺省 = 旧默认）。
-	var pose_seq: Array[int] = [6, 7, 7, 3, 3, 0]
-	var pose_msec: int = 140
-	var pose_loop: bool = true
-	if cfg != null:
-		if not cfg.char_sequence.is_empty():
-			pose_seq = cfg.char_sequence
-		pose_msec = maxi(1, cfg.char_frame_msec)
-		pose_loop = cfg.char_loop
+	## 动作序列 / 单帧时长 / 图集列行帧与偏移全部来自 ShowdownConfig（缺省 = 旧默认）。
+	## 序列固定播一遍（不循环）：动作序列在 startup 之后开始（前摇不播），播完保持最后一帧到整段结束（后摇）。
+	var pose_seq: Array[int] = cfg.get_effective_char_sequence() if cfg != null else [6, 7, 7, 3, 3, 0]
+	var pose_msec: int = int(tm["frame_msec"])
 	## 逐帧行走图：ShowdownConfig.walk_sheets + char_frame_sheets（可多张、可重复）；
 	## 未配时每帧都回退 sd_pose（walk_texture / 角色默认）。
 	var pose_texs: Array = []
@@ -1319,11 +1358,12 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 	else:
 		for _fi: int in pose_seq.size():
 			pose_texs.append(sd_pose)
-	_set_pose("showdown", sd_pose, pose_seq, pose_msec, startup + total, pose_loop, pose_texs)
-	## 角色动作步号时间轴（给图集列映射 seq_cols 用，和 _update_pose 同一口径）。
+	_set_pose("showdown", sd_pose, pose_seq, pose_msec, total, false, pose_texs, startup)
+	## 角色动作步号时间轴（给图集列映射 seq_cols 用，和 _update_pose 同一口径）：
+	## start = 前摇结束（动作序列开始播放），loop=false → 序列播完后保持最后一帧进后摇。
 	var char_step_info: Dictionary = {
 		"start": _pose_start_msec, "frame_msec": pose_msec,
-		"count": maxi(1, pose_seq.size()), "loop": pose_loop,
+		"count": maxi(1, pose_seq.size()), "loop": false,
 	}
 	var fx_cols: int = 4
 	var fx_rows: int = 4
@@ -1337,15 +1377,18 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 		fx_off = cfg.fx_offset
 		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing, pose_seq.size())
 	if cfg != null and cfg.has_fx_cycle():
-		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段命中时出现该段条目（到命中时刻前隐藏），
+		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段条目从「最早连续映射步」开始出现
+		## （命中前一帧若在 seq_cols 里也照常显示，不再卡在命中时刻），
 		## 图集列只按条目自己的 seq_cols 字典走（角色动作步号→图集列号），存活到连段结束被清掉。
 		for hi: int in count:
-			var appear_at: int = now_sd + startup + hi * interval
 			var hit_entries: Array = cfg.get_fx_entries_for_hit(hi)
 			for item: Variant in hit_entries:
 				var entry: Resource = item as Resource
 				if entry == null:
 					continue
+				## 出现时刻 = 条目自己的最早连续映射步（含命中前一帧）→ 前摇后即可能显示，
+				## 不再一律卡在命中时刻（否则 seq_cols 里命中上一帧那一列永远看不到）。
+				var appear_at: int = now_sd + cfg.get_fx_entry_appear_msec(hi, entry)
 				var e_sheet: Texture2D = entry.get("sheet") as Texture2D
 				if e_sheet == null:
 					e_sheet = sd_sheet
@@ -1361,19 +1404,19 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 				var e_seq_cols: Dictionary = entry.get("seq_cols") \
 					if entry.get("seq_cols") is Dictionary else {}
 				_spawn_dict_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_seq_cols, e_off,
-					e_frame_offs, char_step_info, 0, appear_at)
+					e_frame_offs, char_step_info, total, appear_at)
 	else:
 		var legacy_seq_cols: Dictionary = cfg.fx_seq_cols if cfg != null and cfg.fx_seq_cols is Dictionary else {}
 		_spawn_dict_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing, legacy_seq_cols, fx_off,
-			fx_frame_offs, char_step_info, 0, now_sd + startup)
+			fx_frame_offs, char_step_info, total, now_sd + startup)
 	## 原作 #449：4 段 WAIT 0.1 蓄势（前摇一半）后 SE 咲夜_イクシード + 剣3；前摇满才无敌开砍。
-	## 时长全部跟 SHOWDOWN_CONFIG 走（改前摇/间隔后音效节点自动跟着移动）。
+	## 时长全部跟 SHOWDOWN_CONFIG 走（前摇/命中帧/单帧时长改了音效节点自动跟着移动）。
 	_delayed_sfx(SFX_EXCEED, startup / 2)
 	_delayed_sfx(SFX_BLADE, startup / 2)
 	if schedule_sfx:
-		_delayed_sfx(SFX_SHOWDOWN_A, startup)
+		_delayed_sfx(SFX_SHOWDOWN_A, _showdown_hit_time_rel(cfg, tm, 0))
 		var b_idx: int = clampi(3, 0, maxi(0, count - 1))
-		_delayed_sfx(SFX_SHOWDOWN_B, startup + b_idx * interval)
+		_delayed_sfx(SFX_SHOWDOWN_B, _showdown_hit_time_rel(cfg, tm, b_idx))
 
 
 ## 延迟播一次音效（毫秒）；实体已失效/离树则跳过。

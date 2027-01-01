@@ -3,8 +3,10 @@ extends Control
 ## ── 搓招连段（ショウダウン）节奏 / 动作预览（物品编辑器工具）──
 ## 左侧画布：上方时间轴（蓄势段 + 各段命中时刻 + 当前播放头），下方按当前时间播放
 ## 咲夜双持姿态（咲夜セット近接武器B 近接武器B idx 6→7→3…）与 4×4 斩击图集（赤姫ショウダウン）。
-## 时间全部来自 SHOWDOWN_CONFIG：startup_msec / hit_interval_msec / total_msec（与运行期
-## player_sakuya_service._start_showdown / _play_showdown_visuals 同一套取值与兜底）。
+## 时间全部来自 SHOWDOWN_CONFIG：前摇 startup_msec / 单帧时长 frame_msec / 后摇 recovery_msec
+## （总时长自动计算 = 前摇 + 序列步数×单帧时长 + 后摇）；命中帧 hit_frames 指定命中落在第几步
+## （与运行期 player_sakuya_service._start_showdown / _play_showdown_visuals 同一套取值：
+##  前摇期间不播放动作序列与图集；序列播一遍后后摇保持最后一帧）。
 ## 只负责画与播放，不改资源；字段由 item_editor 的编辑面板写回 SHOWDOWN_CONFIG。
 
 signal time_updated(t_msec: float)
@@ -87,8 +89,20 @@ func _startup() -> int:
 	return maxi(0, config.startup_msec) if config != null else 800
 
 
-func _interval() -> int:
-	return maxi(1, config.hit_interval_msec) if config != null else 220
+func _frame_msec() -> int:
+	return maxi(1, config.frame_msec) if config != null else POSE_FRAME_MSEC
+
+
+func _seq_count() -> int:
+	return maxi(1, config.get_sequence_frame_count()) if config != null else 6
+
+
+func _seq_duration() -> int:
+	return _seq_count() * _frame_msec()
+
+
+func _recovery() -> int:
+	return maxi(0, config.recovery_msec) if config != null else 600
 
 
 func _count() -> int:
@@ -97,12 +111,16 @@ func _count() -> int:
 
 func _full_msec() -> int:
 	if config == null:
-		return 800 + 1450
+		return 800 + 6 * 140 + 600
 	return maxi(1, config.get_full_duration_msec())
 
 
 func _hit_time_ms(i: int) -> int:
-	return _startup() + i * _interval()
+	if config != null:
+		return config.get_hit_time_msec(i)
+	var count: int = maxi(1, _count())
+	var fi: int = clampi(int(clampi(i, 0, count - 1) * _seq_count() / count), 0, _seq_count() - 1)
+	return _startup() + fi * _frame_msec()
 
 
 # ═══════════════════════════════════════
@@ -122,19 +140,29 @@ func _draw() -> void:
 func _draw_timeline(area: Rect2) -> void:
 	var full: float = float(_full_msec())
 	var startup: int = _startup()
-	var interval: int = _interval()
+	var seq_dur: int = _seq_duration()
+	var recovery: int = _recovery()
+	var frame_ms: int = _frame_msec()
 	var count: int = _count()
-	_text(area.position + Vector2(0, -2), "时间轴（总长 %d ms = 前摇 %d + 收招 %d）" % [int(full), startup, full - startup],
-		Color(0.85, 0.85, 0.85))
+	_text(area.position + Vector2(0, -2), "时间轴（总长 %d ms = 前摇 %d + 序列 %d步×%d + 后摇 %d）" % [
+		int(full), startup, _seq_count(), frame_ms, recovery], Color(0.85, 0.85, 0.85))
 	var bar := Rect2(area.position + Vector2(0, 26), Vector2(area.size.x, 46))
 	draw_rect(bar, Color("#26262b"))
-	## 前摇段（蓄势）：半透明橙；之后收招段：暗红
+	## 前摇段（不播放动作/图集）：半透明橙；动作序列段：绿；后摇段（保持末帧）：蓝灰。
 	var x_startup: float = bar.position.x + bar.size.x * clampf(float(startup) / full, 0.0, 1.0)
+	var x_seq_end: float = bar.position.x + bar.size.x * clampf(float(startup + seq_dur) / full, 0.0, 1.0)
 	draw_rect(Rect2(bar.position, Vector2(x_startup - bar.position.x, bar.size.y)), Color(0.85, 0.55, 0.2, 0.32))
-	draw_rect(Rect2(Vector2(x_startup, bar.position.y), Vector2(bar.end.x - x_startup, bar.size.y)),
-		Color(0.8, 0.25, 0.25, 0.20))
+	draw_rect(Rect2(Vector2(x_startup, bar.position.y), Vector2(x_seq_end - x_startup, bar.size.y)),
+		Color(0.35, 0.75, 0.45, 0.22))
+	draw_rect(Rect2(Vector2(x_seq_end, bar.position.y), Vector2(bar.end.x - x_seq_end, bar.size.y)),
+		Color(0.4, 0.5, 0.8, 0.22))
 	draw_line(Vector2(x_startup, bar.position.y), Vector2(x_startup, bar.end.y), Color(1.0, 0.62, 0.2, 0.95), 2.0)
-	_text(Vector2(bar.position.x + 4, bar.position.y - 4), "蓄势/前摇 %d ms（可被受击打断）" % startup, Color(0.95, 0.7, 0.35))
+	draw_line(Vector2(x_seq_end, bar.position.y), Vector2(x_seq_end, bar.end.y), Color(0.55, 0.7, 1.0, 0.85), 1.5)
+	_text(Vector2(bar.position.x + 4, bar.position.y - 4), "前摇 %d ms（不播放动作/图集，可被打断）" % startup, Color(0.95, 0.7, 0.35))
+	if seq_dur > 0:
+		_text(Vector2(x_startup + 4, bar.position.y + 14), "%d步×%d" % [_seq_count(), frame_ms], Color(0.72, 0.9, 0.78))
+	if recovery > 0 and x_seq_end < bar.end.x - 60.0:
+		_text(Vector2(x_seq_end + 4, bar.position.y + 14), "后摇保持末帧", Color(0.75, 0.82, 1.0))
 	for i: int in count:
 		var t: float = float(_hit_time_ms(i))
 		var x: float = bar.position.x + bar.size.x * clampf(t / full, 0.0, 1.0)
@@ -183,6 +211,14 @@ func _draw_stage() -> void:
 	while y < size.y - 26:
 		draw_line(Vector2(0, y), Vector2(size.x, y), col, 1.0)
 		y += step_px
+	if time_msec < float(_startup()):
+		## 前摇：不播放动作序列与图集序列。
+		_text(Vector2(14, 174), "前摇中：不播放动作序列与图集序列（%d / %d ms）" % [
+			roundi(time_msec), _startup()], Color(0.95, 0.72, 0.35))
+		draw_line(_origin - Vector2(9, 0), _origin + Vector2(9, 0), Color(1, 1, 1, 0.45), 1.0)
+		draw_line(_origin - Vector2(0, 9), _origin + Vector2(0, 9), Color(1, 1, 1, 0.45), 1.0)
+		_text(_origin + Vector2(12, 16), "角色原点", Color(0.7, 0.7, 0.7))
+		return
 	_draw_character()
 	_draw_fx()
 	draw_line(_origin - Vector2(9, 0), _origin + Vector2(9, 0), Color(1, 1, 1, 0.45), 1.0)
@@ -191,13 +227,13 @@ func _draw_stage() -> void:
 
 
 func _pose_sequence() -> Array[int]:
-	if config != null and not config.char_sequence.is_empty():
-		return config.char_sequence
+	if config != null:
+		return config.get_effective_char_sequence()
 	return POSE_SEQ
 
 
 func _pose_frame_msec() -> int:
-	return maxi(1, config.char_frame_msec) if config != null else POSE_FRAME_MSEC
+	return _frame_msec()
 
 
 func _fx_cols() -> int:
@@ -212,21 +248,29 @@ func _char_key() -> String:
 	return character.get_character_key() if character != null else ""
 
 
+## 当前时刻是否已进入后摇（动作序列播完 → 保持最后一帧）。
+func _in_recovery() -> bool:
+	return time_msec >= float(_startup() + _seq_duration())
+
+
+## 当前时刻的动作序列步号；-1 = 前摇中（不播放动作序列）。
 func _pose_step_index() -> int:
+	if time_msec < float(_startup()):
+		return -1
 	var seq: Array[int] = _pose_sequence()
 	if seq.is_empty():
 		return 0
-	var pose_i: int = int(time_msec / float(_pose_frame_msec()))
-	if config == null or config.char_loop:
-		pose_i = pose_i % seq.size()
-	else:
-		pose_i = mini(pose_i, seq.size() - 1)
-	return pose_i
+	var elapsed: int = int(time_msec) - _startup()
+	var pose_i: int = int(elapsed / float(maxi(1, _pose_frame_msec())))
+	## 序列只播一遍：播完保持最后一帧到整段结束（后摇）。
+	return clampi(pose_i, 0, seq.size() - 1)
 
 
 func _draw_character() -> void:
 	var seq: Array[int] = _pose_sequence()
 	var pose_i: int = _pose_step_index()
+	if pose_i < 0:
+		return
 	## 多重行走图（walk_sheets + char_frame_sheets）：按当前帧取对应那张。
 	var tex: Texture2D = _pose_texture()
 	var frame_texs: Array = []
@@ -261,8 +305,12 @@ func _draw_fx() -> void:
 	if tex == null:
 		return
 	var pstep: int = _pose_step_index()
-	## 列映射（fx_seq_cols）：图集列跟随角色动作步号（空=按步号顺序）；缺键的步不显示。
-	var col: int = config.get_fx_col_for_step(pstep) if config != null else clampi(pstep, 0, _fx_cols() - 1)
+	if pstep < 0:
+		return
+	## 列映射（fx_seq_cols）：图集列跟随角色动作步号（空=按步号顺序）；缺键的步不显示；
+	## 后摇保持最后一帧：末步缺键时回退到最后一个有映射的步（与运行期一致）。
+	var col: int = _fx_col_hold(config.get_fx_col_for_step(pstep) if config != null else clampi(pstep, 0, _fx_cols() - 1),
+		pstep, (config.fx_seq_cols if config != null else {}) as Dictionary, _fx_cols())
 	if col < 0:
 		return
 	var fcols: int = _fx_cols()
@@ -325,38 +373,61 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			accept_event()
 
-## 多图集轮换（ShowdownConfig.fx_entries）：按时间找已到命中时刻的段，逐条按当前角色动作步号绘制。
-## 图集列只跟条目 seq_cols 字典走（缺键不显示）；条目存活到连段结束（与运行期一致）。
+## 后摇保持最后一帧：末步缺映射时回退到 <= pstep 最后一个有映射的步。
+## 不在后摇阶段或本就有映射 → 原样返回。
+func _fx_col_hold(col: int, pstep: int, seq_cols: Dictionary, max_cols: int) -> int:
+	if col >= 0 or not _in_recovery():
+		return col
+	if seq_cols.is_empty():
+		return clampi(pstep, 0, maxi(0, max_cols - 1))
+	var found_step: int = -1
+	for k: Variant in seq_cols.keys():
+		var ki: int = int(k)
+		if ki <= pstep and ki > found_step:
+			found_step = ki
+	if found_step < 0:
+		return -1
+	return clampi(int(seq_cols[found_step]), 0, maxi(0, max_cols - 1))
+
+
+## 多图集轮换（ShowdownConfig.fx_entries）：按时间找已到出现时刻的段（最早连续映射步，含命中前一帧），
+## 逐条按当前角色动作步号绘制。
+## 图集列只跟条目 seq_cols 字典走（缺键不显示）；后摇保持最后一帧（缺键回退最后一个有映射步）。
 func _draw_fx_cycle() -> void:
 	var t: int = roundi(time_msec)
 	var count: int = _count()
 	var pstep: int = _pose_step_index()
+	if pstep < 0:
+		return
 	var info: Array[String] = []
 	for i: int in count:
-		var hit_t: int = _hit_time_ms(i)
-		if t < hit_t:
-			continue
 		var entries: Array = config.get_fx_entries_for_hit(i)
 		for ei: int in entries.size():
 			var e: Resource = entries[ei] as Resource
 			if e == null:
 				continue
-			if e.call("get_col_for_step", pstep) < 0:
+			## 条目出现时刻按「最早连续映射步」算（含命中前一帧），不是一律卡在命中时刻。
+			if t < config.get_fx_entry_appear_msec(i, e):
 				continue
-			_draw_fx_entry(e, pstep)
+			var e_cols: int = maxi(1, int(e.get("cols")))
+			var sc: Dictionary = e.get("seq_cols") if e.get("seq_cols") is Dictionary else {}
+			var e_col: int = _fx_col_hold(int(e.call("get_col_for_step", pstep)), pstep, sc, e_cols)
+			if e_col < 0:
+				continue
+			_draw_fx_entry(e, pstep, e_col)
 			var nm: String = "默认图集"
 			var tex: Texture2D = e.get("sheet") as Texture2D
 			if tex != null and not tex.resource_path.is_empty():
 				nm = tex.resource_path.get_file()
 			info.append("第%d段→%s" % [i + 1, nm])
 	if info.is_empty():
-		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段命中 / 本步未配列映射）", Color(0.6, 0.6, 0.65))
+		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段出现 / 本步未配列映射）", Color(0.6, 0.6, 0.65))
 		return
 	_text(Vector2(14, size.y - 48), "轮换图集：%s" % " / ".join(info), Color(1.0, 0.9, 0.45))
 
 
-## 画单条轮换条目（按角色动作步号取列，缺键不显示）。
-func _draw_fx_entry(e: Resource, char_step: int = 0) -> void:
+## 画单条轮换条目（按角色动作步号取列，缺键不显示；col_override >= 0 时用后摇保持列）。
+func _draw_fx_entry(e: Resource, char_step: int = 0, col_override: int = -1) -> void:
 	var tex: Texture2D = e.get("sheet") as Texture2D
 	if tex == null:
 		tex = _fx_texture()
@@ -364,7 +435,7 @@ func _draw_fx_entry(e: Resource, char_step: int = 0) -> void:
 		return
 	var fcols: int = maxi(1, int(e.get("cols")))
 	var frows: int = maxi(1, int(e.get("rows")))
-	var col: int = int(e.call("get_col_for_step", char_step))
+	var col: int = col_override if col_override >= 0 else int(e.call("get_col_for_step", char_step))
 	if col < 0:
 		return
 	col = clampi(col, 0, fcols - 1)

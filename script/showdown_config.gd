@@ -11,21 +11,26 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 ##       物品编辑器「编辑 / 节奏预览」面板可逐项微调，并打开「动作图预览 / 微调」（同连段预览）。
 ## 说明：搓招输入 = 武器连段第 2 段结束前按推击键，第 2 段动作结束时发动本连段。
 
-@export_group("节奏（毫秒）")
-## 前摇/蓄势时长：0 到此时刻之间只蓄势不命中（普通形态可被受击打断；觉醒中不可打断）；
-## 第 1 段命中也在这一刻。原作约 0.8 秒（4+4 段 WAIT 0.1）。
+@export_group("时序（毫秒）")
+## 前摇时长：发动后到开始播放动作序列与图集之前；前摇期间不播放动作序列与图集序列
+## （普通形态可被受击打断；觉醒中不可打断）；第 1 段命中也只会落在动作序列开始之后。
 @export_range(0, 5000, 10) var startup_msec: int = 800
-## 两段命中之间的间隔（毫秒）。改小 = 连斩更密更快。
-@export_range(20, 2000, 10) var hit_interval_msec: int = 220
-## 前摇结束后到收招（无敌结束、动作锁定解除）的总时长（毫秒）。
-## 若小于「最后一段命中时刻 + 一个段间隔」会自动兜底延长，避免命中还没打完就解锁。
-@export_range(0, 8000, 10) var total_msec: int = 1450
+## 后摇时长：动作序列播完后继续保持最后一帧动作序列与图集序列的时间
+## （之后解除动作锁定与无敌）。
+@export_range(0, 8000, 10) var recovery_msec: int = 600
+## 默认单个序列帧持续时长（毫秒）：角色动作序列与图集序列都按它逐帧推进。
+## 整段总时长自动计算 = 前摇 + 动作序列步数 × 本时长 + 后摇，不需要也不能手填。
+@export_range(20, 1000, 10) var frame_msec: int = 140
+## 命中帧（动作序列步号数组，0 起）：在列出的每一步触发一段命中；每项按顺序对应
+## `hit_damage_mults` 的倍率（越界取末项）。留空 = 按段数自动均分到动作序列各步。
+## 段数 = 本数组条数（留空时取 `hit_damage_mults` 条数）。
+@export var hit_frames: Array[int] = []
 
 @export_group("判定与伤害")
 ## 每段判定半径（像素，圆心 = 玩家面前 1 格 = 朝向前方 32px）。
 @export_range(0, 1000, 1) var radius: float = 122.0
-## 每段伤害倍率（数组长度 = 段数，默认 6 段：前 5 段 2.0、末段 4.0）：
-## 最终伤害 = 武器攻击力 × 觉醒/攻击倍率 × 本倍率。
+## 每段伤害倍率（默认 6 段：前 5 段 2.0、末段 4.0）：
+## 最终伤害 = 武器攻击力 × 觉醒/攻击倍率 × 本倍率；段数取命中帧条数（见 hit_frames）。
 @export var hit_damage_mults: Array[float] = [2.0, 2.0, 2.0, 2.0, 2.0, 4.0]
 ## 末段击退力度（像素/秒，0 = 不击退）。
 @export_range(0, 2000, 10) var knockback: float = 460.0
@@ -41,11 +46,8 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 ## 多张角色行走图（可加任意多张，可在 char_frame_sheets 里任意重复选用）。
 @export var walk_sheets: Array[Texture2D] = []
 ## 角色动作序列（char_idx 序列；默认 [6,7,7,3,3,0] = 蓄势 6 → 双持 7 → 劈 3 → 收 0）。
+## 每步时长 = 时序里的默认单帧时长 frame_msec；步号同时用于命中帧（hit_frames）与图集列映射。
 @export var char_sequence: Array[int] = [6, 7, 7, 3, 3, 0]
-## 角色动作每帧时长（毫秒）。
-@export_range(20, 1000, 10) var char_frame_msec: int = 140
-## 角色动作是否循环（false = 播完停在末帧到整段结束）。
-@export var char_loop: bool = true
 ## 逐帧用哪张行走图（与 char_sequence 同下标，值 = walk_sheets 下标，可重复，如 [0,0,1,0,2,2]）：
 ## 留空 = 全部第 0 张；下标越界按最后一张。
 @export var char_frame_sheets: Array[int] = []
@@ -76,16 +78,61 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 ## 有填时完全按它走（可重复、可跳着用、可一直用同一条）；留空 = 自动轮流 / 条目 hit_indices。
 @export var fx_sequence: Array[int] = []
 ## 多张图集按段轮流表现（如原作 6 段轮换 剣 / 炎剣 / Ｎソード 三套）。
-## 留空 = 沿用上面的单张 `fx_sheet` 表现（整段循环播放）；
+## 留空 = 沿用上面的单张 `fx_sheet` 表现（整段跟随动作序列播放）；
 ## 非空 = 每段命中按条目出现：优先按 `fx_sequence` 逐段指定（可重复，如 [0,0,1,2,1]），
 ## `fx_sequence` 留空时回退条目 `hit_indices`（填了 = 只在列出的段出现）与自动轮流（第 i 段取第 i % 条目数 个）。
-## 单条目的图集/列行/帧序列/时长/偏移全部独立配置。
+## 单条目的图集/列行/帧序列/偏移全部独立配置。
 @export var fx_entries: Array[SHOWDOWN_FX_ENTRY] = []
 
+## 实际用于播放的角色动作序列（空 → 旧默认 6 步）。
+func get_effective_char_sequence() -> Array[int]:
+	if not char_sequence.is_empty():
+		return char_sequence
+	return [6, 7, 7, 3, 3, 0]
 
-## 段数（= hit_damage_mults 长度，至少 1 段）。
+
+## 默认单个序列帧持续时长（毫秒，至少 1）。
+func get_frame_msec() -> int:
+	return maxi(1, frame_msec)
+
+
+## 动作序列步数（至少 1）。
+func get_sequence_frame_count() -> int:
+	return maxi(1, get_effective_char_sequence().size())
+
+
+## 动作序列整段播放时长（步数 × 默认单帧时长，毫秒）。
+func get_sequence_duration_msec() -> int:
+	return get_sequence_frame_count() * get_frame_msec()
+
+
+## 命中段数：填了 hit_frames 就按它的条数；留空回退 hit_damage_mults 条数（至少 1）。
 func get_hit_count() -> int:
+	if not hit_frames.is_empty():
+		return hit_frames.size()
 	return maxi(1, hit_damage_mults.size())
+
+
+## 第 hit_index 段命中发生在动作序列的第几步（0 起）。
+## 填了 hit_frames → 钳制到序列范围内的该值；留空 → 按段数均分到序列各步。
+func get_hit_frame(hit_index: int) -> int:
+	var frame_count: int = get_sequence_frame_count()
+	var count: int = get_hit_count()
+	if not hit_frames.is_empty():
+		var fi: int = clampi(hit_index, 0, hit_frames.size() - 1)
+		return clampi(hit_frames[fi], 0, frame_count - 1)
+	var i: int = clampi(hit_index, 0, count - 1)
+	return clampi(int(i * frame_count / count), 0, frame_count - 1)
+
+
+## 第 hit_index 段命中的时刻（毫秒，相对发动时刻 = 前摇 + 命中帧步号 × 每帧时长）。
+func get_hit_time_msec(hit_index: int) -> int:
+	return maxi(0, startup_msec) + get_hit_frame(hit_index) * get_frame_msec()
+
+
+## 整段总时长（毫秒，自动计算）= 前摇 + 动作序列步数 × 单帧时长 + 后摇。
+func get_full_duration_msec() -> int:
+	return maxi(0, startup_msec) + get_sequence_duration_msec() + maxi(0, recovery_msec)
 
 
 ## 第 index 段的伤害倍率（越界取末项）。
@@ -93,17 +140,6 @@ func get_damage_mult(index: int) -> float:
 	if hit_damage_mults.is_empty():
 		return 1.0
 	return hit_damage_mults[clampi(index, 0, hit_damage_mults.size() - 1)]
-
-
-## 收招总时长的有效值（兜底覆盖最后一段命中 + 一个段间隔）。
-func get_effective_total_msec() -> int:
-	var interval: int = maxi(1, hit_interval_msec)
-	return maxi(maxi(0, total_msec), (get_hit_count() - 1) * interval + interval)
-
-
-## 从发动开始到收招结束的整段时间（前摇 + 有效收招总时长，毫秒）。
-func get_full_duration_msec() -> int:
-	return maxi(0, startup_msec) + get_effective_total_msec()
 
 
 ## ── 斩击图集偏移解析（与 MeleeComboStage 同一套规则/字段名）──
@@ -141,7 +177,7 @@ func get_fx_offset_source(char_key: String, step: int) -> String:
 
 func resolve_fx_offsets(char_key: String, facing: int, count: int = -1) -> Array[Vector2]:
 	if count < 0:
-		count = maxi(char_sequence.size(), fx_frame_offsets.size())
+		count = maxi(get_sequence_frame_count(), fx_frame_offsets.size())
 	var out: Array[Vector2] = []
 	for i: int in count:
 		out.append(get_fx_offset(char_key, facing, i))
@@ -178,7 +214,7 @@ func has_fx_cycle() -> bool:
 ## 逐帧解析角色行走图（返回与 char_sequence 等长的 Texture2D 数组）。
 ## 优先级：walk_sheets[char_frame_sheets[i]]（越界按最后一张）→ walk_texture → default_tex。
 func get_walk_frame_textures(default_tex: Texture2D, frame_count: int = -1) -> Array:
-	var count: int = frame_count if frame_count >= 0 else maxi(1, char_sequence.size())
+	var count: int = frame_count if frame_count >= 0 else maxi(1, get_effective_char_sequence().size())
 	var out: Array = []
 	var sheets: Array = []
 	for t: Variant in walk_sheets:
@@ -195,6 +231,29 @@ func get_walk_frame_textures(default_tex: Texture2D, frame_count: int = -1) -> A
 			tex = walk_texture if walk_texture != null else default_tex
 		out.append(tex)
 	return out
+
+
+## 第 hit_index 段的轮换条目从哪一步（角色动作步号）开始显示：
+## 默认 = 命中帧步号；条目 seq_cols 映射了命中前连续的前序步（蓄势/挥出帧）时，
+## 一并从最早那个连续映射步开始显示 —— 否则「命中上一帧的图集」会被命中时刻挡掉、永远不出现。
+## seq_cols 为空（按步号顺序取列）→ 不提前，仍在命中帧出现。
+func get_fx_entry_appear_step(hit_index: int, entry: Resource) -> int:
+	var hit_step: int = get_hit_frame(hit_index)
+	if entry == null:
+		return hit_step
+	var sc_v: Variant = entry.get("seq_cols")
+	if not (sc_v is Dictionary) or (sc_v as Dictionary).is_empty():
+		return hit_step
+	var seq_cols: Dictionary = sc_v as Dictionary
+	var step: int = hit_step
+	while step > 0 and seq_cols.has(step - 1):
+		step -= 1
+	return step
+
+
+## 第 hit_index 段条目的出现时刻（毫秒，相对发动时刻）：开始显示步号 × 单帧时长 + 前摇。
+func get_fx_entry_appear_msec(hit_index: int, entry: Resource) -> int:
+	return maxi(0, startup_msec) + get_fx_entry_appear_step(hit_index, entry) * get_frame_msec()
 
 
 ## 第 hit_index 段（0 起）应出现的轮换条目（按 fx_entries 顺序）。

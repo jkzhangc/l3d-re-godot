@@ -396,36 +396,60 @@ func _ready() -> void:
 	_check("赤姫已配置搓招连段", rp.showdown != null, true)
 	_check("拳未配置搓招连段", fists_data.showdown == null, true)
 	var def_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
-	_check("ShowdownConfig 默认值：前摇 800 / 间隔 220 / 6 段 / 收招 1450 / 半径 122",
-		"%d,%d,%d,%d,%d" % [def_cfg.startup_msec, def_cfg.hit_interval_msec,
-		def_cfg.get_hit_count(), def_cfg.total_msec, roundi(def_cfg.radius)],
-		"800,220,6,1450,122")
+	_check("ShowdownConfig 默认值：前摇 800 / 后摇 600 / 单帧 140 / 6 段 / 自动总长 2240 / 半径 122",
+		"%d,%d,%d,%d,%d,%d" % [def_cfg.startup_msec, def_cfg.recovery_msec, def_cfg.frame_msec,
+		def_cfg.get_hit_count(), def_cfg.get_full_duration_msec(), roundi(def_cfg.radius)],
+		"800,600,140,6,2240,122")
 	if rq_cfg != null:
-		## 作者可在编辑器里调前摇/间隔/倍率（不写死具体数值），只查配置完整可用。
-		_check("红后搓招连段配置完整（段数 = 倍率条数且 ≥ 1、半径 > 0）",
-			int(rq_cfg.call("get_hit_count")) == (rq_cfg.get("hit_damage_mults") as Array).size()
-			and int(rq_cfg.call("get_hit_count")) >= 1 and float(rq_cfg.get("radius")) > 0.0, true)
+		## 作者可在编辑器里调时序/倍率（不写死具体数值），只查配置完整可用。
+		_check("红后搓招连段配置完整（命中段数 ≥ 1、半径 > 0）",
+			int(rq_cfg.call("get_hit_count")) >= 1 and float(rq_cfg.get("radius")) > 0.0, true)
 	var custom_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	custom_cfg.startup_msec = 300
-	custom_cfg.hit_interval_msec = 100
-	custom_cfg.total_msec = 200  ## 小于「最后命中 + 间隔」(300) → 兜底 300
+	custom_cfg.recovery_msec = 150
+	custom_cfg.frame_msec = 90
 	custom_cfg.radius = 80.0
 	var custom_mults: Array[float] = [1.0, 2.0, 3.0]
 	custom_cfg.hit_damage_mults = custom_mults
-	custom_cfg.char_sequence = [3, 4] as Array[int]
-	custom_cfg.char_frame_msec = 90
+	custom_cfg.char_sequence = [3, 4, 5, 7, 8, 9] as Array[int]
+	custom_cfg.hit_frames = [] as Array[int]
 	custom_cfg.fx_seq_cols = {0: 0, 1: 1} as Dictionary
 	custom_cfg.fx_offset = Vector2(5, 6)
-	_check("收招时长不足时自动兜底为 最后命中 + 一个间隔 = 300", custom_cfg.get_effective_total_msec(), 300)
-	_check("整段时长 = 前摇 300 + 收招 300 = 600", custom_cfg.get_full_duration_msec(), 600)
+	_check("命中帧留空自动均分（6 步 3 段 → 步 0/2/4）",
+		"%d,%d,%d" % [custom_cfg.get_hit_frame(0), custom_cfg.get_hit_frame(1), custom_cfg.get_hit_frame(2)],
+		"0,2,4")
+	_check("命中时刻 = 前摇 300 + 命中步号×90（300/480/660）",
+		"%d,%d,%d" % [custom_cfg.get_hit_time_msec(0), custom_cfg.get_hit_time_msec(1),
+			custom_cfg.get_hit_time_msec(2)], "300,480,660")
+	_check("总时长自动计算 = 前摇 300 + 6步×90 + 后摇 150 = 990", custom_cfg.get_full_duration_msec(), 990)
+	var explicit_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	explicit_cfg.startup_msec = 100
+	explicit_cfg.frame_msec = 50
+	explicit_cfg.recovery_msec = 0
+	explicit_cfg.char_sequence = [6, 7, 7] as Array[int]
+	explicit_cfg.hit_damage_mults = [1.0, 2.0, 3.0] as Array[float]
+	explicit_cfg.hit_frames = [2, 0, 9] as Array[int]
+	_check("命中帧数组指定序列帧（段数=命中帧条数；越界钳到末步）",
+		"%d,%d,%d,%d" % [explicit_cfg.get_hit_count(), explicit_cfg.get_hit_frame(0),
+			explicit_cfg.get_hit_frame(1), explicit_cfg.get_hit_frame(2)], "3,2,0,2")
+	_check("命中帧时刻按步号×单帧时长：200 / 100 / 200",
+		"%d,%d,%d" % [explicit_cfg.get_hit_time_msec(0), explicit_cfg.get_hit_time_msec(1),
+			explicit_cfg.get_hit_time_msec(2)], "200,100,200")
+	_check("总时长仍按整个序列步数自动算 = 100 + 3×50 + 0 = 250", explicit_cfg.get_full_duration_msec(), 250)
 	rq.showdown = custom_cfg
 	pst.active_weapon_slot = "secondary"
 	_enter_combo_stage2(player, svc, rq)
 	_check("改配置后仍可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
 	_finish_combo_stage2(svc)
-	_check("表现配置：角色动作序列来自配置 [3,4]", str(svc.get("_pose_seq")), str([3, 4]))
+	var now_ms: int = Time.get_ticks_msec()
+	_check("表现配置：角色动作序列来自配置 [3,4,5,7,8,9]", str(svc.get("_pose_seq")), str([3, 4, 5, 7, 8, 9]))
 	_check("表现配置：角色动作每帧 90ms", int(svc.get("_pose_frame_ms")), 90)
-	_check("表现配置：角色动作循环 = 配置", bool(svc.get("_pose_loop")), true)
+	_check("动作序列固定播一遍（不循环，后摇保持末帧）", bool(svc.get("_pose_loop")), false)
+	_check("前摇期间不播放动作序列（延迟 300ms 起播）",
+		int(svc.get("_pose_start_msec")) - now_ms >= 250 and int(svc.get("_pose_start_msec")) - now_ms <= 310, true)
+	_check("前摇期角色无动作覆盖（未 set_special_anim_override）", player.get("_special_anim_texture") == null, true)
+	_check("整段锁定到自动总时长（≈990ms）",
+		int(svc.get("_pose_until_msec")) - now_ms >= 940 and int(svc.get("_pose_until_msec")) - now_ms <= 1010, true)
 	var sd_fx_anims: Array = svc.get("_fx_anims")
 	_check("表现配置：斩击图集已生成", sd_fx_anims.size(), 1)
 	if sd_fx_anims.size() > 0:
@@ -433,24 +457,35 @@ func _ready() -> void:
 		_check("表现配置：图集走字典驱动（mode=dict）", str(fa.get("mode", "")), "dict")
 		_check("表现配置：列映射字典来自配置", str(fa.get("seq_cols", {})), str({0: 0, 1: 1}))
 		_check("表现配置：角色动作步长 = 配置 90ms", int((fa.get("char_step", {}) as Dictionary).get("frame_msec", 0)), 90)
+		_check("表现配置：图集跟随前摇结束起播 + 不循环 + 总时长兜底", 
+			int((fa.get("char_step", {}) as Dictionary).get("start", 0)) == int(svc.get("_pose_start_msec"))
+			and not bool((fa.get("char_step", {}) as Dictionary).get("loop", true)) and int(fa.get("ttl", 0)) == 990, true)
+		_check("前摇期间图集隐藏（未到 appear）", (fa.get("node") as Sprite2D).visible, false)
 		_check("表现配置：图集无定时字段（帧数/每帧/循环已移除）",
 			fa.get("cols") == null and fa.get("col_ms") == null and fa.get("loop") == null, true)
+	## 后摇保持最后一帧：把起播时间往前拨到序列结束后（后摇中）再刷新姿态
+	svc.set("_pose_start_msec", now_ms - (6 * 90 + 100))
+	svc.call("_update_pose", now_ms)
+	_check("后摇保持动作序列最后一帧（char_idx=9）", int(player.get("_special_anim_char_idx")), 9)
+	svc.set("_pose_start_msec", now_ms - 40)
+	svc.call("_update_pose", now_ms)
+	_check("前摇结束即时播放第 1 帧（步 0 → char_idx=3）", int(player.get("_special_anim_char_idx")), 3)
 	var ch_hits: Array = svc.get("_pending_hits")
 	_check("改配置后按配置段数调度（3 段）", ch_hits.size(), 3)
 	if ch_hits.size() >= 3:
-		var now_ms: int = Time.get_ticks_msec()
 		var h0: Dictionary = ch_hits[0] as Dictionary
 		var h1: Dictionary = ch_hits[1] as Dictionary
 		var h2: Dictionary = ch_hits[2] as Dictionary
 		_check("第 1 段命中时刻 ≈ 前摇 300ms", int(h0["at"]) - now_ms >= 250 and int(h0["at"]) - now_ms <= 340, true)
-		_check("第 2/3 段间隔 = 100ms", int(h1["at"]) - int(h0["at"]) == 100 and int(h2["at"]) - int(h1["at"]) == 100, true)
+		_check("第 2/3 段命中按命中帧均分（间隔 180ms）",
+			int(h1["at"]) - int(h0["at"]) == 180 and int(h2["at"]) - int(h1["at"]) == 180, true)
 		_check("命中半径来自配置 = 80", float(h0["radius"]), 80.0)
 		_check_range("第 1 段伤害 = 武器 170 × 倍率 1.0", float(h0["damage"]), 169.5, 170.5)
 		_check_range("第 3 段伤害 = 武器 170 × 倍率 3.0", float(h2["damage"]), 509.5, 510.5)
 		_check("末段带击退、前两段无", float(h0["knockback"]) == 0.0 and float(h2["knockback"]) > 0.0, true)
-	_check("无敌区间按配置延长（前摇 300 + 收招 300 ≈ 600ms）",
-		int(svc.get("_invincible_until_msec")) - Time.get_ticks_msec() >= 540
-		and int(svc.get("_invincible_until_msec")) - Time.get_ticks_msec() <= 640, true)
+	_check("无敌区间按自动总长（前摇 300 + 序列 540 + 后摇 150 ≈ 990ms）",
+		int(svc.get("_invincible_until_msec")) - now_ms >= 930
+		and int(svc.get("_invincible_until_msec")) - now_ms <= 1010, true)
 	(svc.get("_pending_hits") as Array).clear()
 	svc.call("reset_transient")
 	rq.showdown = rq_cfg
@@ -486,8 +521,9 @@ func _ready() -> void:
 		"0,1,2")
 	var cyc_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	cyc_cfg.startup_msec = 200
-	cyc_cfg.hit_interval_msec = 100
-	cyc_cfg.total_msec = 100
+	cyc_cfg.frame_msec = 100
+	cyc_cfg.recovery_msec = 0
+	cyc_cfg.hit_frames = [0, 1, 2] as Array[int]
 	cyc_cfg.hit_damage_mults = [1.0, 1.0, 1.0] as Array[float]
 	var ce_auto_a := SHOWDOWN_FX_ENTRY.new()
 	ce_auto_a.offset = Vector2(3, 4)
@@ -517,8 +553,8 @@ func _ready() -> void:
 		var ca1: Dictionary = cyc_anims[1] as Dictionary
 		var now_cyc: int = Time.get_ticks_msec()
 		## 第 1 段：显式条目先入列（anim[0]），自动条目后入列（anim[1]）
-		_check("显式条目（第 1 段）：字典驱动 + 无 ttl + 出现在命中时刻（≈前摇 200）",
-			str(ca0.get("mode", "")) == "dict" and int(ca0.get("ttl", -1)) == 0
+		_check("显式条目（第 1 段）：字典驱动 + ttl=总长 800 + 出现在命中时刻（≈前摇 200）",
+			str(ca0.get("mode", "")) == "dict" and int(ca0.get("ttl", -1)) == 800
 			and absi(int(ca0.get("appear", 0)) - (now_cyc + 200)) <= 120, true)
 		_check("自动条目（第 1 段）：出现在命中时刻（≈前摇 200）",
 			absi(int(ca1.get("appear", 0)) - (now_cyc + 200)) <= 120, true)
@@ -528,6 +564,50 @@ func _ready() -> void:
 			absi(int((cyc_anims[2] as Dictionary).get("appear", 0)) - (now_cyc + 300)) <= 120, true)
 		_check("第 3 段（自动轮回到第 1 条）：出现 ≈ 200 + 2×100 = 400",
 			absi(int((cyc_anims[3] as Dictionary).get("appear", 0)) - (now_cyc + 400)) <= 120, true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+
+	print("=== 10.35) 轮换条目命中前一帧（seq_cols 连续前序步提前出现） ===")
+	var pre_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	pre_cfg.startup_msec = 200
+	pre_cfg.frame_msec = 100
+	pre_cfg.recovery_msec = 0
+	pre_cfg.char_sequence = [6, 7, 7, 4, 5, 5, 4, 5] as Array[int]
+	pre_cfg.hit_frames = [2, 6] as Array[int]
+	pre_cfg.hit_damage_mults = [1.0, 1.0] as Array[float]
+	var pre_e0 := SHOWDOWN_FX_ENTRY.new()
+	pre_e0.cols = 3
+	pre_e0.seq_cols = {0: 0, 1: 1, 2: 2} as Dictionary
+	var pre_e1 := SHOWDOWN_FX_ENTRY.new()
+	pre_e1.cols = 3
+	pre_e1.seq_cols = {4: 0, 5: 1, 6: 2} as Dictionary
+	pre_cfg.fx_entries = [pre_e0, pre_e1] as Array[SHOWDOWN_FX_ENTRY]
+	_check("命中步 2 + seq_cols 映射 0/1/2 → 从步 0 开始出现（命中上一帧也显示）",
+		pre_cfg.get_fx_entry_appear_step(0, pre_e0), 0)
+	_check("出现时刻 = 前摇 200 + 步 0×100 = 200（早于命中时刻 400）",
+		pre_cfg.get_fx_entry_appear_msec(0, pre_e0), 200)
+	_check("第 2 段命中步 6 + seq_cols 映射 4/5/6 → 从连续映射的步 4 开始",
+		"%d,%d" % [pre_cfg.get_fx_entry_appear_step(1, pre_e1), pre_cfg.get_fx_entry_appear_msec(1, pre_e1)],
+		"4,600")
+	var pre_e_plain := SHOWDOWN_FX_ENTRY.new()
+	_check("seq_cols 空 → 不提前，仍在命中步 6", pre_cfg.get_fx_entry_appear_step(1, pre_e_plain), 6)
+	var pre_e_gap := SHOWDOWN_FX_ENTRY.new()
+	pre_e_gap.seq_cols = {6: 0} as Dictionary
+	_check("命中前一帧未映射（seq_cols 只有步 6）→ 不提前", pre_cfg.get_fx_entry_appear_step(1, pre_e_gap), 6)
+	rq.showdown = pre_cfg
+	svc.call("reset_transient")
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	_check("命中前一帧配置可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
+	_finish_combo_stage2(svc)
+	var pre_anims: Array = svc.get("_fx_anims")
+	_check("命中前一帧配置生成 2 个图集精灵", pre_anims.size(), 2)
+	if pre_anims.size() >= 2:
+		var now_pre: int = Time.get_ticks_msec()
+		_check("第 1 段条目在前摇结束时出现（≈200，早于命中 400）",
+			absi(int((pre_anims[0] as Dictionary).get("appear", 0)) - (now_pre + 200)) <= 60, true)
+		_check("第 2 段条目从命中上一帧出现（≈600，早于命中 800）",
+			absi(int((pre_anims[1] as Dictionary).get("appear", 0)) - (now_pre + 600)) <= 60, true)
 	(svc.get("_pending_hits") as Array).clear()
 	svc.call("reset_transient")
 
@@ -615,8 +695,9 @@ func _ready() -> void:
 	## 运行期：逐帧偏移传进 _spawn_sheet_fx → _update_fx 每帧按步取偏移
 	var off_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	off_cfg.startup_msec = 100
-	off_cfg.hit_interval_msec = 60
-	off_cfg.total_msec = 100
+	off_cfg.frame_msec = 60
+	off_cfg.recovery_msec = 0
+	off_cfg.hit_frames = [0, 1] as Array[int]
 	off_cfg.hit_damage_mults = [1.0, 1.0] as Array[float]
 	var off_e2 := SHOWDOWN_FX_ENTRY.new()
 	var o_step2: WeaponEffectOffsets = WeaponEffectOffsets.new()
@@ -642,12 +723,10 @@ func _ready() -> void:
 	print("=== 10.46) 图集列映射 seq_cols（跟随角色动作步号，缺键隐藏） ===")
 	var sc_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	sc_cfg.startup_msec = 0
-	sc_cfg.hit_interval_msec = 200
-	sc_cfg.total_msec = 500
+	sc_cfg.frame_msec = 100
+	sc_cfg.recovery_msec = 0
 	sc_cfg.hit_damage_mults = [1.0] as Array[float]
 	sc_cfg.char_sequence = [6, 7, 7] as Array[int]
-	sc_cfg.char_frame_msec = 100
-	sc_cfg.char_loop = true
 	var sc_e := SHOWDOWN_FX_ENTRY.new()
 	sc_e.seq_cols = {0: 2, 2: 1} as Dictionary
 	sc_cfg.fx_entries = [sc_e] as Array[SHOWDOWN_FX_ENTRY]

@@ -28,6 +28,7 @@ const SHOWDOWN_PREVIEW := preload("res://script/tools/showdown_preview.gd")
 const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 const WEAPON_ATTACK_PREVIEW := preload("res://script/tools/weapon_attack_preview.gd")
 const SHOWDOWN_CONFIG := preload("res://script/showdown_config.gd")
+const WALK := preload("res://script/vx_walk_sheet.gd")
 
 const MODE_TEXTURE: int = 0
 const MODE_AUDIO: int = 1
@@ -1448,35 +1449,24 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 				_set_prop(prop, lines_out))
 		return te
 	if hint_string.begins_with("2:") or hint_string.begins_with("3:"):
+		## 数值数组（Array[int] / Array[float]）：摘要 + 「编辑…」行式弹窗
+		## （同字典弹窗：添加 / 删除 / 排序 / 逐项改值，条目数不设上限）。
 		var is_int: bool = hint_string.begins_with("2:")
-		var le := LineEdit.new()
-		var parts: PackedStringArray = []
-		for v: Variant in arr:
-			parts.append(str(int(v)) if is_int else str(v))
-		le.text = ", ".join(parts)
-		le.add_theme_font_override("font", _font)
-		le.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
-		le.tooltip_text = "逗号分隔，例如 3, 4, 5, 2"
-		var apply := func():
-			var out: Array = []
-			for piece: String in le.text.split(","):
-				var t: String = piece.strip_edges()
-				if t.is_empty():
-					continue
-				out.append(int(t) if is_int else float(t))
-			if is_int:
-				var typed: Array[int] = []
-				for v: Variant in out:
-					typed.append(int(v))
-				_set_prop(prop, typed)
-			else:
-				var typedf: Array[float] = []
-				for v: Variant in out:
-					typedf.append(float(v))
-				_set_prop(prop, typedf)
-		le.text_submitted.connect(func(_t: String): apply.call())
-		le.focus_exited.connect(func(): apply.call())
-		return le
+		var num_box := HBoxContainer.new()
+		num_box.add_theme_constant_override("separation", 8)
+		var num_lbl := _label(_array_summary_text(arr, not is_int), 12, C_MUTED)
+		num_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		num_lbl.clip_text = true
+		num_lbl.tooltip_text = _array_full_text(arr, not is_int)
+		num_box.add_child(num_lbl)
+		var num_btn := _button("编辑…", false)
+		num_btn.custom_minimum_size = Vector2(64, 28)
+		num_btn.tooltip_text = "打开行式数组编辑（添加 / 删除 / 调顺序，条目数不设上限）"
+		num_btn.pressed.connect(func():
+			var cur_a: Array = _res.get(prop) if _res != null and _res.get(prop) is Array else []
+			_open_array_dialog(prop, cur_a, not is_int))
+		num_box.add_child(num_btn)
+		return num_box
 
 	var summary := _label("资源数组 · %d 项" % arr.size(), 12, C_MUTED)
 	var paths: Array[String] = []
@@ -1918,14 +1908,15 @@ func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_ch
 		fsc_btn.pressed.connect(func():
 			var ti: Dictionary = _dict_type_info("fx_seq_cols", fsc_dict)
 			ti["label"] = "int（图集列号）"
-			_open_generic_dict_dialog("fx_seq_cols", fsc_dict, ti, fsc_stage_ref,
-				Callable(), "角色动作步号 → 图集列号（fx_seq_cols）"))
+			var fsc_ctx: Dictionary = _fx_dict_preview_ctx(fsc_stage_ref, "fx_seq_cols")
+			_open_generic_dict_dialog("fx_seq_cols", fsc_dict, ti, fsc_stage_ref, Callable(), "角色动作步号 → 图集列号（fx_seq_cols）", fsc_ctx))
 		fsc_box.add_child(fsc_btn)
 		return fsc_box
 
 	if type == TYPE_ARRAY:
-		## 支持 Array[int]（char_sequence 等）与 Array[float]（hit_damage_mults）：
-		## 按类型提示（2: = int，3: = float）决定解析与写回类型，避免把倍率截成整数。
+		## 数值数组（Array[int] / Array[float]，如 char_sequence / hit_damage_mults）：
+		## 单行输入塞不下长序列（24 步动作序列只能露出尾巴），改为「摘要 + 编辑…」
+		## 打开行式数组弹窗（逐项改值 / 添加 / 删除 / 排序，条目数不设上限）。
 		var is_float_arr: bool = hint_string.begins_with("3:")
 		if not is_float_arr and value is Array and not (value as Array).is_empty():
 			var first_v: Variant = (value as Array)[0]
@@ -1935,47 +1926,66 @@ func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_ch
 				or (value is Array and not (value as Array).is_empty() and (value as Array)[0] is Vector2):
 			var summary_v := _label("Vector2 数组：在「动作图预览 / 微调」里拖动编辑", 11, C_MUTED)
 			return summary_v
-		var ie := LineEdit.new()
-		var parts: Array[String] = []
-		if value is Array:
-			for item: Variant in (value as Array):
-				if is_float_arr:
-					parts.append(str(float(item)))
-				else:
-					parts.append(str(int(item)))
-		ie.text = ", ".join(parts)
-		ie.placeholder_text = "逗号分隔（例：%s）" % ("2.0, 2.0, 4.0" if is_float_arr else "4, 5")
-		ie.add_theme_font_override("font", _font)
-		ie.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
-		var last_arr: String = ie.text
-		var commit_arr := func():
-			if ie.text == last_arr:
-				return
-			last_arr = ie.text
-			if is_float_arr:
-				var outf: Array[float] = []
-				for piece: String in ie.text.split(","):
-					var tf: String = piece.strip_edges()
-					if tf.is_empty():
+		if hint_string.begins_with("4:") or hint_string.begins_with("21:"):
+			## 字符串 / StringName 数组：多行文本（一行一项，避免台词里的逗号被拆开）。
+			var te := TextEdit.new()
+			var init_lines: Array[String] = []
+			if value is Array:
+				for item_s: Variant in (value as Array):
+					init_lines.append(str(item_s))
+			te.text = "\n".join(init_lines)
+			te.custom_minimum_size = Vector2(0, 74)
+			te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+			te.add_theme_font_override("font", _font)
+			te.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+			var is_sn: bool = hint_string.begins_with("21:")
+			te.text_changed.connect(func():
+				var out_s: Array = []
+				for line: String in te.text.split("\n"):
+					var tline: String = line.strip_edges()
+					if tline.is_empty():
 						continue
-					if not tf.is_valid_float():
-						_toast_show("格式不对：%s（逗号分隔的数字）" % tf, C_ERR)
-						return
-					outf.append(float(tf))
-				if outf.is_empty():
-					return
-				apply.call(outf)
-			else:
-				var out: Array[int] = []
-				for piece: String in ie.text.split(","):
-					var t: String = piece.strip_edges()
-					if t.is_empty():
-						continue
-					out.append(int(t))
-				apply.call(out)
-		ie.text_submitted.connect(func(_t: String): commit_arr.call())
-		ie.focus_exited.connect(func(): commit_arr.call())
-		return ie
+					out_s.append(StringName(tline) if is_sn else tline)
+				apply.call(out_s))
+			return te
+		var arr_preview_ctx: Dictionary = _array_preview_ctx_for(stage, prop)
+		var arr_hint: String = ""
+		var arr_empty_note: String = "空"
+		match prop:
+			"char_sequence":
+				arr_hint = "每项 = 角色动作帧 char_idx（对应行走图格子）；行序就是动作步号（命中帧 / 图集列映射都按这个步号）。行内预览随数值、方向、顺序实时更新。"
+			"char_frame_sheets":
+				arr_hint = "每项 = 该步用 walk_sheets 第几张（0 起，可重复，越界按最后一张）；行内预览 = 该步实际使用的行走图帧。"
+			"hit_frames":
+				arr_empty_note = "空 = 按段数自动均分"
+				var hit_steps: int = int(stage.call("get_sequence_frame_count")) \
+					if stage.has_method("get_sequence_frame_count") else _preview_char_sequence(stage).size()
+				arr_hint = "命中帧数组：每项 = 动作序列步号（0 起，共 %d 步）；每项触发一段命中，按顺序取 hit_damage_mults 倍率。留空 = 自动均分；行内预览 = 该步角色动作帧。" % hit_steps
+			"fx_sequence":
+				arr_hint = "每项 = 图集轮换条目下标（0 起，可重复）；行内预览 = 该条目图集第一帧。"
+		var arr_box := HBoxContainer.new()
+		arr_box.add_theme_constant_override("separation", 6)
+		var arr_lbl := _label("", 11, C_MUTED)
+		arr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arr_lbl.clip_text = true
+		arr_box.add_child(arr_lbl)
+		var refresh_arr := func():
+			var cur_arr: Array = stage.get(prop) if stage.get(prop) is Array else []
+			arr_lbl.text = _array_summary_text(cur_arr, is_float_arr, arr_empty_note)
+			arr_lbl.tooltip_text = _array_full_text(cur_arr, is_float_arr)
+		refresh_arr.call()
+		var arr_btn := _button("编辑…", false)
+		arr_btn.custom_minimum_size = Vector2(64, 26)
+		arr_btn.tooltip_text = "打开行式数组编辑（添加 / 删除 / 调顺序，条目数不设上限）"
+		var on_arr_done := func():
+			refresh_arr.call()
+			if on_change.is_valid():
+				on_change.call()
+		arr_btn.pressed.connect(func():
+			var cur_arr: Array = stage.get(prop) if stage.get(prop) is Array else []
+			_open_array_dialog(prop, cur_arr, is_float_arr, stage, on_arr_done, prop, arr_hint, arr_preview_ctx))
+		arr_box.add_child(arr_btn)
+		return arr_box
 	if type == TYPE_DICTIONARY:
 		var summary_d := _label("字典字段：在「动作图预览 / 微调」里拖动编辑", 11, C_MUTED)
 		return summary_d
@@ -4016,15 +4026,563 @@ func _open_int_array_dialog(prop: String, arr: Array[int]) -> void:
 	panel.add_child(apply)
 
 
+# ═══════════════════════════════════════
+# 通用数值数组弹窗（Array[int] / Array[float]）
+# ═══════════════════════════════════════
+
+## 数组摘要（单行展示用；空数组带备注）。条目多时只显示前几项，完整值放 tooltip。
+func _array_summary_text(arr: Array, is_float: bool, empty_note: String = "空") -> String:
+	if arr.is_empty():
+		return "0 项（%s）" % empty_note
+	return "%d 项：%s" % [arr.size(), _array_brief(arr, is_float)]
+
+
+func _array_brief(arr: Array, is_float: bool, max_items: int = 6) -> String:
+	var parts: Array[String] = []
+	for i: int in mini(arr.size(), max_items):
+		parts.append(_array_fmt_val(arr[i], is_float))
+	if arr.size() > max_items:
+		parts.append("…")
+	return ", ".join(parts)
+
+
+func _array_fmt_val(v: Variant, is_float: bool) -> String:
+	return str(float(v)) if is_float else str(int(v))
+
+
+## 完整数组（每项一行 `下标: 值`），用于摘要 tooltip。
+func _array_full_text(arr: Array, is_float: bool) -> String:
+	var lines: Array[String] = []
+	for i: int in arr.size():
+		lines.append("%d: %s" % [i, _array_fmt_val(arr[i], is_float)])
+	return "\n".join(lines)
+
+
+# ── 数组/字典弹窗的帧预览图（角色动作帧与斩击图集帧）──────────────────────────
+## 帧预览上下文（由调用方创建）：
+##   {"kind":"char_seq", "stage":Resource, "fallback_tex":Texture2D}   行号=步号，值=char_idx
+##   {"kind":"hit_frames", "stage":Resource, "fallback_tex":Texture2D} 值=步号（显示该步角色动作帧）
+##   {"kind":"char_sheets", "stage":Resource, "fallback_tex":Texture2D} 行号=步号，值=walk_sheets 下标
+##   {"kind":"fx_entry_index", "cfg":ShowdownConfig, "fallback_tex":Texture2D} 值=图集条目下标
+##   {"kind":"fx_dict", "sheet":Texture2D, "cols":int, "rows":int}     字典弹窗：列映射预览
+
+func _sakuya_showdown_pose_tex() -> Texture2D:
+	var cd: CharacterData = _character_by_id("sakuya")
+	if cd != null and cd.sakuya_showdown_pose_texture != null:
+		return cd.sakuya_showdown_pose_texture
+	var p: String = "res://art/Characters/咲夜セット近接武器B.png"
+	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+
+
+func _sakuya_showdown_fx_tex() -> Texture2D:
+	var cd: CharacterData = _character_by_id("sakuya")
+	if cd != null and cd.sakuya_showdown_fx_sheet != null:
+		return cd.sakuya_showdown_fx_sheet
+	var p: String = "res://art/WeaponAttack/赤姫ショウダウン(剣)/赤姫ショウダウン(剣)_attack1.png"
+	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+
+
+## 非搓招连段（专属连段 MeleeComboStage 等）的默认行走图：当前武器攻击动作图 → 角色默认。
+func _default_combo_walk_tex() -> Texture2D:
+	var cd: CharacterData = _character_by_id("sakuya")
+	if _res is WeaponData and cd != null:
+		var wd: WeaponData = _res as WeaponData
+		var atk: Texture2D = wd.get_attack_walk_texture(cd)
+		if atk != null:
+			return atk
+		var t: Texture2D = cd.get_weapon_walk_texture(wd.weapon_state_name)
+		if t != null:
+			return t
+	if cd != null and cd.sakuya_showdown_pose_texture != null:
+		return cd.sakuya_showdown_pose_texture
+	return null
+
+
+## 是不是搓招连段（ShowdownConfig：有 startup_msec 字段）。
+func _is_showdown_resource(res: Resource) -> bool:
+	return res != null and res.get("startup_msec") != null
+
+
+func _preview_char_sequence(stage: Resource) -> Array:
+	if stage == null:
+		return []
+	if stage.has_method("get_effective_char_sequence"):
+		return stage.call("get_effective_char_sequence") as Array
+	var v: Variant = stage.get("char_sequence")
+	return v if v is Array else []
+
+
+## 第 step 步实际使用的行走图贴图（walk_sheets / char_frame_sheets / walk_texture / fallback）。
+func _preview_walk_texture_for_step(stage: Resource, fallback: Texture2D, step: int) -> Texture2D:
+	if stage == null:
+		return fallback
+	if stage.has_method("get_walk_frame_textures"):
+		var seq: Array = _preview_char_sequence(stage)
+		var texs: Array = stage.call("get_walk_frame_textures", fallback, maxi(1, seq.size())) as Array
+		if step >= 0 and step < texs.size() and texs[step] is Texture2D:
+			return texs[step] as Texture2D
+		return fallback
+	var wt: Variant = stage.get("walk_texture")
+	if wt is Texture2D:
+		return wt as Texture2D
+	var sheets_v: Variant = stage.get("walk_sheets")
+	var fsheets_v: Variant = stage.get("char_frame_sheets")
+	if sheets_v is Array and not (sheets_v as Array).is_empty():
+		var si: int = 0
+		if fsheets_v is Array and step >= 0 and step < (fsheets_v as Array).size():
+			si = clampi(int((fsheets_v as Array)[step]), 0, (sheets_v as Array).size() - 1)
+		if (sheets_v as Array)[si] is Texture2D:
+			return (sheets_v as Array)[si] as Texture2D
+	return fallback
+
+
+## 行走图角色格帧 → AtlasTexture（frame=1 为站立帧，与预览一致）。
+func _walk_frame_atlas(tex: Texture2D, char_idx: int, direction: int) -> Texture2D:
+	if tex == null:
+		return null
+	var rect: Rect2 = WALK.region_rect(tex, char_idx, clampi(direction, 0, 3), 1)
+	rect.position.x = clampf(rect.position.x, 0.0, maxf(0.0, float(tex.get_width()) - rect.size.x))
+	rect.position.y = clampf(rect.position.y, 0.0, maxf(0.0, float(tex.get_height()) - rect.size.y))
+	var at := AtlasTexture.new()
+	at.atlas = tex
+	at.region = rect
+	return at
+
+
+## 图集单帧（col,row）→ AtlasTexture。
+func _fx_frame_atlas(sheet: Texture2D, cols: int, rows: int, col: int, direction: int) -> Texture2D:
+	if sheet == null:
+		return null
+	var c: int = maxi(1, cols)
+	var r: int = maxi(1, rows)
+	var cw: float = float(sheet.get_width()) / float(c)
+	var chh: float = float(sheet.get_height()) / float(r)
+	var at := AtlasTexture.new()
+	at.atlas = sheet
+	at.region = Rect2(float(clampi(col, 0, c - 1)) * cw, float(clampi(direction, 0, r - 1)) * chh, cw, chh)
+	return at
+
+
+## 帧预览缩略图容器：深色底 + 细边框 + 最近邻 TextureRect（透明底的图集帧也看得清）。
+## 返回 [holder: PanelContainer, rect: TextureRect]。
+func _make_preview_thumb_box(box_size: Vector2, tip: String = "") -> Array:
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = box_size
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.add_theme_stylebox_override("panel", _panel_sb(Color("#1b1b1e"), Color("#4a4a52"), 3))
+	holder.mouse_filter = Control.MOUSE_FILTER_PASS
+	holder.tooltip_text = tip
+	var rect := TextureRect.new()
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(rect)
+	return [holder, rect]
+
+
+## 按数组字段名生成帧预览上下文（无预览的数组返回 {}）。
+func _array_preview_ctx_for(stage: Resource, prop: String) -> Dictionary:
+	if stage == null:
+		return {}
+	var is_sd: bool = _is_showdown_resource(stage)
+	var fallback_walk: Texture2D = _sakuya_showdown_pose_tex() if is_sd else _default_combo_walk_tex()
+	match prop:
+		"char_sequence":
+			return {"kind": "char_seq", "stage": stage, "fallback_tex": fallback_walk}
+		"char_frame_sheets":
+			return {"kind": "char_sheets", "stage": stage, "fallback_tex": fallback_walk}
+		"hit_frames":
+			return {"kind": "hit_frames", "stage": stage, "fallback_tex": fallback_walk}
+		"fx_sequence":
+			if stage.get("fx_entries") is Array:
+				return {"kind": "fx_entry_index", "cfg": stage, "fallback_tex": _sakuya_showdown_fx_tex()}
+	return {}
+
+
+## 数组弹窗某一行（第 row_index 项，值 value）的预览贴图；无预览返回 null。
+func _array_preview_texture(ctx: Dictionary, row_index: int, value: int, direction: int) -> Texture2D:
+	if ctx.is_empty():
+		return null
+	var kind: String = str(ctx.get("kind", ""))
+	match kind:
+		"char_seq":
+			var stage: Resource = ctx.get("stage") as Resource
+			var seq: Array = _preview_char_sequence(stage)
+			var step: int = clampi(row_index, 0, maxi(0, seq.size() - 1)) if not seq.is_empty() else 0
+			var tex: Texture2D = _preview_walk_texture_for_step(stage, ctx.get("fallback_tex") as Texture2D, step)
+			return _walk_frame_atlas(tex, value, direction)
+		"hit_frames":
+			var stage2: Resource = ctx.get("stage") as Resource
+			var seq2: Array = _preview_char_sequence(stage2)
+			if seq2.is_empty():
+				return null
+			var step2: int = clampi(value, 0, seq2.size() - 1)
+			var tex2: Texture2D = _preview_walk_texture_for_step(stage2, ctx.get("fallback_tex") as Texture2D, step2)
+			return _walk_frame_atlas(tex2, int(seq2[step2]), direction)
+		"char_sheets":
+			var stage3: Resource = ctx.get("stage") as Resource
+			var seq3: Array = _preview_char_sequence(stage3)
+			var char_idx: int = int(seq3[clampi(row_index, 0, seq3.size() - 1)]) if not seq3.is_empty() else 0
+			var tex3: Texture2D = null
+			var sheets_v: Variant = stage3.get("walk_sheets") if stage3 != null else null
+			if sheets_v is Array and not (sheets_v as Array).is_empty():
+				var si: int = clampi(value, 0, (sheets_v as Array).size() - 1)
+				if (sheets_v as Array)[si] is Texture2D:
+					tex3 = (sheets_v as Array)[si] as Texture2D
+			if tex3 == null and stage3 != null and stage3.get("walk_texture") is Texture2D:
+				tex3 = stage3.get("walk_texture") as Texture2D
+			if tex3 == null:
+				tex3 = ctx.get("fallback_tex") as Texture2D
+			return _walk_frame_atlas(tex3, char_idx, direction)
+		"fx_entry_index":
+			var cfg: Resource = ctx.get("cfg") as Resource
+			if cfg == null or not cfg.has_method("get_fx_entries"):
+				return null
+			var entries: Array = cfg.call("get_fx_entries") as Array
+			if entries.is_empty():
+				return null
+			var entry: Resource = entries[clampi(value, 0, entries.size() - 1)] as Resource
+			if entry == null:
+				return null
+			var sheet: Texture2D = entry.get("sheet") as Texture2D
+			if sheet == null:
+				sheet = cfg.get("fx_sheet") as Texture2D
+			if sheet == null:
+				sheet = ctx.get("fallback_tex") as Texture2D
+			var cols: int = maxi(1, int(entry.get("cols")))
+			var rows: int = maxi(1, int(entry.get("rows")))
+			return _fx_frame_atlas(sheet, cols, rows, 0, direction)
+		"fx_dict":
+			return _fx_frame_atlas(ctx.get("sheet") as Texture2D, int(ctx.get("cols", 4)),
+				int(ctx.get("rows", 4)), value, direction)
+	return null
+
+
+func _refresh_array_thumbs(rows: Array[Dictionary], ctx: Dictionary, dir: int) -> void:
+	if ctx.is_empty():
+		return
+	for i: int in rows.size():
+		var entry: Dictionary = rows[i]
+		var thumb: TextureRect = entry.get("thumb") as TextureRect
+		if thumb == null:
+			continue
+		var ed: Control = entry.get("editor") as Control
+		var val: int = int(round((ed as SpinBox).value)) if ed is SpinBox else 0
+		thumb.texture = _array_preview_texture(ctx, i, val, dir)
+
+
+## 行式编辑任意数值数组（char_sequence / char_frame_sheets / hit_damage_mults /
+## fx_sequence 等）：每项一行，可改值 / ↑↓ 调顺序 / ✕ 删除 / ＋ 追加，条目数不设上限。
+## target 非空 → 写 target.set(prop, out) 并调 on_applied（不重建整页）；
+## target 为空 → 走 _set_prop 并重建检查器（同通用字典弹窗）。
+func _open_array_dialog(prop: String, arr: Array, is_float: bool, target: Resource = null,
+		on_applied: Callable = Callable(), title_override: String = "", hint_override: String = "",
+		preview_ctx: Dictionary = {}) -> void:
+	if _generic_dict_overlay != null:
+		return
+	var has_preview: bool = not preview_ctx.is_empty()
+	var preview_dir: Array[int] = [0]
+	var type_txt: String = "Array[float]" if is_float else "Array[int]"
+	var vp: Vector2 = get_viewport_rect().size
+	var panel_size: Vector2 = Vector2(720, minf(620.0, vp.y - 40.0))
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	## 必须压在连段/预览等其它浮层之上（它们会每帧 queue_redraw，别被预览画穿）。
+	overlay.z_index = 50
+	add_child(overlay)
+	_generic_dict_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.size = panel_size
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	## 实底遮罩：只靠 Panel 主题样式时，底下的实时预览仍可能透出来。
+	var bg_fill := ColorRect.new()
+	bg_fill.color = C_PANEL
+	bg_fill.position = Vector2.ZERO
+	bg_fill.size = panel_size
+	bg_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(bg_fill)
+
+	var title := _label("编辑数组：%s" % (title_override if not title_override.is_empty() else prop), 16, C_TEXT)
+	title.position = Vector2(18, 14)
+	title.size = Vector2(panel_size.x - 36, 26)
+	title.clip_text = true
+	panel.add_child(title)
+
+	var type_lbl := _label("", 11, C_MUTED)
+	type_lbl.position = Vector2(18, 44)
+	type_lbl.size = Vector2(panel_size.x - (220.0 if has_preview else 36.0), 18)
+	panel.add_child(type_lbl)
+	var dir_opt: OptionButton = null
+	if has_preview:
+		## 预览方向（角色动作帧 / 图集帧都按方向取行）。
+		var dir_lbl := _label("预览方向", 11, C_MUTED)
+		dir_lbl.position = Vector2(panel_size.x - 190, 46)
+		dir_lbl.size = Vector2(64, 16)
+		panel.add_child(dir_lbl)
+		dir_opt = _offset_option([["下", 0], ["左", 1], ["右", 2], ["上", 3]], 0)
+		dir_opt.position = Vector2(panel_size.x - 122, 40)
+		dir_opt.size = Vector2(104, 28)
+		dir_opt.tooltip_text = "预览图取哪一方向（角色 4 方向 / 图集方向行）"
+		panel.add_child(dir_opt)
+
+	var hint_txt: String = hint_override if not hint_override.is_empty() else \
+		("每项一行：直接改数值 / 「上 / 下」调整顺序 / 「删」删除；「＋ 添加一项」在末尾追加（默认沿用最后一项）。\n"
+		+ "条目数不设上限（长动作序列也能整条编辑），点「确定」后整条写回。")
+	var hint := _label(hint_txt, 11, C_MUTED)
+	hint.position = Vector2(18, 68)
+	hint.size = Vector2(panel_size.x - 36, 36)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(hint)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(18, 112)
+	scroll.size = Vector2(panel_size.x - 36, panel_size.y - 112 - 92)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+
+	var rows: Array[Dictionary] = []
+	var refresh_meta := func():
+		for i: int in rows.size():
+			(rows[i]["idx"] as Label).text = "第 %d 项" % (i + 1)
+		type_lbl.text = "类型：%s · 共 %d 项" % [type_txt, rows.size()]
+		_refresh_array_thumbs(rows, preview_ctx, preview_dir[0])
+	if dir_opt != null:
+		dir_opt.item_selected.connect(func(i: int):
+			preview_dir[0] = i
+			_refresh_array_thumbs(rows, preview_ctx, preview_dir[0]))
+
+	var add_row := func(val: Variant):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var idx_lbl := _label("", 12, C_MUTED)
+		idx_lbl.custom_minimum_size = Vector2(70, 0)
+		idx_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(idx_lbl)
+		var thumb: TextureRect = null
+		if has_preview and not is_float:
+			var tb: Array = _make_preview_thumb_box(Vector2(56, 64),
+				"当前项的帧预览（随数值/方向/顺序实时更新）")
+			row.add_child(tb[0])
+			thumb = tb[1]
+		var editor: Control = null
+		if is_float:
+			## 浮点用 LineEdit（SpinBox 会按 step 舍入，倍率/时长需要保留原精度）。
+			var le := LineEdit.new()
+			le.text = _array_fmt_val(val, true)
+			le.placeholder_text = "小数（如 0.14）"
+			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			le.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			le.add_theme_font_override("font", _font)
+			le.add_theme_font_size_override("font_size", EDITOR_UI.fs(13))
+			editor = le
+		else:
+			var spin := SpinBox.new()
+			spin.min_value = -99999.0
+			spin.max_value = 99999.0
+			spin.step = 1.0
+			spin.allow_greater = true
+			spin.allow_lesser = true
+			spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			spin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			spin.add_theme_font_override("font", _font)
+			spin.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+			spin.set_value_no_signal(float(int(val)))
+			editor = spin
+		row.add_child(editor)
+		var up := _button("上", false)
+		up.custom_minimum_size = Vector2(32, 26)
+		up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		up.tooltip_text = "上移一项"
+		row.add_child(up)
+		var down := _button("下", false)
+		down.custom_minimum_size = Vector2(32, 26)
+		down.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		down.tooltip_text = "下移一项"
+		row.add_child(down)
+		var del := _button("删", false)
+		del.custom_minimum_size = Vector2(32, 26)
+		del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		del.tooltip_text = "删除这一项"
+		row.add_child(del)
+		var entry: Dictionary = {"row": row, "editor": editor, "idx": idx_lbl, "thumb": thumb}
+		rows.append(entry)
+		list.add_child(row)
+		if has_preview and not is_float:
+			## 数值改了 → 即时刷新本行预览（如 char_sequence 换 char_idx）。
+			(editor as SpinBox).value_changed.connect(func(_v: float):
+				if thumb != null:
+					var ri: int = rows.find(entry)
+					if ri >= 0:
+						thumb.texture = _array_preview_texture(preview_ctx, ri,
+							int(round((editor as SpinBox).value)), preview_dir[0]))
+		up.pressed.connect(func():
+			var i: int = rows.find(entry)
+			if i > 0:
+				rows.remove_at(i)
+				rows.insert(i - 1, entry)
+				list.move_child(row, i - 1)
+				refresh_meta.call())
+		down.pressed.connect(func():
+			var i: int = rows.find(entry)
+			if i >= 0 and i < rows.size() - 1:
+				rows.remove_at(i)
+				rows.insert(i + 1, entry)
+				list.move_child(row, i + 1)
+				refresh_meta.call())
+		del.pressed.connect(func():
+			rows.erase(entry)
+			row.queue_free()
+			refresh_meta.call())
+
+	for v: Variant in arr:
+		add_row.call(v)
+	refresh_meta.call()
+
+	var err := _label("", 12, C_ERR)
+	err.position = Vector2(18, panel_size.y - 100)
+	err.size = Vector2(panel_size.x - 300, 18)
+	panel.add_child(err)
+
+	var add := _button("＋ 添加一项", false)
+	add.position = Vector2(18, panel_size.y - 70)
+	add.size = Vector2(140, 32)
+	add.tooltip_text = "在末尾追加一项（默认沿用最后一项的值）"
+	add.pressed.connect(func():
+		var dv: Variant = 0.0 if is_float else 0
+		if not rows.is_empty():
+			var last_ed: Control = rows[rows.size() - 1]["editor"] as Control
+			if is_float:
+				var txt: String = (last_ed as LineEdit).text.strip_edges()
+				dv = float(txt) if txt.is_valid_float() else 0.0
+			else:
+				dv = int(round((last_ed as SpinBox).value))
+		add_row.call(dv)
+		refresh_meta.call()
+		err.text = "")
+	panel.add_child(add)
+
+	var cancel := _button("取消", false)
+	cancel.position = Vector2(panel_size.x - 244, panel_size.y - 70)
+	cancel.size = Vector2(100, 32)
+	cancel.pressed.connect(func():
+		overlay.queue_free()
+		_generic_dict_overlay = null)
+	panel.add_child(cancel)
+
+	var apply := _button("确定", true)
+	apply.position = Vector2(panel_size.x - 132, panel_size.y - 70)
+	apply.size = Vector2(114, 32)
+	apply.pressed.connect(func():
+		var out_i: Array[int] = []
+		var out_f: Array[float] = []
+		for i: int in rows.size():
+			var ed: Control = rows[i]["editor"] as Control
+			if is_float:
+				var txt2: String = (ed as LineEdit).text.strip_edges()
+				if not txt2.is_valid_float():
+					err.text = "第 %d 项不是数字：%s" % [i + 1, txt2 if not txt2.is_empty() else "（空）"]
+					return
+				out_f.append(float(txt2))
+			else:
+				out_i.append(int(round((ed as SpinBox).value)))
+		var out_val: Variant = out_f if is_float else out_i
+		if target != null:
+			target.set(prop, out_val)
+			_dirty = true
+			_update_header()
+			if on_applied.is_valid():
+				on_applied.call()
+		else:
+			_set_prop(prop, out_val)
+		overlay.queue_free()
+		_generic_dict_overlay = null
+		if target == null:
+			_rebuild_inspector())
+	panel.add_child(apply)
+
+
+## 图集列映射字典（fx_seq_cols / seq_cols）的预览上下文：
+## 键 = 角色动作步号，值 = 图集列号；行内预览显示该图集列在当前方向行上的帧。
+func _fx_dict_preview_ctx(target: Resource, prop: String, fallback_sheet: Texture2D = null) -> Dictionary:
+	if target == null or not (prop == "fx_seq_cols" or prop == "seq_cols"):
+		return {}
+	var sheet: Texture2D = null
+	var cols: int = 4
+	var rows: int = 4
+	if target.has_method("get_col_for_step"):
+		## ShowdownFxEntry：sheet / cols / rows / seq_cols
+		sheet = target.get("sheet") as Texture2D
+		cols = maxi(1, int(target.get("cols")))
+		rows = maxi(1, int(target.get("rows")))
+	else:
+		sheet = target.get("fx_sheet") as Texture2D
+		cols = maxi(1, int(target.get("fx_cols")))
+		rows = maxi(1, int(target.get("fx_rows")))
+	if sheet == null:
+		sheet = fallback_sheet
+	if sheet == null and _is_showdown_resource(target):
+		sheet = _sakuya_showdown_fx_tex()
+	if sheet == null:
+		return {}
+	return {"kind": "fx_dict", "sheet": sheet, "cols": cols, "rows": rows}
+
+
+## 字典弹窗行内图集预览：取当前值（列号）+ 当前预览方向（行号）拼 AtlasTexture。
+func _update_fx_dict_thumb(entry: Dictionary, info: Dictionary) -> void:
+	var th: TextureRect = entry.get("thumb") as TextureRect
+	if th == null:
+		return
+	var fx_ctx: Variant = info.get("fx_preview")
+	if not (fx_ctx is Dictionary) or (fx_ctx as Dictionary).is_empty():
+		return
+	var col: int = 0
+	var val_ctl: Variant = entry.get("value")
+	if val_ctl is SpinBox:
+		col = int(round((val_ctl as SpinBox).value))
+	var dir_ref: Variant = info.get("fx_dir")
+	var dir: int = int((dir_ref as Array)[0]) if dir_ref is Array and not (dir_ref as Array).is_empty() else 0
+	th.texture = _fx_frame_atlas((fx_ctx as Dictionary).get("sheet") as Texture2D,
+		int((fx_ctx as Dictionary).get("cols", 4)), int((fx_ctx as Dictionary).get("rows", 4)), col, dir)
+
+
+func _refresh_fx_dict_thumbs(rows: Array[Dictionary], info: Dictionary) -> void:
+	for r: Dictionary in rows:
+		_update_fx_dict_thumb(r, info)
+
+
 ## 行式编辑任意「键 → 标量 / Resource」字典：
 ##   · 键类型 / 值类型由 _dict_type_info 推断（空字典可从下拉选）；
 ##   · 标量（int/float/bool/String/Vector2/Color）直接内联编辑；
 ##   · Resource（如 WeaponEffectOffsets）点「编辑…」打开对象字段弹窗。
+## preview_ctx 非空（或 prop 为 fx_seq_cols/seq_cols 自动推断）时，每行带图集帧预览 + 方向切换。
 func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
-		target: Resource = null, on_applied: Callable = Callable(), title_override: String = "") -> void:
+		target: Resource = null, on_applied: Callable = Callable(), title_override: String = "",
+		preview_ctx: Dictionary = {}) -> void:
 	if _generic_dict_overlay != null:
 		return
 	var info: Dictionary = ti.duplicate(true)
+	if preview_ctx.is_empty():
+		preview_ctx = _fx_dict_preview_ctx(target if target != null else _res, prop)
+	var has_fx_preview: bool = not preview_ctx.is_empty()
+	if has_fx_preview:
+		info["fx_preview"] = preview_ctx
+		info["fx_dir"] = [0]
 	## 「按步号」偏移表的键是 `角色:步号` 复合串：行里给两个下拉，别让用户手打。
 	## 这样和「预览」里的按步号设置是同一套口径，值也能在同一个弹窗里逐条改。
 	## 第二击的步号表（2026-10-26）同样处理 —— 步号范围取第二击自己的序列长度。
@@ -4036,6 +4594,8 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	## 压在所有已打开浮层之上（含搓招连段面板里的实时预览）。
+	overlay.z_index = 50
 	add_child(overlay)
 	_generic_dict_overlay = overlay
 
@@ -4046,10 +4606,17 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
 	overlay.add_child(dim)
 
 	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
 	panel.size = Vector2(880, 700)
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	## 实底遮罩：只靠 Panel 主题样式时，底下的实时预览仍可能透出来。
+	var bg_fill := ColorRect.new()
+	bg_fill.color = C_PANEL
+	bg_fill.position = Vector2.ZERO
+	bg_fill.size = Vector2(880, 700)
+	bg_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(bg_fill)
 
 	var title := _label("编辑字典：%s" % (title_override if not title_override.is_empty() else prop), 16, C_TEXT)
 	title.position = Vector2(18, 14)
@@ -4092,6 +4659,19 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
 			val_label.text = "值类型：%s" % str(info["label"]))
 		panel.add_child(type_btn)
 
+	var dir_opt: OptionButton = null
+	if has_fx_preview:
+		## 图集帧预览方向（行 = 方向：下/左/右/上）。
+		var pdir_lbl := _label("预览方向", 11, C_MUTED)
+		pdir_lbl.position = Vector2(660, 46)
+		pdir_lbl.size = Vector2(60, 16)
+		panel.add_child(pdir_lbl)
+		dir_opt = _offset_option([["下", 0], ["左", 1], ["右", 2], ["上", 3]], 0)
+		dir_opt.position = Vector2(726, 40)
+		dir_opt.size = Vector2(118, 28)
+		dir_opt.tooltip_text = "行内图集预览取哪一方向行（下/左/右/上）"
+		panel.add_child(dir_opt)
+
 	var hint := _label(
 		("键 = 角色 + 步号（`角色:步号`）；`*` = 所有角色共用这一步。\n"
 			+ "值点「编辑…」改四方向偏移；没配的步号会回退角色基线 `melee_weapon_sprite_offsets`。")
@@ -4125,6 +4705,10 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
 	scroll.add_child(list)
 
 	var rows: Array[Dictionary] = []
+	if dir_opt != null:
+		dir_opt.item_selected.connect(func(i: int):
+			(info["fx_dir"] as Array)[0] = i
+			_refresh_fx_dict_thumbs(rows, info))
 	for k: Variant in dict.keys():
 		_add_generic_dict_row(list, rows, prop, k, dict[k], info)
 
@@ -4395,6 +4979,15 @@ func _add_generic_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 	if step_ctrl != null:
 		entry["key_step"] = step_ctrl
 	row.add_child(_make_dict_value_control(kind, val, info, entry))
+	if info.has("fx_preview"):
+		## 图集帧预览（列 = 当前值，行 = 预览方向）；值一改就刷新。
+		var tb: Array = _make_preview_thumb_box(Vector2(60, 60), "当前图集列在该方向行的帧预览")
+		row.add_child(tb[0])
+		entry["thumb"] = tb[1]
+		var val_ctl: Variant = entry.get("value")
+		if val_ctl is SpinBox:
+			(val_ctl as SpinBox).value_changed.connect(func(_v: float): _update_fx_dict_thumb(entry, info))
+		_update_fx_dict_thumb(entry, info)
 	rows.append(entry)
 
 	var del := _button("−", false)
@@ -5861,14 +6454,15 @@ func _button(text: String, primary: bool) -> Button:
 
 # ── 搓招连段（WeaponData.showdown / SHOWDOWN_CONFIG）──────────────────────────
 ## 2026-12-31 用户需求：搓招连段（ショウダウン）节奏要能在物品编辑器里微调，并带预览编辑界面。
-## 字段全部来自 SHOWDOWN_CONFIG（前摇 / 段间隔 / 收招时长 / 半径 / 逐段倍率 / 击退硬直）；
+## 字段全部来自 SHOWDOWN_CONFIG（前摇 / 后摇 / 单帧时长 / 命中帧 / 半径 / 逐段倍率 / 击退硬直）；
+## 整段时长自动计算 = 前摇 + 动作序列步数×单帧时长 + 后摇；前摇不播动作/图集，后摇保持最后一帧。
 ## 浮层左侧是节奏时间轴 + 双持姿态/斩击图集动画预览（SHOWDOWN_PREVIEW），右侧是字段编辑。
 func _showdown_summary_text(cfg: SHOWDOWN_CONFIG) -> String:
 	if cfg == null:
 		return "（未配置：本武器不能搓招）"
-	return "前摇 %d ms · 间隔 %d ms · %d 段 · 收招 %d ms（整段 %d ms）· 半径 %d px" % [
-		cfg.startup_msec, cfg.hit_interval_msec, cfg.get_hit_count(),
-		cfg.get_effective_total_msec(), cfg.get_full_duration_msec(), roundi(cfg.radius)]
+	return "前摇 %d ms · 序列 %d 步×%d ms · 后摇 %d ms（整段 %d ms）· 命中 %d 段 · 半径 %d px" % [
+		cfg.startup_msec, cfg.get_sequence_frame_count(), cfg.get_frame_msec(), cfg.recovery_msec,
+		cfg.get_full_duration_msec(), cfg.get_hit_count(), roundi(cfg.radius)]
 
 
 func _build_showdown_row() -> Control:
@@ -6068,15 +6662,26 @@ func _open_showdown_editor() -> void:
 		slider.max_value = float(full)
 		preview.call("set_data", cfg, char_cd, int(state.get("direction", 0)))
 		warn_label.text = ""
-		var natural: int = (cfg.get_hit_count() - 1) * maxi(1, cfg.hit_interval_msec) + maxi(1, cfg.hit_interval_msec)
-		if cfg.total_msec < natural:
-			warn_label.text = "⚠ total_msec (%d) 小于「最后一段命中 + 一个间隔」(%d) → 运行期自动兜底为 %d ms" % [
-				cfg.total_msec, natural, cfg.get_effective_total_msec()]
+		## 数组长度不一致 / 命中帧越界：运行期按钳制与末项兜底，这里给个提醒。
+		var warns: Array[String] = []
+		if not cfg.hit_frames.is_empty() and cfg.hit_frames.size() != cfg.hit_damage_mults.size():
+			warns.append("⚠ 命中帧 %d 项与倍率 %d 项不一致：段数按命中帧条数，倍率按顺序取（越界取末项）" % [
+				cfg.hit_frames.size(), cfg.hit_damage_mults.size()])
+		for hv: Variant in cfg.hit_frames:
+			if int(hv) < 0 or int(hv) >= cfg.get_sequence_frame_count():
+				warns.append("⚠ 命中帧 %d 超出动作序列步号范围（0~%d），运行期会钳到边界" % [
+					int(hv), cfg.get_sequence_frame_count() - 1])
+				break
+		warn_label.text = "；".join(warns)
 		var timing_lbl: Label = ui.get("timing_label")
 		if timing_lbl != null:
-			timing_lbl.text = "整段时长 %d ms = 前摇 %d + 收招 %d；第 1 段命中 %d ms，第 %d 段命中 %d ms" % [
-				cfg.get_full_duration_msec(), cfg.startup_msec, cfg.get_effective_total_msec(),
-				cfg.startup_msec, cfg.get_hit_count(), cfg.startup_msec + (cfg.get_hit_count() - 1) * maxi(1, cfg.hit_interval_msec)]
+			var hits_txt: Array[String] = []
+			for hi: int in cfg.get_hit_count():
+				hits_txt.append("第%d段→步%d(%dms)" % [hi + 1, cfg.get_hit_frame(hi) + 1, cfg.get_hit_time_msec(hi)])
+			timing_lbl.text = "整段 %d ms = 前摇 %d + 序列 %d 步×%d ms + 后摇 %d\n命中：%s（%s；总时长自动计算，无需手填）" % [
+				cfg.get_full_duration_msec(), cfg.startup_msec, cfg.get_sequence_frame_count(), cfg.get_frame_msec(),
+				cfg.recovery_msec, "、".join(hits_txt),
+				"命中帧数组" if not cfg.hit_frames.is_empty() else "命中帧留空=自动均分"]
 
 	var infos: Dictionary = {}
 	for pp: Dictionary in cfg.get_property_list():
@@ -6179,9 +6784,9 @@ func _open_showdown_editor() -> void:
 	ui["status"] = status
 
 	var hint := _label(
-		"· 前摇越短 = 蓄势/无敌前摇越短（第 1 段命中提前）；段间隔越小 = 连斩越密。\n"
-		+ "· 收招总时长决定无敌/锁定什么时候结束；命中调度自动用「前摇 + i×间隔」。\n"
-		+ "· hit_damage_mults 条数 = 段数（逗号分隔，如 2, 2, 2, 2, 2, 4）；音效时间点跟着前摇/间隔自动走。\n"
+		"· 前摇期间不播放动作序列与图集序列（可被受击取消）；动作序列按默认单帧时长播一遍，后摇保持最后一帧。\n"
+		+ "· 命中帧数组：每项 = 动作序列步号（0 起），每项触发一段命中；留空 = 按段数均分。点「编辑…」行式编辑（带帧预览）。\n"
+		+ "· 整段时长自动计算 = 前摇 + 动作序列步数 × 单帧时长 + 后摇；到整段结束才解除锁定与无敌。\n"
 		+ "· 改完点「保存到 .tres」或 Ctrl+S；游戏内立刻生效（无需重开编辑器）。",
 		10, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -6428,19 +7033,38 @@ func _open_attack_preview() -> void:
 	vb.add_child(mode_info)
 	ui["mode_info"] = mode_info
 
-	var seq_edit := LineEdit.new()
-	seq_edit.placeholder_text = "角色索引序列，逗号分隔（例：4, 5, 5）"
-	seq_edit.add_theme_font_override("font", _font)
-	seq_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
-	vb.add_child(_offset_preview_row("攻击序列", seq_edit))
-	ui["seq_edit"] = seq_edit
+	## 攻击序列 / 每帧时长：单行输入塞不下长序列 → 摘要 + 「编辑…」行式弹窗（同字典）。
+	var seq_sum := _label("", 11, C_MUTED)
+	seq_sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seq_sum.clip_text = true
+	seq_sum.mouse_filter = Control.MOUSE_FILTER_PASS
+	var seq_btn := _button("编辑…", false)
+	seq_btn.custom_minimum_size = Vector2(64, 26)
+	seq_btn.tooltip_text = "打开行式数组编辑（添加 / 删除 / 调顺序，条目数不设上限）"
+	var seq_box := HBoxContainer.new()
+	seq_box.add_theme_constant_override("separation", 6)
+	seq_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seq_box.add_child(seq_sum)
+	seq_box.add_child(seq_btn)
+	vb.add_child(_offset_preview_row("攻击序列", seq_box))
+	ui["seq_summary"] = seq_sum
+	seq_btn.pressed.connect(func(): _open_attack_array_dialog(wd, state, preview, ui, "seq"))
 
-	var dur_edit := LineEdit.new()
-	dur_edit.placeholder_text = "每帧时长（秒），逗号分隔（例：0.14, 0.09, 0.17）"
-	dur_edit.add_theme_font_override("font", _font)
-	dur_edit.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
-	vb.add_child(_offset_preview_row("每帧时长(秒)", dur_edit))
-	ui["dur_edit"] = dur_edit
+	var dur_sum := _label("", 11, C_MUTED)
+	dur_sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dur_sum.clip_text = true
+	dur_sum.mouse_filter = Control.MOUSE_FILTER_PASS
+	var dur_btn := _button("编辑…", false)
+	dur_btn.custom_minimum_size = Vector2(64, 26)
+	dur_btn.tooltip_text = "打开行式数组编辑（添加 / 删除 / 调顺序，条目数不设上限）"
+	var dur_box := HBoxContainer.new()
+	dur_box.add_theme_constant_override("separation", 6)
+	dur_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dur_box.add_child(dur_sum)
+	dur_box.add_child(dur_btn)
+	vb.add_child(_offset_preview_row("每帧时长(秒)", dur_box))
+	ui["dur_summary"] = dur_sum
+	dur_btn.pressed.connect(func(): _open_attack_array_dialog(wd, state, preview, ui, "dur"))
 
 	var wt_row := HBoxContainer.new()
 	wt_row.add_theme_constant_override("separation", 4)
@@ -6480,7 +7104,7 @@ func _open_attack_preview() -> void:
 
 	var reset_note := _label(
 		"· 留空的序列/时长会回退：近战第一击 → attack_*；近战第二击 → 第一击；时长再回退 0.1 秒/帧。\n"
-		+ "· 改「攻击序列 / 每帧时长」后按回车或失焦生效（立刻写入当前武器显式字段）。\n"
+		+ "· 点「编辑…」打开行式数组弹窗（添加 / 删除 / 调顺序 / 逐项改值，条目数不设上限），确定后写入当前武器显式字段。\n"
 		+ "· 角色侧若在 CharacterData 配了同名攻击行走图，优先于 weapon_attack_walk_texture。\n"
 		+ "· 近战可拖左侧武器动作图改偏移（写 melee_weapon_sprite_step_offsets / 第二击表）。",
 		11, C_MUTED)
@@ -6501,11 +7125,7 @@ func _open_attack_preview() -> void:
 	vb.add_child(status)
 	ui["status"] = status
 
-	## 字段提交：序列 / 时长写回当前模式的显式字段（并立刻刷新预览）
-	seq_edit.text_submitted.connect(func(_t: String): _attack_commit_seq(wd, state, preview, ui))
-	seq_edit.focus_exited.connect(func(): _attack_commit_seq(wd, state, preview, ui))
-	dur_edit.text_submitted.connect(func(_t: String): _attack_commit_dur(wd, state, preview, ui))
-	dur_edit.focus_exited.connect(func(): _attack_commit_dur(wd, state, preview, ui))
+	## 序列 / 时长改由上面的「编辑…」行式弹窗写回（弹窗确定后刷新预览与摘要）。
 
 	for m: String in modes:
 		if not tabs.has(m):
@@ -6529,16 +7149,14 @@ func _refresh_attack_preview_fields(wd: WeaponData, state: Dictionary, preview: 
 	var cd: CharacterData = _character_by_id(cid)
 	var seq: Array[int] = _attack_effective_seq(wd, mode)
 	var durs: Array[float] = _attack_effective_durations(wd, mode)
-	var seq_parts: Array[String] = []
-	for v: int in seq:
-		seq_parts.append(str(v))
-	var dur_parts: Array[String] = []
-	for d: float in durs:
-		dur_parts.append(("%.3f" % d).rstrip("0").rstrip("."))
-	if ui.has("seq_edit"):
-		(ui["seq_edit"] as LineEdit).text = ", ".join(seq_parts)
-	if ui.has("dur_edit"):
-		(ui["dur_edit"] as LineEdit).text = ", ".join(dur_parts)
+	if ui.has("seq_summary"):
+		var seq_sl: Label = ui["seq_summary"] as Label
+		seq_sl.text = _array_summary_text(seq, false, "空 = 回退默认")
+		seq_sl.tooltip_text = _array_full_text(seq, false)
+	if ui.has("dur_summary"):
+		var dur_sl: Label = ui["dur_summary"] as Label
+		dur_sl.text = _array_summary_text(durs, true, "空 = 回退默认")
+		dur_sl.tooltip_text = _array_full_text(durs, true)
 	if ui.has("mode_info"):
 		var seq_explicit: bool = not (wd.get(str(fields["seq"])) as Array).is_empty()
 		var dur_explicit: bool = not (wd.get(str(fields["dur"])) as Array).is_empty()
@@ -6574,72 +7192,25 @@ func _refresh_attack_preview_fields(wd: WeaponData, state: Dictionary, preview: 
 			roundi(float(preview.get("time_msec"))), int(preview.call("get_total_msec"))]
 
 
-func _attack_commit_seq(wd: WeaponData, state: Dictionary, preview: Control, ui: Dictionary) -> void:
-	var mode: String = str(state.get("mode", "melee"))
-	var fields: Dictionary = _attack_fields_for_mode(mode)
-	var le: LineEdit = ui.get("seq_edit") as LineEdit
-	if le == null:
-		return
-	var out: Array[int] = []
-	for piece: String in le.text.split(","):
-		var t: String = piece.strip_edges()
-		if t.is_empty():
-			continue
-		if not t.is_valid_int():
-			_toast_show("序列格式不对：%s（逗号分隔的整数）" % t, C_ERR)
-			_refresh_attack_preview_fields(wd, state, preview, ui)
-			return
-		out.append(int(t))
-	if out.is_empty():
-		_toast_show("序列不能为空", C_WARN)
+## 攻击序列 / 每帧时长的行式数组弹窗（确定后写回当前模式的显式字段并刷新预览）。
+func _open_attack_array_dialog(wd: WeaponData, state: Dictionary, preview: Control,
+		ui: Dictionary, kind: String) -> void:
+	var mode_now: String = str(state.get("mode", "melee"))
+	var fields_now: Dictionary = _attack_fields_for_mode(mode_now)
+	var is_dur: bool = kind == "dur"
+	var prop_now: String = str(fields_now["dur"] if is_dur else fields_now["seq"])
+	var cur_now: Array = _attack_effective_durations(wd, mode_now) if is_dur \
+		else _attack_effective_seq(wd, mode_now)
+	var on_done := func():
+		preview.call("reload_from_weapon")
 		_refresh_attack_preview_fields(wd, state, preview, ui)
-		return
-	var prop: String = str(fields["seq"])
-	if out == (wd.get(prop) as Array):
-		return
-	wd.set(prop, out)
-	_dirty = true
-	_update_header()
-	preview.call("reload_from_weapon")
-	_refresh_attack_preview_fields(wd, state, preview, ui)
-	(ui["status"] as Label).text = "已写入 %s（%d 步）· 未保存（Ctrl+S）" % [prop, out.size()]
+		if ui.has("status"):
+			(ui["status"] as Label).text = ("已写入 %s（%d 帧）· 未保存（Ctrl+S）" if is_dur
+				else "已写入 %s（%d 步）· 未保存（Ctrl+S）") % [prop_now, (wd.get(prop_now) as Array).size()]
+	_open_array_dialog(prop_now, cur_now, is_dur, wd, on_done, prop_now,
+		"每帧时长（秒，正数；每项 = 一步；缺失时回退 0.1 秒/帧）" if is_dur
+		else "攻击序列（角色动作 char_idx，0 起；每项 = 一帧/一步）")
 
-
-func _attack_commit_dur(wd: WeaponData, state: Dictionary, preview: Control, ui: Dictionary) -> void:
-	var mode: String = str(state.get("mode", "melee"))
-	var fields: Dictionary = _attack_fields_for_mode(mode)
-	var le: LineEdit = ui.get("dur_edit") as LineEdit
-	if le == null:
-		return
-	var out: Array[float] = []
-	for piece: String in le.text.split(","):
-		var t: String = piece.strip_edges()
-		if t.is_empty():
-			continue
-		if not t.is_valid_float() or float(t) <= 0.0:
-			_toast_show("时长格式不对：%s（逗号分隔的正数秒）" % t, C_ERR)
-			_refresh_attack_preview_fields(wd, state, preview, ui)
-			return
-		out.append(float(t))
-	if out.is_empty():
-		_refresh_attack_preview_fields(wd, state, preview, ui)
-		return
-	var prop: String = str(fields["dur"])
-	var old: Array = wd.get(prop) as Array
-	if old.size() == out.size():
-		var same: bool = true
-		for i: int in out.size():
-			if absf(float(old[i]) - out[i]) > 0.0001:
-				same = false
-				break
-		if same:
-			return
-	wd.set(prop, out)
-	_dirty = true
-	_update_header()
-	preview.call("reload_from_weapon")
-	_refresh_attack_preview_fields(wd, state, preview, ui)
-	(ui["status"] as Label).text = "已写入 %s（%d 帧）· 未保存（Ctrl+S）" % [prop, out.size()]
 
 # ── 搓招连段：多图集轮换列表编辑（ShowdownConfig.fx_entries）────────────────────
 ## 用户需求：原作 6 段轮换多套斩击图集（不是只有一张），编辑器要能自由加条目、调时机。
@@ -6873,8 +7444,9 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 				sc_now = entry_sc_ref.get("seq_cols") as Dictionary
 			var ti: Dictionary = _dict_type_info("seq_cols", sc_now)
 			ti["label"] = "int（图集列号）"
-			_open_generic_dict_dialog("seq_cols", sc_now, ti, entry_sc_ref, on_sc_applied,
-				"角色动作步号 → 图集列号（本图集）"))
+			var fb_sheet: Texture2D = cfg.fx_sheet if cfg.fx_sheet != null else _sakuya_showdown_fx_tex()
+			var sc_ctx: Dictionary = _fx_dict_preview_ctx(entry_sc_ref, "seq_cols", fb_sheet)
+			_open_generic_dict_dialog("seq_cols", sc_now, ti, entry_sc_ref, on_sc_applied, "角色动作步号 → 图集列号（本图集）", sc_ctx))
 		row6.add_child(sc_btn)
 		if not sc_dict.is_empty():
 			var sc_clr := _button("清空", false)

@@ -18,7 +18,8 @@ extends Resource
 @export_range(1, 8, 1) var rows: int = 4
 ## 角色动作步号 → 图集列号（键 = char_sequence 的下标/步号，0 起；值 = 图集列号，0 起，可重复）。
 ## 空 = 按步号顺序（第 0 步→第 0 列、第 1 步→第 1 列……超出列数取末列）；
-## 非空 = 图集列只跟字典走（第 k 步显示 seq_cols[k] 列，缺键的步不显示这张图集）。
+## 非空 = 图集列只跟字典走（第 k 步显示 seq_cols[k] 列，缺键的步不显示这张图集）；
+## 命中前的连续映射步（如命中上一帧的蓄势列）也会在命中前就显示（见 ShowdownConfig.get_fx_entry_appear_step）。
 @export var seq_cols: Dictionary = {}
 
 @export_group("时机")

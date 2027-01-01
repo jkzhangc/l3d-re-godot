@@ -179,14 +179,23 @@ up = Vector2(2, 32)
 [sub_resource type="Resource" id="Resource_t71o4"]
 script = ExtResource("8_y6n5v")
 down = Vector2(-2, 38)
+left = Vector2(-8, 34)
+right = Vector2(4, 28)
+up = Vector2(-2, 22)
 
 [sub_resource type="Resource" id="Resource_ekphm"]
 script = ExtResource("8_y6n5v")
 down = Vector2(0, 30)
+left = Vector2(0, 32)
+right = Vector2(0, 32)
+up = Vector2(-2, 30)
 
 [sub_resource type="Resource" id="Resource_l74wc"]
 script = ExtResource("8_y6n5v")
 down = Vector2(0, 30)
+left = Vector2(0, 32)
+right = Vector2(0, 32)
+up = Vector2(-2, 30)
 
 [sub_resource type="Resource" id="showdown_fx_rq_c"]
 script = ExtResource("showdown_fx_entry")
@@ -204,29 +213,47 @@ step_offsets = {
 "sakuya:2": SubResource("Resource_l74wc")
 }
 
-[sub_resource type="Resource" id="Resource_rtmkd"]
-script = ExtResource("8_y6n5v")
-down = Vector2(2, 34)
-
-[sub_resource type="Resource" id="Resource_xn2ql"]
-script = ExtResource("8_y6n5v")
-down = Vector2(2, 30)
-
-[sub_resource type="Resource" id="Resource_6aew4"]
-script = ExtResource("8_y6n5v")
-down = Vector2(2, 30)
-
-[sub_resource type="Resource" id="Resource_yf3ak"]
-script = ExtResource("8_y6n5v")
-down = Vector2(2, 34)
-
 [sub_resource type="Resource" id="Resource_4sd02"]
 script = ExtResource("8_y6n5v")
 down = Vector2(2, 30)
+left = Vector2(2, 34)
+right = Vector2(0, 34)
+up = Vector2(0, 30)
 
 [sub_resource type="Resource" id="Resource_k6qah"]
 script = ExtResource("8_y6n5v")
 down = Vector2(2, 30)
+left = Vector2(2, 34)
+right = Vector2(0, 34)
+up = Vector2(0, 30)
+
+[sub_resource type="Resource" id="Resource_rtmkd"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+left = Vector2(-4, 32)
+right = Vector2(2, 32)
+up = Vector2(0, 34)
+
+[sub_resource type="Resource" id="Resource_xn2ql"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+left = Vector2(2, 34)
+right = Vector2(0, 34)
+up = Vector2(0, 30)
+
+[sub_resource type="Resource" id="Resource_6aew4"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+left = Vector2(2, 34)
+right = Vector2(0, 34)
+up = Vector2(0, 30)
+
+[sub_resource type="Resource" id="Resource_yf3ak"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+left = Vector2(-6, 34)
+right = Vector2(2, 32)
+up = Vector2(0, 34)
 
 [sub_resource type="Resource" id="Resource_0ug8t"]
 script = ExtResource("showdown_fx_entry")
@@ -252,14 +279,23 @@ step_offsets = {
 [sub_resource type="Resource" id="Resource_w0duy"]
 script = ExtResource("8_y6n5v")
 down = Vector2(4, 26)
+left = Vector2(-4, 26)
+right = Vector2(6, 30)
+up = Vector2(-2, 24)
 
 [sub_resource type="Resource" id="Resource_82cu2"]
 script = ExtResource("8_y6n5v")
 down = Vector2(10, 36)
+left = Vector2(0, 30)
+right = Vector2(0, 30)
+up = Vector2(-4, 30)
 
 [sub_resource type="Resource" id="Resource_bvb5m"]
 script = ExtResource("8_y6n5v")
 down = Vector2(10, 36)
+left = Vector2(0, 30)
+right = Vector2(0, 30)
+up = Vector2(-4, 30)
 
 [sub_resource type="Resource" id="Resource_dbeeh"]
 script = ExtResource("showdown_fx_entry")
@@ -283,15 +319,10 @@ sheet = ExtResource("tex_sd_sword")
 [sub_resource type="Resource" id="showdown_rq"]
 script = ExtResource("showdown_cfg")
 startup_msec = 0
+hit_frames = Array[int]([1, 4, 7])
 walk_sheets = Array[Texture2D]([ExtResource("21_ckbkh"), ExtResource("2")])
 char_sequence = Array[int]([6, 7, 7, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5])
 char_frame_sheets = Array[int]([0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0])
-fx_seq_cols = {
-0: 0,
-1: 1,
-2: 0,
-3: 0
-}
 fx_entries = Array[ExtResource("showdown_fx_entry")]([SubResource("showdown_fx_rq_c"), SubResource("Resource_0ug8t"), SubResource("Resource_dbeeh"), SubResource("showdown_fx_rq_a")])
 
 [resource]
