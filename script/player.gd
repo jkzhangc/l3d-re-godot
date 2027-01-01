@@ -1651,8 +1651,8 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 	var second: bool = (not wd.is_ranged) and stage == 2 and wd.has_melee_attack2()
 	var sequence: Array[int] = wd.attack_char_sequence if wd.is_ranged else (
 		wd.get_melee_attack2_char_sequence() if second else wd.get_melee_attack_char_sequence())
-	var impact_index := wd.fire_at_sequence_idx if wd.is_ranged else (
-		wd.get_melee_attack2_hit_idx() if second else wd.melee_hit_at_sequence_idx)
+	var impact_indices: Array[int] = [wd.fire_at_sequence_idx] if wd.is_ranged \
+		else wd.get_melee_hit_indices(second)
 	## 双持交替开火：开火前记下本次相位（Host 的权威开火回调成功后会把相位翻到下一把枪；
 	## 表现仍必须用发射当刻的相位，否则第二发的特效会错位到第一把枪）。
 	var shot_phase: int = 0
@@ -1669,7 +1669,7 @@ func _run_network_attack_presentation(token: int, wd: WeaponData, stage: int, on
 		## 联机表现此前只传 char_idx → `_current_weapon_seq_idx` 恒为 -1 →
 		## `get_melee_weapon_sprite_col()` 返回 -1 → 武器叠层永远隐藏（两端一致）。
 		set_attack_char_index(sequence[index], index)
-		if index == impact_index:
+		if impact_indices.has(index):
 			if not wd.is_ranged:
 				_play_network_attack_effects(wd, facing)
 			elif on_fire.is_valid() and bool(on_fire.call()):

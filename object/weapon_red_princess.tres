@@ -42,7 +42,6 @@ char_sequence = Array[int]([4, 5])
 char_frame_msec = 95
 fx_sheet = ExtResource("tex_nsword1")
 fx_fire_sheet = ExtResource("tex_yoroi_fire1")
-fx_frame_msec = 55
 fx_step_offsets = {
 "sakuya:0": SubResource("Resource_svk65"),
 "sakuya:1": SubResource("Resource_vrsrl")
@@ -57,7 +56,6 @@ char_sequence = Array[int]([4, 5])
 char_frame_msec = 95
 fx_sheet = ExtResource("tex_aka_left1")
 fx_fire_sheet = ExtResource("11_fire2")
-fx_frame_msec = 55
 attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
 
@@ -75,8 +73,6 @@ char_frame_msec = 150
 fx_sheet = ExtResource("tex_rp_sd")
 fx_fire_sheet = ExtResource("tex_rp_sd_fire")
 fx_cols = 4
-fx_frames = Array[int]([0, 1, 2, 3])
-fx_frame_msec = 90
 attack_sfx = ExtResource("5")
 fire_sfx = ExtResource("snd_fire1")
 
@@ -125,20 +121,14 @@ up = Vector2(2, 32)
 [sub_resource type="Resource" id="showdown_fx_rp_a"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_rp_sd")
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
 
 [sub_resource type="Resource" id="showdown_fx_rp_b"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_rp_sd_fire")
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
 
 [sub_resource type="Resource" id="showdown_fx_rp_c"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_sd_nsword")
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
 
 
 [sub_resource type="Resource" id="showdown_rp"]

@@ -68,7 +68,7 @@ func _ready() -> void:
 	_weapon = KNIFE.duplicate() as WeaponData
 	_weapon.melee_attack_char_sequence = [0, 1, 2]
 	_weapon.melee_attack_frame_durations = [0.04, 0.12, 0.6]
-	_weapon.melee_hit_at_sequence_idx = 1
+	_weapon.melee_hit_at_sequence_indices = [1] as Array[int]
 	_weapon.melee_attack2_enabled = true
 	_weapon.melee_attack2_frame_durations = [0.04, 0.22, 0.6]
 	_weapon.hit_sound = null

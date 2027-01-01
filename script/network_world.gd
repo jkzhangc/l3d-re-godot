@@ -2635,33 +2635,35 @@ func _schedule_host_melee_hit(node: CharacterBody2D, wd: WeaponData, is_headshot
 	if not tree:
 		return
 	var second: bool = stage == 2 and wd.has_melee_attack2()
-	var sequence: Array[int] = wd.get_melee_attack2_char_sequence() if second else wd.get_melee_attack_char_sequence()
-	var hit_idx: int = wd.get_melee_attack2_hit_idx() if second else wd.melee_hit_at_sequence_idx
-	var delay := 0.0
-	for index: int in range(mini(hit_idx, sequence.size())):
-		delay += wd.get_melee_attack2_frame_duration(index) if second else wd.get_melee_attack_frame_duration(index)
-	if delay > 0.0:
-		await tree.create_timer(delay).timeout
-	if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()):
-		return
-	## 与单机相同：命中窗口严格采用该段命中动画帧的时长。
-	var hit_duration: float = wd.get_melee_attack2_frame_duration(hit_idx) if second else wd.get_melee_attack_frame_duration(hit_idx)
-	var deadline_usec: int = Time.get_ticks_usec() + int(hit_duration * 1000000.0)
-	var hits := _perform_host_melee_attack(node, wd, is_headshot, second)
-	var extra := 0
-	while hits == 0 and Time.get_ticks_usec() < deadline_usec:
-		extra += 1
-		await tree.physics_frame
-		if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()) \
-				or Time.get_ticks_usec() >= deadline_usec:
-			break
-		hits = _perform_host_melee_attack(node, wd, is_headshot, second)
-	if hits == 0:
-		print("[NetworkWorld] HOST_MELEE_WHIFF weapon=%s stage=%d extra_frames=%d" % [wd.item_id, stage, extra])
-	else:
-		## 命中音（2026-11-05）：联机近战不走 PlayerMeleeAttackState，旧实现只结算伤害 ——
-		## 两端都没有「打中」那一声，近战打起来是哑的。这里补 Host 本地播放 + 广播。
-		_play_host_melee_hit_sfx(node, wd, second)
+	var hit_indices: Array[int] = wd.get_melee_hit_indices(second)
+	var schedule_start_usec: int = Time.get_ticks_usec()
+	for hit_idx: int in hit_indices:
+		## 每个命中步各排一次（可多个命中帧；第一段与旧单帧行为一致）。
+		var start_t: float = wd.get_melee_hit_time_at(second, hit_idx)
+		var elapsed_s: float = float(Time.get_ticks_usec() - schedule_start_usec) / 1000000.0
+		var wait: float = start_t - elapsed_s
+		if wait > 0.0:
+			await tree.create_timer(wait).timeout
+		if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()):
+			return
+		## 与单机相同：命中窗口严格采用该段命中动画帧的时长。
+		var hit_duration: float = wd.get_melee_attack2_frame_duration(hit_idx) if second else wd.get_melee_attack_frame_duration(hit_idx)
+		var deadline_usec: int = Time.get_ticks_usec() + int(hit_duration * 1000000.0)
+		var hits := _perform_host_melee_attack(node, wd, is_headshot, second)
+		var extra := 0
+		while hits == 0 and Time.get_ticks_usec() < deadline_usec:
+			extra += 1
+			await tree.physics_frame
+			if not (is_inside_tree() and is_instance_valid(node) and node.is_inside_tree()) \
+					or Time.get_ticks_usec() >= deadline_usec:
+				break
+			hits = _perform_host_melee_attack(node, wd, is_headshot, second)
+		if hits == 0:
+			print("[NetworkWorld] HOST_MELEE_WHIFF weapon=%s stage=%d extra_frames=%d" % [wd.item_id, stage, extra])
+		else:
+			## 命中音（2026-11-05）：联机近战不走 PlayerMeleeAttackState，旧实现只结算伤害 ——
+			## 两端都没有「打中」那一声，近战打起来是哑的。这里补 Host 本地播放 + 广播。
+			_play_host_melee_hit_sfx(node, wd, second)
 
 
 ## 近战判定框中心（与 `_perform_host_melee_attack` 的 query.transform 同一算法）。

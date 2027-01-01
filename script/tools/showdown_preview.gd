@@ -17,10 +17,8 @@ const FRAME_H: int = 64
 ## 与 player_sakuya_service._play_showdown_visuals 一致的表现序列
 const POSE_SEQ: Array[int] = [6, 7, 7, 3, 3, 0]
 const POSE_FRAME_MSEC: int = 140
-const FX_FRAMES: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3]
 const FX_COLS: int = 4
 const FX_ROWS: int = 4
-const FX_FRAME_MSEC: int = 135
 
 var config: SHOWDOWN_CONFIG = null
 var character: CharacterData = null
@@ -202,12 +200,6 @@ func _pose_frame_msec() -> int:
 	return maxi(1, config.char_frame_msec) if config != null else POSE_FRAME_MSEC
 
 
-func _fx_frames() -> Array[int]:
-	if config != null and not config.fx_frames.is_empty():
-		return config.fx_frames
-	return FX_FRAMES
-
-
 func _fx_cols() -> int:
 	return maxi(1, config.fx_cols) if config != null else FX_COLS
 
@@ -216,21 +208,25 @@ func _fx_rows() -> int:
 	return maxi(1, config.fx_rows) if config != null else FX_ROWS
 
 
-func _fx_frame_msec() -> int:
-	return maxi(1, config.fx_frame_msec) if config != null else FX_FRAME_MSEC
-
-
 func _char_key() -> String:
 	return character.get_character_key() if character != null else ""
 
 
-func _draw_character() -> void:
+func _pose_step_index() -> int:
 	var seq: Array[int] = _pose_sequence()
+	if seq.is_empty():
+		return 0
 	var pose_i: int = int(time_msec / float(_pose_frame_msec()))
 	if config == null or config.char_loop:
 		pose_i = pose_i % seq.size()
 	else:
 		pose_i = mini(pose_i, seq.size() - 1)
+	return pose_i
+
+
+func _draw_character() -> void:
+	var seq: Array[int] = _pose_sequence()
+	var pose_i: int = _pose_step_index()
 	## 多重行走图（walk_sheets + char_frame_sheets）：按当前帧取对应那张。
 	var tex: Texture2D = _pose_texture()
 	var frame_texs: Array = []
@@ -264,26 +260,24 @@ func _draw_fx() -> void:
 	var tex: Texture2D = _fx_texture()
 	if tex == null:
 		return
-	var frames: Array[int] = _fx_frames()
-	var fx_i: int = int(time_msec / float(_fx_frame_msec()))
-	if config == null or config.fx_loop:
-		fx_i = fx_i % frames.size()
-	else:
-		fx_i = mini(fx_i, frames.size() - 1)
+	var pstep: int = _pose_step_index()
+	## 列映射（fx_seq_cols）：图集列跟随角色动作步号（空=按步号顺序）；缺键的步不显示。
+	var col: int = config.get_fx_col_for_step(pstep) if config != null else clampi(pstep, 0, _fx_cols() - 1)
+	if col < 0:
+		return
 	var fcols: int = _fx_cols()
 	var frows: int = _fx_rows()
-	var col: int = clampi(frames[fx_i], 0, fcols - 1)
 	var row: int = clampi(direction, 0, frows - 1)
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(fcols), float(tex.get_height()) / float(frows))
 	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
 	var dst_size: Vector2 = cell * zoom
-	var off: Vector2 = config.get_fx_offset(_char_key(), direction, fx_i) if config != null else Vector2.ZERO
+	var off: Vector2 = config.get_fx_offset(_char_key(), direction, pstep) if config != null else Vector2.ZERO
 	var center: Vector2 = _body_center() + off * zoom
 	var dst := Rect2(center - dst_size * 0.5, dst_size)
 	draw_texture_rect_region(tex, dst, src, Color.WHITE)
 	draw_rect(dst, Color(1.0, 0.85, 0.3, 0.35), false, 1.0)
-	_text(Vector2(size.x - 250, 182), "斬击图集 %d×%d 列%d 偏移(%d,%d) 每帧 %d ms" % [
-		fcols, frows, col, roundi(off.x), roundi(off.y), _fx_frame_msec()], Color(1.0, 0.9, 0.45))
+	_text(Vector2(size.x - 250, 182), "斬击图集 %d×%d 步%d→列%d 偏移(%d,%d)" % [
+		fcols, frows, pstep, col, roundi(off.x), roundi(off.y)], Color(1.0, 0.9, 0.45))
 
 
 func _draw_info() -> void:
@@ -331,10 +325,12 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			accept_event()
 
-## 多图集轮换（ShowdownConfig.fx_entries）：按时间找当前段命中的条目并逐条绘制。
+## 多图集轮换（ShowdownConfig.fx_entries）：按时间找已到命中时刻的段，逐条按当前角色动作步号绘制。
+## 图集列只跟条目 seq_cols 字典走（缺键不显示）；条目存活到连段结束（与运行期一致）。
 func _draw_fx_cycle() -> void:
 	var t: int = roundi(time_msec)
 	var count: int = _count()
+	var pstep: int = _pose_step_index()
 	var info: Array[String] = []
 	for i: int in count:
 		var hit_t: int = _hit_time_ms(i)
@@ -345,49 +341,39 @@ func _draw_fx_cycle() -> void:
 			var e: Resource = entries[ei] as Resource
 			if e == null:
 				continue
-			var st_t: int = hit_t + maxi(0, int(e.get("delay_msec")))
-			if t < st_t:
+			if e.call("get_col_for_step", pstep) < 0:
 				continue
-			var elapsed: int = t - st_t
-			var ttl: int = int(e.call("get_ttl_msec"))
-			if ttl > 0 and elapsed >= ttl:
-				continue
-			_draw_fx_entry(e, elapsed)
+			_draw_fx_entry(e, pstep)
 			var nm: String = "默认图集"
 			var tex: Texture2D = e.get("sheet") as Texture2D
 			if tex != null and not tex.resource_path.is_empty():
 				nm = tex.resource_path.get_file()
 			info.append("第%d段→%s" % [i + 1, nm])
 	if info.is_empty():
-		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段命中）", Color(0.6, 0.6, 0.65))
+		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段命中 / 本步未配列映射）", Color(0.6, 0.6, 0.65))
 		return
 	_text(Vector2(14, size.y - 48), "轮换图集：%s" % " / ".join(info), Color(1.0, 0.9, 0.45))
 
 
-## 画单条轮换条目（时间 elapsed = 相对该条目开始出现的毫秒）。
-func _draw_fx_entry(e: Resource, elapsed: int) -> void:
+## 画单条轮换条目（按角色动作步号取列，缺键不显示）。
+func _draw_fx_entry(e: Resource, char_step: int = 0) -> void:
 	var tex: Texture2D = e.get("sheet") as Texture2D
 	if tex == null:
 		tex = _fx_texture()
 	if tex == null:
 		return
-	var frames: Array = e.call("get_frames") as Array
-	if frames.is_empty():
-		return
-	var ms: int = maxi(1, int(e.get("frame_msec")))
-	var fi: int = int(elapsed / ms)
-	if bool(e.get("loop")):
-		fi = fi % frames.size()
-	else:
-		fi = mini(fi, frames.size() - 1)
 	var fcols: int = maxi(1, int(e.get("cols")))
 	var frows: int = maxi(1, int(e.get("rows")))
-	var col: int = clampi(int(frames[fi]), 0, fcols - 1)
+	var col: int = int(e.call("get_col_for_step", char_step))
+	if col < 0:
+		return
+	col = clampi(col, 0, fcols - 1)
 	var row: int = clampi(direction, 0, frows - 1)
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(fcols), float(tex.get_height()) / float(frows))
 	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
 	var dst_size: Vector2 = cell * zoom
-	var off: Vector2 = e.get("offset") if e.get("offset") is Vector2 else Vector2.ZERO
+	var off: Vector2 = e.call("get_fx_offset", _char_key(), direction, char_step) if e.has_method("get_fx_offset") \
+		else Vector2.ZERO
 	var center: Vector2 = _body_center() + off * zoom
 	var dst := Rect2(center - dst_size * 0.5, dst_size)
 	draw_texture_rect_region(tex, dst, src, Color.WHITE)

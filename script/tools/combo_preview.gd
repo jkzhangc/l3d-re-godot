@@ -2,7 +2,7 @@ extends Control
 
 ## ── 连段斩击图集预览（物品编辑器工具）──
 ## 与「偏移预览（武器动作）」同款：按 角色 × 方向 × 攻击步号 显示
-## 角色行走图动作帧（char_sequence[步号]） + 本段斩击图集帧（fx_frames[步号]，按方向取行）。
+## 角色行走图动作帧（char_sequence[步号]） + 本段斩击图集帧（按步号→列号字典 fx_seq_cols / seq_cols 取列，按方向取行）。
 ## 步号**同时**决定角色动作帧与图集列，切换步号两者一起切（不是两个独立转盘）。
 ## 两者都以「角色身体中心（原点 + (0,-16)）」为基准，与游戏内
 ## `player_sakuya_service._play_combo_stage_visuals` 的定位公式一致。
@@ -23,6 +23,8 @@ var stage: Resource = null
 var character: CharacterData = null
 var character_id: String = ""
 var stage_index: int = 0
+## 搓招连段轮换模式下预览第几条图集条目（0 起；配合 item_editor 的「图集条目」下拉）。
+var entry_index: int = 0
 var direction: int = 0
 ## 攻击步号（= 图集帧下标，同时是 char_sequence 下标）
 var step: int = 0
@@ -53,7 +55,8 @@ func _ready() -> void:
 
 func set_preview(p_weapon: WeaponData, p_character: CharacterData, p_stage: Resource,
 		p_direction: int, p_step: int, p_frame: int, p_use_fire: bool,
-		p_offset: Vector2, p_source: String = "none", p_stage_index: int = 0) -> void:
+		p_offset: Vector2, p_source: String = "none", p_stage_index: int = 0,
+		p_entry_index: int = 0) -> void:
 	weapon = p_weapon
 	character = p_character
 	character_id = p_character.get_character_key() if p_character != null else ""
@@ -65,6 +68,7 @@ func set_preview(p_weapon: WeaponData, p_character: CharacterData, p_stage: Reso
 	use_fire = p_use_fire
 	offset = p_offset
 	source = p_source
+	entry_index = maxi(0, p_entry_index)
 	## 不在每次刷新时清 _dragging：拖动过程中 item_editor 会回写并刷新，
 	## 清了会导致拖一下就断。切换方向/步号/角色时由 item_editor 调 cancel_drag()。
 	queue_redraw()
@@ -130,7 +134,14 @@ func _draw_fx() -> void:
 	var cols: int = _fx_cols()
 	var rows: int = _fx_rows()
 	var cell: Vector2 = Vector2(float(tex.get_width()) / float(cols), float(tex.get_height()) / float(rows))
-	var col: int = clampi(_fx_col(), 0, cols - 1)
+	var raw_col: int = _fx_col()
+	if raw_col < 0:
+		## 列映射里这一步没配 → 本步不显示图集（同单体动作图 seq_cols 语义）。
+		draw_circle(anchor, 5.0, Color(0.45, 0.45, 0.5, 0.7))
+		_text(anchor + Vector2(10, -8), "本步不显示图集（seq_cols 未配步号 %d）" % step,
+			Color(0.72, 0.72, 0.75))
+		return
+	var col: int = clampi(raw_col, 0, cols - 1)
 	var row: int = clampi(direction, 0, rows - 1)
 	var src := Rect2(float(col) * cell.x, float(row) * cell.y, cell.x, cell.y)
 	var rect: Rect2 = _fx_rect()
@@ -155,12 +166,12 @@ func _draw_info() -> void:
 		character.character_name if character != null else "（未设置）",
 		character_id if not character_id.is_empty() else "?",
 		_dir_label()])
-	var frames: Array = _fx_frames_arr()
 	var seq: Array = stage.get("char_sequence")
-	var steps: int = maxi(1, maxi(seq.size(), frames.size()))
-	lines.append("段：第%d段   步号：%d / %d   char_idx=%d   帧=%d   图集列=%d   图集：%s" % [
+	var steps: int = maxi(1, seq.size())
+	var col_shown: String = str(_fx_col()) if _fx_col() >= 0 else "不显示（本步未配列映射）"
+	lines.append("段：第%d段   步号：%d / %d   char_idx=%d   帧=%d   图集列=%s   图集：%s" % [
 		stage_index + 1, clampi(step, 0, steps - 1) + 1, steps,
-		_char_idx(), frame, _fx_col(), sheet_label()])
+		_char_idx(), frame, col_shown, sheet_label()])
 	lines.append("偏移 (%d, %d) · %s   缩放：%d%%" % [
 		roundi(offset.x), roundi(offset.y), _source_label(), int(round(zoom * 100.0))])
 	if not _is_showdown_stage() and stage.get("fx_fire_sheet") == null:
@@ -226,9 +237,13 @@ func _cycle_entry() -> Resource:
 		return null
 	var arr: Variant = stage.get("fx_entries")
 	if arr is Array:
+		var list: Array = []
 		for e: Variant in (arr as Array):
 			if e is Resource:
-				return e as Resource
+				list.append(e)
+		if list.is_empty():
+			return null
+		return list[clampi(entry_index, 0, list.size() - 1)] as Resource
 	return null
 
 
@@ -281,22 +296,30 @@ func _fx_rows() -> int:
 	return maxi(1, int(stage.get("fx_rows")))
 
 
-func _fx_frames_arr() -> Array:
-	var ce: Resource = _cycle_entry()
-	if ce != null and ce.call("get_frames") is Array:
-		return ce.call("get_frames") as Array
-	var frames: Variant = stage.get("fx_frames")
-	return frames as Array if frames is Array else []
-
-
-## 当前步号对应的图集列（fx_frames[步号]，越界取末尾）。
+## 当前步号对应的图集列（按 fx_seq_cols / seq_cols 字典；空字典按步号顺序；缺键返回 -1 = 本步不显示）。
 func _fx_col() -> int:
 	if stage == null:
 		return 0
-	var frames: Array = _fx_frames_arr()
-	if frames.is_empty():
-		return 0
-	return int(frames[clampi(step, 0, frames.size() - 1)])
+	var ce: Resource = _cycle_entry()
+	if ce != null:
+		if ce.has_method("get_col_for_step"):
+			return int(ce.call("get_col_for_step", step))
+		var sc_v: Variant = ce.get("seq_cols")
+		var c_max: int = maxi(0, int(ce.get("cols")) - 1)
+		if sc_v is Dictionary and not (sc_v as Dictionary).is_empty():
+			if not (sc_v as Dictionary).has(step):
+				return -1
+			return clampi(int((sc_v as Dictionary)[step]), 0, c_max)
+		return clampi(step, 0, c_max)
+	if stage.has_method("get_fx_col_for_step"):
+		return int(stage.call("get_fx_col_for_step", step))
+	var sc_v2: Variant = stage.get("fx_seq_cols")
+	var c_max2: int = maxi(0, int(stage.get("fx_cols")) - 1)
+	if sc_v2 is Dictionary and not (sc_v2 as Dictionary).is_empty():
+		if not (sc_v2 as Dictionary).has(step):
+			return -1
+		return clampi(int((sc_v2 as Dictionary)[step]), 0, c_max2)
+	return clampi(step, 0, c_max2)
 
 
 func _fx_rect() -> Rect2:

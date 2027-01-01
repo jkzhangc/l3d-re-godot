@@ -118,7 +118,7 @@ func _follow_melee() -> void:
 	var wd := KNIFE.duplicate() as WeaponData
 	wd.melee_attack_char_sequence = [0, 1, 2]
 	wd.melee_attack_frame_durations = [0.05, 0.5, 1.0]
-	wd.melee_hit_at_sequence_idx = 1
+	wd.melee_hit_at_sequence_indices = [1] as Array[int]
 	wd.melee_range_size = Vector2(64, 20)
 	wd.melee_range_forward_offset = 44.0
 	wd.melee_attack2_enabled = true

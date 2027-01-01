@@ -270,7 +270,7 @@ func update(delta: float, allow_input: bool) -> void:
 			i += 1
 	if _showdown_in_progress and _pending_hits.is_empty() and now >= _invincible_until_msec:
 		_showdown_in_progress = false
-		## 循环播放的斬击图集（fx_loop）在收招结束时统一清掉。
+		## 字典驱动的斬击图集在收招结束时统一清掉。
 		_clear_fx()
 
 
@@ -409,11 +409,41 @@ func _clear_grab_pose() -> void:
 # 技能演出特效（图集斩击 / 冲击波）
 # ═══════════════════════════════════════
 
-func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
-		cols: Array, col_ms: int, follow: bool, offset: Vector2 = Vector2.ZERO,
-		frame_offsets: Array = [], loop: bool = false,
-		delay_msec: int = 0, ttl_msec: int = 0) -> void:
+## 内置定时图集特效（仅内部用：イクシード炎斩等自带 2 帧图集，不是可配置数据）。
+func _spawn_timed_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
+		cols: Array, col_ms: int, loop: bool = false, offset: Vector2 = Vector2.ZERO) -> void:
 	if sheet == null or cols.is_empty():
+		return
+	var tree: SceneTree = _p.get_tree()
+	if tree == null:
+		return
+	var map_root: Node = MAP_SCENE_QUERY.get_map_root(tree)
+	if map_root == null:
+		return
+	var cw: int = int(sheet.get_width() / maxi(1, sheet_cols))
+	var ch: int = int(sheet.get_height() / maxi(1, sheet_rows))
+	var sp := Sprite2D.new()
+	sp.texture = sheet
+	sp.region_enabled = true
+	sp.centered = true
+	sp.z_index = 3
+	sp.region_rect = Rect2(int(cols[0]) * cw, row * ch, cw, ch)
+	sp.global_position = _p.global_position + Vector2(0, -16) + offset
+	map_root.add_child(sp)
+	_fx_anims.append({
+		"mode": "timed", "node": sp, "cw": cw, "ch": ch, "row": row, "cols": cols.duplicate(),
+		"col_ms": maxi(1, col_ms), "start": _now(), "follow": true, "offset": offset,
+		"frame_offsets": [], "loop": loop, "delay": 0, "ttl": 0,
+	})
+
+
+## 字典驱动斩击图集：图集列只按「角色动作步号 → 图集列号（seq_cols）」走，没有帧时长/延迟/持续配置。
+## 存活跟随角色动作时间轴（char_step_info：start/frame_msec/count/loop），直到 ttl_msec 到点或 _clear_fx；
+## appear_at_msec = 到点前隐藏（如连段第 i 段的命中时刻），不是表里的延迟配置。
+func _spawn_dict_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
+		seq_cols: Dictionary, offset: Vector2, frame_offsets: Array,
+		char_step_info: Dictionary, ttl_msec: int = 0, appear_at_msec: int = 0) -> void:
+	if sheet == null:
 		return
 	var tree: SceneTree = _p.get_tree()
 	if tree == null:
@@ -431,17 +461,60 @@ func _spawn_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: in
 	sp.region_enabled = true
 	sp.centered = true
 	sp.z_index = 3
-	sp.region_rect = Rect2(int(cols[0]) * cw, row * ch, cw, ch)
+	sp.region_rect = Rect2(0, row * ch, cw, ch)
 	sp.global_position = _p.global_position + Vector2(0, -16) + first_off
-	## 延迟出现（定时图集：到点前隐藏）；ttl > 0 到点即消失。
-	sp.visible = delay_msec <= 0
 	map_root.add_child(sp)
-	_fx_anims.append({
-		"node": sp, "cw": cw, "ch": ch, "row": row, "cols": cols.duplicate(),
-		"col_ms": maxi(1, col_ms), "start": _now(), "follow": follow, "offset": offset,
-		"frame_offsets": frame_offsets.duplicate(), "loop": loop,
-		"delay": maxi(0, delay_msec), "ttl": maxi(0, ttl_msec),
-	})
+	var anim: Dictionary = {
+		"mode": "dict", "node": sp, "cw": cw, "ch": ch, "row": row,
+		"sheet_cols": maxi(1, sheet_cols),
+		"seq_cols": seq_cols.duplicate() if not seq_cols.is_empty() else {},
+		"char_step": char_step_info.duplicate() if not char_step_info.is_empty() else {},
+		"offset": offset, "frame_offsets": frame_offsets.duplicate(),
+		"follow": true, "start": _now(), "ttl": maxi(0, ttl_msec),
+		"appear": maxi(0, appear_at_msec),
+	}
+	_fx_anims.append(anim)
+	_update_dict_fx(anim, sp, _now())
+
+
+## 字典驱动图集逐帧：按角色动作步号取列（seq_cols 空 → 按步号顺序；缺键 → 隐藏），应用逐步偏移。
+func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
+	if now < int(a.get("appear", 0)):
+		if node.visible:
+			node.visible = false
+		return
+	var info: Dictionary = a.get("char_step", {}) if a.get("char_step") is Dictionary else {}
+	var step_i: int = 0
+	if not info.is_empty():
+		var p_el: int = now - int(info.get("start", now))
+		var fm: int = maxi(1, int(info.get("frame_msec", 140)))
+		var cnt: int = maxi(1, int(info.get("count", 1)))
+		step_i = maxi(0, int(p_el / fm))
+		if bool(info.get("loop", true)):
+			step_i %= cnt
+		else:
+			step_i = mini(step_i, cnt - 1)
+	var seq_cols: Dictionary = a.get("seq_cols", {}) if a.get("seq_cols") is Dictionary else {}
+	var max_col: int = maxi(0, int(a.get("sheet_cols", 1)) - 1)
+	var col_i: int = -1
+	if seq_cols.is_empty():
+		col_i = clampi(step_i, 0, max_col)
+	elif seq_cols.has(step_i):
+		col_i = clampi(int(seq_cols[step_i]), 0, max_col)
+	if col_i < 0:
+		if node.visible:
+			node.visible = false
+		return
+	var cw: int = int(a.get("cw", 1))
+	var ch: int = int(a.get("ch", 1))
+	node.visible = true
+	node.region_rect = Rect2(col_i * cw, int(a.get("row", 0)) * ch, cw, ch)
+	if bool(a.get("follow", true)) and is_instance_valid(_p):
+		var foff: Vector2 = a.get("offset", Vector2.ZERO) as Vector2
+		var fo: Array = a.get("frame_offsets", [])
+		if step_i >= 0 and step_i < fo.size() and fo[step_i] is Vector2:
+			foff = fo[step_i] as Vector2
+		node.global_position = _p.global_position + Vector2(0, -16) + foff
 
 
 func _update_fx(now: int) -> void:
@@ -452,30 +525,31 @@ func _update_fx(now: int) -> void:
 		if node == null or not is_instance_valid(node):
 			_fx_anims.remove_at(i)
 			continue
-		var cols: Array = a.get("cols", [])
-		var col_ms: int = int(a.get("col_ms", 100))
-		var elapsed: int = now - int(a.get("start", now)) - int(a.get("delay", 0))
-		if elapsed < 0:
-			if node.visible:
-				node.visible = false
+		var elapsed: int = now - int(a.get("start", now))
+		var ttl: int = int(a.get("ttl", 0))
+		if str(a.get("mode", "timed")) == "dict":
+			_update_dict_fx(a, node, now)
+			if ttl > 0 and elapsed >= ttl:
+				node.queue_free()
+				_fx_anims.remove_at(i)
+				continue
 			i += 1
 			continue
-		if not node.visible:
-			node.visible = true
+		var cols: Array = a.get("cols", [])
+		var col_ms: int = int(a.get("col_ms", 100))
 		var idx: int = mini(int(elapsed / col_ms), maxi(0, cols.size() - 1))
 		if bool(a.get("loop", false)) and not cols.is_empty():
 			idx = int(elapsed / col_ms) % cols.size()
 		var cw: int = int(a.get("cw", 1))
 		var ch: int = int(a.get("ch", 1))
-		node.region_rect = Rect2(int(cols[idx]) * cw, int(a.get("row", 0)) * ch, cw, ch)
+		var col_i: int = int(cols[idx]) if not cols.is_empty() else 0
+		node.region_rect = Rect2(col_i * cw, int(a.get("row", 0)) * ch, cw, ch)
 		if bool(a.get("follow", true)) and is_instance_valid(_p):
-			## 逐帧偏移（与 fx_frames 同下标）优先；该帧没配就用统一 fx_offset。
 			var foff: Vector2 = a.get("offset", Vector2.ZERO) as Vector2
 			var fo: Array = a.get("frame_offsets", [])
 			if idx >= 0 and idx < fo.size() and fo[idx] is Vector2:
 				foff = fo[idx] as Vector2
 			node.global_position = _p.global_position + Vector2(0, -16) + foff
-		var ttl: int = int(a.get("ttl", 0))
 		var expired_by_ttl: bool = ttl > 0 and elapsed >= ttl
 		var expired_by_frames: bool = not bool(a.get("loop", false)) and elapsed >= col_ms * cols.size()
 		if expired_by_ttl or expired_by_frames:
@@ -512,7 +586,7 @@ func play_fire_slash_fx() -> void:
 		return
 	var sheet: Texture2D = TEX_FIRE_SLASH2 if (_fire_fx_toggle & 1) == 1 else TEX_FIRE_SLASH
 	_fire_fx_toggle += 1
-	_spawn_sheet_fx(sheet, 3, 4, _p._facing, [1, 2], 115, true, Vector2.ZERO)
+	_spawn_timed_sheet_fx(sheet, 3, 4, _p._facing, [1, 2], 115, false, Vector2.ZERO)
 
 
 ## 受击时由 Player.take_damage 在最前调用：仅ショウダウン前摇中的受击会取消技能。
@@ -970,7 +1044,7 @@ func play_combo_presentation(wd: WeaponData, stage_index: int, fire: bool) -> vo
 	_play_combo_stage_visuals(wd, stage, fire)
 
 
-## 连段表现：角色动作（行走图序列）+ 斩击图集（按方向取行、按 fx_frames 取列，逐帧偏移按
+## 连段表现：角色动作（行走图序列）+ 斩击图集（按方向取行、按步号→列号字典取列，逐帧偏移按
 ## 「角色 × 朝向 × 步号」解析，与物品编辑器「动作图预览」同一口径）+ 音效。
 func _play_combo_stage_visuals(wd: WeaponData, stage: MeleeComboStage, fire: bool) -> void:
 	var cd: CharacterData = _char()
@@ -985,9 +1059,16 @@ func _play_combo_stage_visuals(wd: WeaponData, stage: MeleeComboStage, fire: boo
 	var sheet: Texture2D = stage.fx_sheet
 	if fire and wd.melee_combo_exceed_fire_fx and stage.fx_fire_sheet != null:
 		sheet = stage.fx_fire_sheet
-	var offsets: Array[Vector2] = stage.resolve_fx_offsets(char_key, _p._facing)
-	_spawn_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
-		stage.fx_frames, stage.fx_frame_msec, true, stage.fx_offset, offsets)
+	var step_count: int = maxi(1, stage.char_sequence.size())
+	var offsets: Array[Vector2] = stage.resolve_fx_offsets(char_key, _p._facing, step_count)
+	var step_start: int = _pose_start_msec if _pose_mode == "slash" else _now()
+	var char_step_info: Dictionary = {
+		"start": step_start, "frame_msec": maxi(1, stage.char_frame_msec),
+		"count": step_count, "loop": false,
+	}
+	## 图集列只跟 fx_seq_cols 字典（步号→列号）走，存活到本段结束（total_msec）。
+	_spawn_dict_sheet_fx(sheet, maxi(1, stage.fx_cols), maxi(1, stage.fx_rows), _p._facing,
+		stage.fx_seq_cols, stage.fx_offset, offsets, char_step_info, maxi(0, stage.total_msec))
 	if stage.attack_sfx != null:
 		_play(stage.attack_sfx)
 	if fire and stage.fire_sfx != null:
@@ -1239,27 +1320,27 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 		for _fi: int in pose_seq.size():
 			pose_texs.append(sd_pose)
 	_set_pose("showdown", sd_pose, pose_seq, pose_msec, startup + total, pose_loop, pose_texs)
-	var fx_frames: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3]
-	var fx_ms: int = 135
+	## 角色动作步号时间轴（给图集列映射 seq_cols 用，和 _update_pose 同一口径）。
+	var char_step_info: Dictionary = {
+		"start": _pose_start_msec, "frame_msec": pose_msec,
+		"count": maxi(1, pose_seq.size()), "loop": pose_loop,
+	}
 	var fx_cols: int = 4
 	var fx_rows: int = 4
-	var fx_loop: bool = false
 	var fx_off: Vector2 = Vector2.ZERO
 	var fx_frame_offs: Array[Vector2] = []
+	var char_key: String = cd.get_character_key() if cd != null else ""
+	var now_sd: int = _now()
 	if cfg != null:
-		if not cfg.fx_frames.is_empty():
-			fx_frames = cfg.fx_frames
-		fx_ms = maxi(1, cfg.fx_frame_msec)
 		fx_cols = maxi(1, cfg.fx_cols)
 		fx_rows = maxi(1, cfg.fx_rows)
-		fx_loop = cfg.fx_loop
 		fx_off = cfg.fx_offset
-		var char_key: String = cd.get_character_key() if cd != null else ""
-		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing)
+		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing, pose_seq.size())
 	if cfg != null and cfg.has_fx_cycle():
-		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段命中时出现该段条目，
-		## 每条的图集/列行/帧序列/帧时长/循环/偏移/延迟/持续独立；留空/0 走各自兜底。
+		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段命中时出现该段条目（到命中时刻前隐藏），
+		## 图集列只按条目自己的 seq_cols 字典走（角色动作步号→图集列号），存活到连段结束被清掉。
 		for hi: int in count:
+			var appear_at: int = now_sd + startup + hi * interval
 			var hit_entries: Array = cfg.get_fx_entries_for_hit(hi)
 			for item: Variant in hit_entries:
 				var entry: Resource = item as Resource
@@ -1270,21 +1351,21 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 					e_sheet = sd_sheet
 				if e_sheet == null:
 					continue
-				var e_frames: Array = entry.call("get_frames") as Array
-				if e_frames.is_empty():
-					continue
 				var e_cols: int = maxi(1, int(entry.get("cols")))
 				var e_rows: int = maxi(1, int(entry.get("rows")))
-				var e_ms: int = maxi(1, int(entry.get("frame_msec")))
-				var e_loop: bool = bool(entry.get("loop"))
 				var e_off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
-				var e_delay: int = startup + hi * interval + maxi(0, int(entry.get("delay_msec")))
-				var e_ttl: int = int(entry.call("get_ttl_msec"))
-				_spawn_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_frames, e_ms, true,
-					e_off, [], e_loop, e_delay, e_ttl)
+				## 逐帧/按步/方向四向偏移解析（条目自己的 step_offsets / char_offsets / frame_offsets → offset）。
+				var e_frame_offs: Array = []
+				if entry.has_method("resolve_fx_offsets"):
+					e_frame_offs = entry.call("resolve_fx_offsets", char_key, _p._facing, pose_seq.size()) as Array
+				var e_seq_cols: Dictionary = entry.get("seq_cols") \
+					if entry.get("seq_cols") is Dictionary else {}
+				_spawn_dict_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_seq_cols, e_off,
+					e_frame_offs, char_step_info, 0, appear_at)
 	else:
-		_spawn_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing,
-			fx_frames, fx_ms, true, fx_off, fx_frame_offs, fx_loop)
+		var legacy_seq_cols: Dictionary = cfg.fx_seq_cols if cfg != null and cfg.fx_seq_cols is Dictionary else {}
+		_spawn_dict_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing, legacy_seq_cols, fx_off,
+			fx_frame_offs, char_step_info, 0, now_sd + startup)
 	## 原作 #449：4 段 WAIT 0.1 蓄势（前摇一半）后 SE 咲夜_イクシード + 剣3；前摇满才无敌开砍。
 	## 时长全部跟 SHOWDOWN_CONFIG 走（改前摇/间隔后音效节点自动跟着移动）。
 	_delayed_sfx(SFX_EXCEED, startup / 2)

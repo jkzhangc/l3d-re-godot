@@ -483,7 +483,8 @@ func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vec
 @export var melee_attack_frame_durations: Array[float] = []
 @export var melee_range_size: Vector2 = Vector2(48, 32)  ## 近战判定矩形（宽×高）
 @export var melee_range_forward_offset: float = 24.0      ## 以角色方向为准的前方偏移量
-@export var melee_hit_at_sequence_idx: int = 1  ## 在此序列索引创建近战判定区域
+## 在此序列索引处创建近战判定区域（数组 = 可配多个步号，每到一个列出的步触发一次判定；默认 [1]）。
+@export var melee_hit_at_sequence_indices: Array[int] = [1]
 ## 判定矩形是否**随朝向旋转**（2026-10-26 用户需求，**默认开启**）。
 ## 开：`melee_range_size` 按「宽 = 侧向、高 = 纵深」解释，面朝左/右时宽高对调
 ##     （等价于矩形旋转 90°，与敌人攻击矩形 `_is_target_in_hit_rect` 的投影口径一致）；
@@ -502,8 +503,8 @@ func get_shot_attack_effect_offset(cd: CharacterData, facing: int, fallback: Vec
 @export var melee_attack2_char_sequence: Array[int] = []
 ## 第二击动画每帧持续时间（秒）。空/条目不足 → 回退 melee_attack_frame_durations
 @export var melee_attack2_frame_durations: Array[float] = []
-## 第二击在此序列索引创建判定区域。-1 → 回退 melee_hit_at_sequence_idx
-@export var melee_attack2_hit_at_sequence_idx: int = -1
+## 第二击在哪些序列索引创建判定区域（数组，可多个）；留空 → 回退 melee_hit_at_sequence_indices
+@export var melee_attack2_hit_at_sequence_indices: Array[int] = []
 ## 第二击判定矩形（宽×高）。任一分量 <= 0 → 回退 melee_range_size
 @export var melee_attack2_range_size: Vector2 = Vector2.ZERO
 ## 第二击判定前方偏移（像素）。< 0 → 回退 melee_range_forward_offset
@@ -724,13 +725,40 @@ func get_melee_attack2_frame_duration(seq_idx: int) -> float:
 	return get_melee_attack_frame_duration(seq_idx)
 
 
-## 第二击的命中步号（-1 = 回退第一击）。越界会钳到序列内，避免「配错索引 = 永不命中」。
+## 这一段近战的命中步号数组（升序、去重、钳到序列内；至少 1 项）。
+## `second=true` 时：第二击数组非空用它，空则回退第一击数组。
+func get_melee_hit_indices(second: bool = false) -> Array[int]:
+	var seq: Array[int] = get_melee_attack2_char_sequence() if second else get_melee_attack_char_sequence()
+	var last: int = maxi(seq.size() - 1, 0)
+	var src: Array[int] = melee_hit_at_sequence_indices
+	if second and not melee_attack2_hit_at_sequence_indices.is_empty():
+		src = melee_attack2_hit_at_sequence_indices
+	var out: Array[int] = []
+	for raw: int in src:
+		var v: int = clampi(raw, 0, last)
+		if not out.has(v):
+			out.append(v)
+	if out.is_empty():
+		out.append(clampi(1, 0, last))
+	out.sort()
+	return out
+
+
+## 第二击的命中步号数组（空表 → 回退第一击）。
+func get_melee_attack2_hit_indices() -> Array[int]:
+	return get_melee_hit_indices(true)
+
+
+## 第二击的**首个**命中步号（兼容旧调用；完整命中帧请用 get_melee_attack2_hit_indices）。
 func get_melee_attack2_hit_idx() -> int:
-	var last: int = maxi(get_melee_attack2_char_sequence().size() - 1, 0)
-	var idx: int = melee_attack2_hit_at_sequence_idx
-	if idx < 0:
-		idx = melee_hit_at_sequence_idx
-	return clampi(idx, 0, last)
+	var idxs: Array[int] = get_melee_hit_indices(true)
+	return idxs[0] if not idxs.is_empty() else 0
+
+
+## 第一击的**首个**命中步号（兼容旧调用）。
+func get_melee_hit_idx() -> int:
+	var idxs: Array[int] = get_melee_hit_indices(false)
+	return idxs[0] if not idxs.is_empty() else 0
 
 
 ## 第二击判定矩形（任一分量 <= 0 → 回退第一击）
@@ -778,10 +806,20 @@ func get_melee_attack_total_duration(second: bool, include_post_attack: bool = t
 	return total
 
 
-## 某一段近战「命中帧开始」的时间点（秒，从该段动画起算）。
+## 某一段近战「首个命中帧开始」的时间点（秒，从该段动画起算）。
 func get_melee_hit_time(second: bool) -> float:
 	var seq: Array[int] = get_melee_attack2_char_sequence() if second else get_melee_attack_char_sequence()
-	var hit_idx: int = get_melee_attack2_hit_idx() if second else clampi(melee_hit_at_sequence_idx, 0, maxi(seq.size() - 1, 0))
+	var idxs: Array[int] = get_melee_hit_indices(second)
+	var hit_idx: int = idxs[0] if not idxs.is_empty() else 0
+	var t: float = 0.0
+	for i: int in range(mini(hit_idx, seq.size())):
+		t += get_melee_attack2_frame_duration(i) if second else get_melee_attack_frame_duration(i)
+	return t
+
+
+## 某一段近战「指定命中步」的开始时间点（秒，从该段动画起算）。
+func get_melee_hit_time_at(second: bool, hit_idx: int) -> float:
+	var seq: Array[int] = get_melee_attack2_char_sequence() if second else get_melee_attack_char_sequence()
 	var t: float = 0.0
 	for i: int in range(mini(hit_idx, seq.size())):
 		t += get_melee_attack2_frame_duration(i) if second else get_melee_attack_frame_duration(i)

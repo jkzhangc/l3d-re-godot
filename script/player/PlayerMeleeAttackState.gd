@@ -13,7 +13,7 @@ const MAP_SCENE_QUERY = preload("res://script/map/map_locator.gd")
 ## 【2026-10-08 武器状态统一】原 `PlayerKnifeAttackState`，现为**所有近战武器共用**的攻击状态
 ## （小刀/平底锅/金属球棒）。武器差异一律从 `WeaponData`（`_wd`）读取。
 ## 攻击动画: melee_attack_char_sequence（或回退 attack_char_sequence）
-## 在 melee_hit_at_sequence_idx 处创建判定区域
+## 在 melee_hit_at_sequence_indices 列出的每个序列索引创建判定区域（可配多个命中帧）
 ## 动画结束后切回**近战举起状态**（READY 阶段，跳过举起动画），由 WeaponData.get_state_node_name() 路由
 ##
 ## 【2026-10-26 两连击】第二击（`WeaponData.melee_attack2_enabled`，**默认关闭**）：
@@ -34,6 +34,8 @@ var _wd: WeaponData = null
 var _seq_idx: int = 0
 var _timer: float = 0.0
 var _hit_done: bool = false
+var _hit_steps: Array[int] = []   ## 本击的命中步号（升序，来自 WeaponData.get_melee_hit_indices）
+var _hitbox_step: int = -1        ## 当前判定区域挂在哪个步号上（-1 = 没挂）
 var _hitbox: Area2D = null
 var _debug_region: Node2D = null   ## 攻击区域可视化（仅 debug_visuals 开时非空）
 var _last_backstab: bool = false   ## 本次命中是否走了背刺（供击杀归属：即死击杀成就）
@@ -62,6 +64,8 @@ func enter() -> void:
 	_seq_idx = 0
 	_timer = _frame_duration(0)
 	_hit_done = false
+	_hit_steps = _wd.get_melee_hit_indices(false)
+	_hitbox_step = -1
 	_hitbox = null
 	_post_attack_active = false
 	_wait_frames = 0
@@ -87,6 +91,8 @@ func enter() -> void:
 
 	_set_attack_frame(_seq_idx)
 	_spawn_debug_region()
+	if _is_hit_step(_seq_idx):
+		_begin_hit_step(_seq_idx)
 
 
 func exit() -> void:
@@ -138,9 +144,10 @@ func process_update(delta: float) -> void:
 			_set_post_attack_frame(_seq_idx)
 			return
 
-		## 命中区只活在配置的命中帧（通常第二帧），不延伸到后摇/等待阶段。
-		if _seq_idx == _hit_idx():
+		## 命中区只活在配置的命中帧（每个命中步各一段），不延伸到后摇/等待阶段。
+		if _hitbox_step == _seq_idx:
 			_cleanup_hitbox()
+			_hitbox_step = -1
 			_hit_done = true
 			_free_debug_region()
 		_seq_idx += 1
@@ -160,23 +167,13 @@ func process_update(delta: float) -> void:
 
 		_timer = _frame_duration(_seq_idx)
 		_set_attack_frame(_seq_idx)
-		# 过了命中帧 → 打开连击输入窗口（"后摇"从此开始）
-		if _seq_idx >= _hit_idx():
+		# 过了首个命中帧 → 打开连击输入窗口（"后摇"从此开始）
+		if _seq_idx >= _first_hit_step():
 			_combo_window_open = true
 
-		# 在命中索引发射判定区域
-		if not _hit_done and _seq_idx == _hit_idx():
-			_create_melee_hitbox()
-			# 播放攻击特效
-			var effect_scene: PackedScene = _wd.get_attack_effect_anim(character.facing)
-			if effect_scene:
-				## 特效偏移（2026-09-23 迁移）：按键改为武器数据（键=角色 id），与子弹偏移同构。
-				var effect_offset: Vector2 = _wd.get_attack_effect_offset(character.current_character, character.facing, _wd.attack_effect_offset_override)
-				var follow: Node2D = character if _wd.attack_effect_follow else null
-				VXAnimSprite.play_scene(effect_scene, character.global_position, MAP_SCENE_QUERY.get_map_root(character.get_tree()), 10.0, follow, effect_offset)
-			# 播放攻击音效
-			if _wd.attack_sound:
-				_play_attack_sound(_wd.attack_sound, _wd.attack_sound_volume_db)
+		# 在命中索引发射判定区域（可多个命中步：每到一步重新建框/播放特效与攻击音）
+		if _is_hit_step(_seq_idx):
+			_begin_hit_step(_seq_idx)
 
 
 func physics_update(delta: float) -> void:
@@ -212,12 +209,31 @@ func _frame_duration(seq_idx: int) -> float:
 	return _wd.get_melee_attack_frame_duration(seq_idx)
 
 
-func _hit_idx() -> int:
-	if _stage == 2:
-		return _wd.get_melee_attack2_hit_idx()
-	## 第一击保持原值（不做钳制）：旧数据若把命中帧配到序列外，旧版就是"永不命中"，
-	## 这里不改它的语义。
-	return _wd.melee_hit_at_sequence_idx
+func _is_hit_step(idx: int) -> bool:
+	return _hit_steps.has(idx)
+
+
+## 首个命中步（连击输入窗口从这里之后打开）。
+func _first_hit_step() -> int:
+	return _hit_steps[0] if not _hit_steps.is_empty() else 0
+
+
+## 进入一个命中步：建判定框 + 播放攻击特效与攻击音（每个命中步各一次）。
+func _begin_hit_step(idx: int) -> void:
+	_hit_done = false
+	_hitbox_step = idx
+	_cleanup_hitbox()
+	_create_melee_hitbox()
+	# 播放攻击特效
+	var effect_scene: PackedScene = _wd.get_attack_effect_anim(character.facing)
+	if effect_scene:
+		## 特效偏移（2026-09-23 迁移）：按键改为武器数据（键=角色 id），与子弹偏移同构。
+		var effect_offset: Vector2 = _wd.get_attack_effect_offset(character.current_character, character.facing, _wd.attack_effect_offset_override)
+		var follow: Node2D = character if _wd.attack_effect_follow else null
+		VXAnimSprite.play_scene(effect_scene, character.global_position, MAP_SCENE_QUERY.get_map_root(character.get_tree()), 10.0, follow, effect_offset)
+	# 播放攻击音效
+	if _wd.attack_sound:
+		_play_attack_sound(_wd.attack_sound, _wd.attack_sound_volume_db)
 
 
 func _range_size() -> Vector2:
@@ -269,6 +285,8 @@ func _start_second_attack() -> void:
 	_seq_idx = 0
 	_timer = _frame_duration(0)
 	_hit_done = false
+	_hit_steps = _wd.get_melee_hit_indices(true)
+	_hitbox_step = -1
 	_cleanup_hitbox()
 	_post_attack_active = false
 	_wait_frames = 0
@@ -277,6 +295,8 @@ func _start_second_attack() -> void:
 	character.set_melee_attack_stage(_stage)
 	_set_attack_frame(_seq_idx)
 	_spawn_debug_region()
+	if _is_hit_step(_seq_idx):
+		_begin_hit_step(_seq_idx)
 	print("[近战] 第二击开始（%s）" % _wd.item_name)
 
 
@@ -578,12 +598,16 @@ func _try_continue_attack() -> bool:
 		_seq_idx = 0
 		_timer = _frame_duration(_seq_idx)
 		_hit_done = false
+		_hit_steps = _wd.get_melee_hit_indices(false)
+		_hitbox_step = -1
 		_cleanup_hitbox()
 		_post_attack_active = false
 		# 重新掷骰暴击
 		_is_headshot = _roll_critical()
 		character.set_melee_attack_stage(_stage)
 		_set_attack_frame(_seq_idx)
+		if _is_hit_step(_seq_idx):
+			_begin_hit_step(_seq_idx)
 		return true
 	return false
 

@@ -395,11 +395,16 @@ func _ready() -> void:
 	_check("红后已配置搓招连段", rq_cfg != null, true)
 	_check("赤姫已配置搓招连段", rp.showdown != null, true)
 	_check("拳未配置搓招连段", fists_data.showdown == null, true)
+	var def_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	_check("ShowdownConfig 默认值：前摇 800 / 间隔 220 / 6 段 / 收招 1450 / 半径 122",
+		"%d,%d,%d,%d,%d" % [def_cfg.startup_msec, def_cfg.hit_interval_msec,
+		def_cfg.get_hit_count(), def_cfg.total_msec, roundi(def_cfg.radius)],
+		"800,220,6,1450,122")
 	if rq_cfg != null:
-		_check("默认前摇 800ms / 间隔 220ms / 6 段 / 收招 1450ms / 半径 122",
-			"%d,%d,%d,%d,%d" % [int(rq_cfg.get("startup_msec")), int(rq_cfg.get("hit_interval_msec")),
-			int(rq_cfg.call("get_hit_count")), int(rq_cfg.get("total_msec")), roundi(float(rq_cfg.get("radius")))],
-			"800,220,6,1450,122")
+		## 作者可在编辑器里调前摇/间隔/倍率（不写死具体数值），只查配置完整可用。
+		_check("红后搓招连段配置完整（段数 = 倍率条数且 ≥ 1、半径 > 0）",
+			int(rq_cfg.call("get_hit_count")) == (rq_cfg.get("hit_damage_mults") as Array).size()
+			and int(rq_cfg.call("get_hit_count")) >= 1 and float(rq_cfg.get("radius")) > 0.0, true)
 	var custom_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	custom_cfg.startup_msec = 300
 	custom_cfg.hit_interval_msec = 100
@@ -409,9 +414,7 @@ func _ready() -> void:
 	custom_cfg.hit_damage_mults = custom_mults
 	custom_cfg.char_sequence = [3, 4] as Array[int]
 	custom_cfg.char_frame_msec = 90
-	custom_cfg.fx_frames = [0, 1] as Array[int]
-	custom_cfg.fx_frame_msec = 50
-	custom_cfg.fx_loop = true
+	custom_cfg.fx_seq_cols = {0: 0, 1: 1} as Dictionary
 	custom_cfg.fx_offset = Vector2(5, 6)
 	_check("收招时长不足时自动兜底为 最后命中 + 一个间隔 = 300", custom_cfg.get_effective_total_msec(), 300)
 	_check("整段时长 = 前摇 300 + 收招 300 = 600", custom_cfg.get_full_duration_msec(), 600)
@@ -427,9 +430,11 @@ func _ready() -> void:
 	_check("表现配置：斩击图集已生成", sd_fx_anims.size(), 1)
 	if sd_fx_anims.size() > 0:
 		var fa: Dictionary = sd_fx_anims[0] as Dictionary
-		_check("表现配置：图集列序列来自配置 [0,1]", str(fa.get("cols")), str([0, 1]))
-		_check("表现配置：图集每帧 50ms", int(fa.get("col_ms")), 50)
-		_check("表现配置：图集循环开关来自配置", bool(fa.get("loop")), true)
+		_check("表现配置：图集走字典驱动（mode=dict）", str(fa.get("mode", "")), "dict")
+		_check("表现配置：列映射字典来自配置", str(fa.get("seq_cols", {})), str({0: 0, 1: 1}))
+		_check("表现配置：角色动作步长 = 配置 90ms", int((fa.get("char_step", {}) as Dictionary).get("frame_msec", 0)), 90)
+		_check("表现配置：图集无定时字段（帧数/每帧/循环已移除）",
+			fa.get("cols") == null and fa.get("col_ms") == null and fa.get("loop") == null, true)
 	var ch_hits: Array = svc.get("_pending_hits")
 	_check("改配置后按配置段数调度（3 段）", ch_hits.size(), 3)
 	if ch_hits.size() >= 3:
@@ -450,41 +455,44 @@ func _ready() -> void:
 	svc.call("reset_transient")
 	rq.showdown = rq_cfg
 
-	print("=== 10.3) 多图集轮换（fx_entries：按段轮流 / 显式段 / 延迟持续 / 偏移） ===")
-	_check("红后默认配置 3 条轮换图集", (rq_cfg.get("fx_entries") as Array).size(), 3)
-	_check("赤姫默认配置 3 条轮换图集", (rp.showdown.get("fx_entries") as Array).size(), 3)
-	if (rq_cfg.get("fx_entries") as Array).size() >= 3:
-		var def_entries: Array = rq_cfg.get("fx_entries") as Array
-		var def_sheet_paths: Array[String] = []
-		for de: Variant in def_entries:
-			var t: Texture2D = (de as Resource).get("sheet") as Texture2D
-			def_sheet_paths.append(t.resource_path.get_file() if t != null else "")
-		_check("默认 3 条分别为 剣 / 炎剣 / Ｎソード 图集",
-			",".join(def_sheet_paths),
-			"赤姫ショウダウン(剣)_attack1.png,赤姫ショウダウン(炎剣)_attack1.png,Ｎソードショウダウン_attack1.png")
-		_check("第 1 段 → 第 1 条", bool(rq_cfg.call("get_fx_entries_for_hit", 0).has(def_entries[0])), true)
-		_check("第 2 段 → 第 2 条", bool(rq_cfg.call("get_fx_entries_for_hit", 1).has(def_entries[1])), true)
-		_check("第 3 段 → 第 3 条", bool(rq_cfg.call("get_fx_entries_for_hit", 2).has(def_entries[2])), true)
-		_check("第 4 段 → 轮回到第 1 条", bool(rq_cfg.call("get_fx_entries_for_hit", 3).has(def_entries[0])), true)
-		_check("第 6 段 → 第 3 条", bool(rq_cfg.call("get_fx_entries_for_hit", 5).has(def_entries[2])), true)
-		_check("默认条目帧 0,1,2,3 / 每帧 55ms / 自动时长 220ms",
-			"%s,%d,%d" % [str(def_entries[0].call("get_frames")), int(def_entries[0].get("frame_msec")), int(def_entries[0].call("get_ttl_msec"))],
-			"%s,55,220" % str([0, 1, 2, 3]))
+	print("=== 10.3) 多图集轮换（fx_entries：按段轮流 / 显式段 / 列映射字典 / 偏移） ===")
+	## 武器默认配置（作者可调）：只验证结构有效，不写死条目数与具体图集
+	_check("红后已配置轮换图集且每组都有图集", (rq_cfg.call("get_fx_entries") as Array).size() > 0 \
+		and (rq_cfg.call("get_fx_entries") as Array).all(func(e: Variant): return (e as Resource).get("sheet") != null), true)
+	_check("赤姫已配置轮换图集且每组都有图集", (rp.showdown.call("get_fx_entries") as Array).size() > 0 \
+		and (rp.showdown.call("get_fx_entries") as Array).all(func(e: Variant): return (e as Resource).get("sheet") != null), true)
+	## 合成 3 条验证自动轮流顺序（第 i 段取第 i % 3 条）
+	var rot_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	var rot_e: Array[SHOWDOWN_FX_ENTRY] = []
+	for ri: int in 3:
+		var re := SHOWDOWN_FX_ENTRY.new()
+		rot_e.append(re)
+	rot_cfg.fx_entries = rot_e
+	_check("自动轮流：第 1 段 → 第 1 条", bool((rot_cfg.get_fx_entries_for_hit(0) as Array)[0] == rot_e[0]), true)
+	_check("自动轮流：第 2 段 → 第 2 条", bool((rot_cfg.get_fx_entries_for_hit(1) as Array)[0] == rot_e[1]), true)
+	_check("自动轮流：第 3 段 → 第 3 条", bool((rot_cfg.get_fx_entries_for_hit(2) as Array)[0] == rot_e[2]), true)
+	_check("自动轮流：第 4 段 → 轮回到第 1 条", bool((rot_cfg.get_fx_entries_for_hit(3) as Array)[0] == rot_e[0]), true)
+	_check("自动轮流：第 6 段 → 第 3 条", bool((rot_cfg.get_fx_entries_for_hit(5) as Array)[0] == rot_e[2]), true)
+	rot_e[0].cols = 3
+	rot_e[0].seq_cols = {0: 2, 1: 1, 2: 0} as Dictionary
+	_check("条目列映射：步0→列2 / 步1→列1 / 缺键步返回 -1",
+		"%d,%d,%d,%d" % [rot_e[0].get_col_for_step(0), rot_e[0].get_col_for_step(1),
+			rot_e[0].get_col_for_step(2), rot_e[0].get_col_for_step(5)],
+		"2,1,0,-1")
+	var rot_empty := SHOWDOWN_FX_ENTRY.new()
+	rot_empty.cols = 3
+	_check("条目列映射空 → 按步号顺序取列（超出取末列）",
+		"%d,%d,%d" % [rot_empty.get_col_for_step(0), rot_empty.get_col_for_step(1), rot_empty.get_col_for_step(9)],
+		"0,1,2")
 	var cyc_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
 	cyc_cfg.startup_msec = 200
 	cyc_cfg.hit_interval_msec = 100
 	cyc_cfg.total_msec = 100
 	cyc_cfg.hit_damage_mults = [1.0, 1.0, 1.0] as Array[float]
 	var ce_auto_a := SHOWDOWN_FX_ENTRY.new()
-	ce_auto_a.frames = [0, 1] as Array[int]
-	ce_auto_a.frame_msec = 50
-	ce_auto_a.delay_msec = 10
-	ce_auto_a.duration_msec = 0
 	ce_auto_a.offset = Vector2(3, 4)
 	var ce_explicit := SHOWDOWN_FX_ENTRY.new()
 	ce_explicit.hit_indices = [0] as Array[int]
-	ce_explicit.loop = true
-	ce_explicit.duration_msec = 90
 	var ce_auto_b := SHOWDOWN_FX_ENTRY.new()
 	cyc_cfg.fx_entries = [ce_auto_a, ce_explicit, ce_auto_b] as Array[SHOWDOWN_FX_ENTRY]
 	_check("轮换启用", bool(cyc_cfg.has_fx_cycle()), true)
@@ -492,28 +500,34 @@ func _ready() -> void:
 	_check("第 2 段 = 自动第 2 条", bool((cyc_cfg.get_fx_entries_for_hit(1) as Array)[0] == ce_auto_b), true)
 	_check("第 3 段 = 自动轮回到第 1 条", bool((cyc_cfg.get_fx_entries_for_hit(2) as Array)[0] == ce_auto_a), true)
 	_check("显式条目只在第 1 段出现", (cyc_cfg.get_fx_entries_for_hit(1) as Array).size(), 1)
-	_check("自动条目 ttl = 帧数×每帧", int(ce_auto_a.call("get_ttl_msec")), 100)
-	_check("指定 duration 时 ttl = duration", int(ce_explicit.call("get_ttl_msec")), 90)
+	_check("条目不再有延迟/持续/帧序列字段（全按字典）",
+		ce_auto_a.get("delay_msec") == null and ce_auto_a.get("duration_msec") == null
+		and ce_auto_a.get("frames") == null and ce_auto_a.get("frame_msec") == null
+		and ce_auto_a.get("loop") == null, true)
 	rq.showdown = cyc_cfg
 	pst.active_weapon_slot = "secondary"
 	_enter_combo_stage2(player, svc, rq)
 	_check("轮换配置可预约", bool(player.call("sakuya_try_buffer_showdown")), true)
 	_finish_combo_stage2(svc)
 	var cyc_anims: Array = svc.get("_fx_anims")
-	## 第 1 段 2 条（ce_auto_a + ce_explicit）+ 第 2 段 1 条 + 第 3 段 1 条 = 4 个精灵
+	## 第 1 段 2 条（ce_explicit + ce_auto_a）+ 第 2 段 1 条 + 第 3 段 1 条 = 4 个精灵
 	_check("轮换生成 4 个图集精灵（1 段 2 条 + 2/3 段各 1 条）", cyc_anims.size(), 4)
 	if cyc_anims.size() >= 4:
 		var ca0: Dictionary = cyc_anims[0] as Dictionary
 		var ca1: Dictionary = cyc_anims[1] as Dictionary
+		var now_cyc: int = Time.get_ticks_msec()
 		## 第 1 段：显式条目先入列（anim[0]），自动条目后入列（anim[1]）
-		_check("显式条目（第 1 段）：循环 + ttl 90 + 延迟 = 前摇 200", bool(ca0.get("loop", false)) and int(ca0.get("ttl", -1)) == 90 and int(ca0.get("delay", -1)) == 200, true)
-		_check("自动条目（第 1 段）：延迟 = 前摇 200 + 条目延迟 10", int(ca1.get("delay", -1)), 210)
-		_check("自动条目：未指定 duration → ttl = 帧数 2 × 50 = 100", int(ca1.get("ttl", -1)), 100)
+		_check("显式条目（第 1 段）：字典驱动 + 无 ttl + 出现在命中时刻（≈前摇 200）",
+			str(ca0.get("mode", "")) == "dict" and int(ca0.get("ttl", -1)) == 0
+			and absi(int(ca0.get("appear", 0)) - (now_cyc + 200)) <= 120, true)
+		_check("自动条目（第 1 段）：出现在命中时刻（≈前摇 200）",
+			absi(int(ca1.get("appear", 0)) - (now_cyc + 200)) <= 120, true)
 		_check("自动条目：偏移来自条目 (3,4)", ca1.get("offset", Vector2.ZERO) as Vector2, Vector2(3, 4))
-		_check("自动条目：列序列来自条目 [0,1] / 每帧 50", "%s,%d" % [str(ca1.get("cols", [])), int(ca1.get("col_ms", 0))], "%s,50" % str([0, 1]))
 		_check("未到点前隐藏", (ca1.get("node") as Sprite2D).visible, false)
-		_check("第 2 段（自动第 2 条）：延迟 = 200 + 100 = 300", int((cyc_anims[2] as Dictionary).get("delay", -1)), 300)
-		_check("第 3 段（自动轮回到第 1 条）：延迟 = 200 + 2×100 + 条目延迟 10 = 410", int((cyc_anims[3] as Dictionary).get("delay", -1)), 410)
+		_check("第 2 段（自动第 2 条）：出现 ≈ 200 + 100 = 300",
+			absi(int((cyc_anims[2] as Dictionary).get("appear", 0)) - (now_cyc + 300)) <= 120, true)
+		_check("第 3 段（自动轮回到第 1 条）：出现 ≈ 200 + 2×100 = 400",
+			absi(int((cyc_anims[3] as Dictionary).get("appear", 0)) - (now_cyc + 400)) <= 120, true)
 	(svc.get("_pending_hits") as Array).clear()
 	svc.call("reset_transient")
 
@@ -558,12 +572,109 @@ func _ready() -> void:
 	var seq_anims: Array = svc.get("_fx_anims")
 	_check("fx_sequence 3 段各 1 个精灵（不再自动轮流成 3 张不同条目）", seq_anims.size(), 3)
 	if seq_anims.size() >= 3:
+		var now_seq: int = Time.get_ticks_msec()
 		var sa0: Dictionary = seq_anims[0] as Dictionary
 		var sa1: Dictionary = seq_anims[1] as Dictionary
 		var sa2: Dictionary = seq_anims[2] as Dictionary
-		_check("第 1 段 = 第 2 条（循环 + ttl 90 + 延迟 200）", bool(sa0.get("loop", false)) and int(sa0.get("ttl", -1)) == 90 and int(sa0.get("delay", -1)) == 200, true)
-		_check("第 2 段重复第 2 条（延迟 300）", bool(sa1.get("loop", false)) and int(sa1.get("delay", -1)) == 300, true)
-		_check("第 3 段 = 第 1 条（偏移 (3,4) + 延迟 410）", (sa2.get("offset", Vector2.ZERO) as Vector2) == Vector2(3, 4) and int(sa2.get("delay", -1)) == 410, true)
+		_check("第 1 段 = 第 2 条（字典驱动 + 出现≈前摇 200）",
+			str(sa0.get("mode", "")) == "dict" and absi(int(sa0.get("appear", 0)) - (now_seq + 200)) <= 120, true)
+		_check("第 2 段重复第 2 条（出现≈300）",
+			str(sa1.get("mode", "")) == "dict" and absi(int(sa1.get("appear", 0)) - (now_seq + 300)) <= 120, true)
+		_check("第 3 段 = 第 1 条（偏移 (3,4) + 出现≈400）",
+			(sa2.get("offset", Vector2.ZERO) as Vector2) == Vector2(3, 4)
+			and absi(int(sa2.get("appear", 0)) - (now_seq + 400)) <= 120, true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+
+	print("=== 10.45) 图集条目逐帧/四方向偏移（按步号分别设置生效果） ===")
+	var off_e := SHOWDOWN_FX_ENTRY.new()
+	off_e.seq_cols = {0: 0, 1: 1} as Dictionary
+	off_e.offset = Vector2(2, 3)
+	_check("条目没配任何偏移表 → 回退统一 offset", off_e.get_fx_offset("sakuya", 0, 0), Vector2(2, 3))
+	off_e.frame_offsets = [Vector2(5, 6)] as Array[Vector2]
+	_check("条目逐帧偏移优先于统一 offset", off_e.get_fx_offset("sakuya", 0, 0), Vector2(5, 6))
+	var o_step: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	o_step.down = Vector2(11, 22)
+	o_step.left = Vector2(-11, -22)
+	off_e.step_offsets = {"sakuya:1": o_step} as Dictionary
+	_check("条目按步四方向：步1 下=(11,22)", off_e.get_fx_offset("sakuya", 0, 1), Vector2(11, 22))
+	_check("条目按步四方向：步1 左=(-11,-22)", off_e.get_fx_offset("sakuya", 1, 1), Vector2(-11, -22))
+	_check("条目没设的步仍走逐帧/统一", off_e.get_fx_offset("sakuya", 0, 0), Vector2(5, 6))
+	_check("条目逐帧偏移数组按步解析 = [步0(5,6), 步1(11,22)]",
+		str(off_e.resolve_fx_offsets("sakuya", 0)), str([Vector2(5, 6), Vector2(11, 22)]))
+	off_e.char_offsets = {"sakuya": o_step} as Dictionary
+	off_e.step_offsets = {} as Dictionary
+	off_e.frame_offsets = [] as Array[Vector2]
+	off_e.offset = Vector2.ZERO
+	_check("条目角色基线四方向生效（步0 下=(11,22)）", off_e.get_fx_offset("sakuya", 0, 0), Vector2(11, 22))
+	off_e.step_offsets = {"*:0": o_step} as Dictionary
+	var o_any: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	o_any.down = Vector2(7, 8)
+	off_e.step_offsets["*:0"] = o_any
+	_check("条目 *:步号 对所有角色生效", off_e.get_fx_offset("other", 0, 0), Vector2(7, 8))
+	## 运行期：逐帧偏移传进 _spawn_sheet_fx → _update_fx 每帧按步取偏移
+	var off_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	off_cfg.startup_msec = 100
+	off_cfg.hit_interval_msec = 60
+	off_cfg.total_msec = 100
+	off_cfg.hit_damage_mults = [1.0, 1.0] as Array[float]
+	var off_e2 := SHOWDOWN_FX_ENTRY.new()
+	var o_step2: WeaponEffectOffsets = WeaponEffectOffsets.new()
+	o_step2.down = Vector2(-4, 40)
+	off_e2.step_offsets = {"sakuya:1": o_step2} as Dictionary
+	off_cfg.fx_entries = [off_e2] as Array[SHOWDOWN_FX_ENTRY]
+	rq.showdown = off_cfg
+	svc.call("reset_transient")
+	pst.active_weapon_slot = "secondary"
+	player.call("update_facing", Vector2.DOWN)
+	_enter_combo_stage2(player, svc, rq)
+	player.call("sakuya_try_buffer_showdown")
+	_finish_combo_stage2(svc)
+	var off_anims: Array = svc.get("_fx_anims")
+	_check("条目偏移：生成 2 段精灵", off_anims.size(), 2)
+	if off_anims.size() > 0:
+		var fo_run: Array = (off_anims[0] as Dictionary).get("frame_offsets", [])
+		_check("运行期条目逐帧偏移按步解析（步1=( -4,40)）",
+			fo_run.size() >= 2 and (fo_run[0] as Vector2) == Vector2.ZERO and (fo_run[1] as Vector2) == Vector2(-4, 40), true)
+	(svc.get("_pending_hits") as Array).clear()
+	svc.call("reset_transient")
+
+	print("=== 10.46) 图集列映射 seq_cols（跟随角色动作步号，缺键隐藏） ===")
+	var sc_cfg: SHOWDOWN_CONFIG = SHOWDOWN_CONFIG.new()
+	sc_cfg.startup_msec = 0
+	sc_cfg.hit_interval_msec = 200
+	sc_cfg.total_msec = 500
+	sc_cfg.hit_damage_mults = [1.0] as Array[float]
+	sc_cfg.char_sequence = [6, 7, 7] as Array[int]
+	sc_cfg.char_frame_msec = 100
+	sc_cfg.char_loop = true
+	var sc_e := SHOWDOWN_FX_ENTRY.new()
+	sc_e.seq_cols = {0: 2, 2: 1} as Dictionary
+	sc_cfg.fx_entries = [sc_e] as Array[SHOWDOWN_FX_ENTRY]
+	rq.showdown = sc_cfg
+	svc.call("reset_transient")
+	pst.active_weapon_slot = "secondary"
+	_enter_combo_stage2(player, svc, rq)
+	player.call("sakuya_try_buffer_showdown")
+	_finish_combo_stage2(svc)
+	var sc_anims2: Array = svc.get("_fx_anims")
+	_check("seq_cols 配置：生成 1 个图集精灵", sc_anims2.size(), 1)
+	if sc_anims2.size() > 0:
+		var sc_anim: Dictionary = sc_anims2[0] as Dictionary
+		var sc_node: Sprite2D = sc_anim.get("node") as Sprite2D
+		var sc_info: Dictionary = sc_anim.get("char_step", {}) as Dictionary
+		_check("seq_cols 传入运行期", (sc_anim.get("seq_cols", {}) as Dictionary).has(0), true)
+		var now_sc: int = Time.get_ticks_msec()
+		var cw_sc: float = float(int(sc_node.texture.get_width() / 4))
+		sc_info["start"] = now_sc - 150  ## 角色动作第 2 步（下标 1）→ seq_cols 未配 → 不显示
+		svc.call("_update_fx", now_sc + 1)
+		_check("seq_cols 缺键步 → 隐藏图集", sc_node.visible, false)
+		sc_info["start"] = now_sc - 250  ## 角色动作第 3 步（下标 2）→ 映射列 1
+		svc.call("_update_fx", now_sc + 1)
+		_check("seq_cols 命中步 → 显示并取映射列 1", sc_node.visible and is_equal_approx(sc_node.region_rect.position.x, cw_sc), true)
+		sc_info["start"] = now_sc - 50   ## 第 1 步（下标 0）→ 映射列 2
+		svc.call("_update_fx", now_sc + 1)
+		_check("seq_cols 第 1 步 → 映射列 2", sc_node.visible and is_equal_approx(sc_node.region_rect.position.x, cw_sc * 2.0), true)
 	(svc.get("_pending_hits") as Array).clear()
 	svc.call("reset_transient")
 	rq.showdown = rq_cfg
@@ -633,12 +744,17 @@ func _ready() -> void:
 	_check("未觉醒不可蓄力", bool(player.call("sakuya_can_maximum", rq)), false)
 	player.call("enter_weapon_mode", rq)
 	pst.active_weapon_slot = "secondary"
+	## 前摇可被打断依赖前摇 > 0（作者可把 startup_msec 调成 0 → 无前摇）；用带前摇的临时配置测取消逻辑。
+	var cancel_cfg: SHOWDOWN_CONFIG = rq_cfg.duplicate(true) as SHOWDOWN_CONFIG
+	cancel_cfg.startup_msec = maxi(300, cancel_cfg.startup_msec)
+	rq.showdown = cancel_cfg
 	_enter_combo_stage2(player, svc, rq)
 	_check("普通形态第 2 段结束前按推击 → 预约", bool(player.call("sakuya_try_buffer_showdown")), true)
 	_finish_combo_stage2(svc)
 	_check("普通形态第 2 段结束 → 发动", bool(svc.get("_showdown_in_progress")), true)
 	svc.call("on_incoming_hit")
 	_check("普通形态前摇可被受击取消", bool(player.call("sakuya_is_busy")), false)
+	rq.showdown = rq_cfg
 	svc.set("_busy_until_msec", 0)
 	svc.set("_invincible_until_msec", 0)
 	svc.set("_invincible_from_msec", 0)
@@ -662,8 +778,15 @@ func _ready() -> void:
 	svc.call("reset_transient")
 	player.call("play_network_showdown_presentation")
 	_check("联机表现：姿态切到 showdown", str(svc.get("_pose_mode")), "showdown")
-	## 默认配置为 3 套图集按段轮流：6 段各出现 1 条 → 6 个图集精灵
-	_check("联机表现：生成轮换斩击图集精灵（6 段各 1 条）", (svc.get("_fx_anims") as Array).size(), 6)
+	## 期望精灵数按当前武器配置动态算（轮换条目数/适用段是作者可调数据，不写死）
+	var sd_anim_expect: int = 1
+	var sd_now: Variant = (player.get("_weapon_data") as WeaponData).showdown \
+		if player.get("_weapon_data") != null else null
+	if sd_now != null and sd_now.has_method("has_fx_cycle") and bool(sd_now.call("has_fx_cycle")):
+		sd_anim_expect = 0
+		for hi_e: int in int(sd_now.call("get_hit_count")):
+			sd_anim_expect += (sd_now.call("get_fx_entries_for_hit", hi_e) as Array).size()
+	_check("联机表现：生成轮换斩击图集精灵（按配置逐段条目数）", (svc.get("_fx_anims") as Array).size(), sd_anim_expect)
 	_check("联机表现：不排命中（纯表现）", (svc.get("_pending_hits") as Array).size(), 0)
 	_check("联机表现：不进入ショウダウン锁定", bool(svc.get("_showdown_in_progress")), false)
 	_check("联机表现：不给无敌", bool(player.call("sakuya_is_invincible")), false)
@@ -728,6 +851,28 @@ func _ready() -> void:
 	player.call("enter_weapon_mode", rq)
 	_check("红后配了 3 段专属连段（数据）", rq.melee_combo_stages.size(), 3)
 	_check("红后连段开启按住自动续段", rq.melee_combo_hold_auto, true)
+	_check("命中步号是数组（第一击默认 [1]）", str(rq.get_melee_hit_indices(false)), str([1]))
+	_check("第二击命中步号数组来自配置 [2]", str(rq.get_melee_hit_indices(true)), str([2]))
+	var hit_arr_w: WeaponData = WeaponData.new()
+	hit_arr_w.melee_attack_char_sequence = [4, 5, 5] as Array[int]
+	hit_arr_w.melee_hit_at_sequence_indices = [0, 2, 2, 9] as Array[int]
+	_check("命中步号数组：钳到序列内 + 去重 + 升序 → [0, 2]", str(hit_arr_w.get_melee_hit_indices(false)), str([0, 2]))
+	hit_arr_w.melee_attack2_char_sequence = [6, 7] as Array[int]
+	_check("第二击数组留空 → 回退第一击并钳到第二击序列 → [0, 1]", str(hit_arr_w.get_melee_hit_indices(true)), str([0, 1]))
+	hit_arr_w.melee_attack2_hit_at_sequence_indices = [1] as Array[int]
+	_check("第二击数组非空 → 用自己的 [1]", str(hit_arr_w.get_melee_hit_indices(true)), str([1]))
+	hit_arr_w.melee_hit_at_sequence_indices = [] as Array[int]
+	_check("第一击数组被清空 → 兜底 [1]（仍会命中，不会永不命中）", str(hit_arr_w.get_melee_hit_indices(false)), str([1]))
+	var stage_empty: MeleeComboStage = MeleeComboStage.new()
+	stage_empty.fx_cols = 3
+	_check("连段图集列映射：空字典 → 按步号顺序取列（超出取末列）",
+		"%d,%d,%d" % [stage_empty.get_fx_col_for_step(0), stage_empty.get_fx_col_for_step(1),
+			stage_empty.get_fx_col_for_step(5)], "0,1,2")
+	var stage_dict: MeleeComboStage = MeleeComboStage.new()
+	stage_dict.fx_cols = 3
+	stage_dict.fx_seq_cols = {1: 2} as Dictionary
+	_check("连段图集列映射：字典缺键 → -1 不显示 / 有键取字典列",
+		"%d,%d" % [stage_dict.get_fx_col_for_step(0), stage_dict.get_fx_col_for_step(1)], "-1,2")
 	_check("赤姫配了 3 段专属连段（数据）", rp.melee_combo_stages.size(), 3)
 	_check("普通红后段1 判定 3×1", rq.melee_combo_stages[0].range_cells, Vector2i(3, 1))
 	_check("觉醒赤姫段3 判定 3×2", rp.melee_combo_stages[2].range_cells, Vector2i(3, 2))
@@ -888,7 +1033,6 @@ func _ready() -> void:
 	var st_off: MeleeComboStage = MeleeComboStage.new()
 	st_off.fx_cols = 3
 	st_off.fx_rows = 4
-	st_off.fx_frames = [0, 1, 2]
 	st_off.fx_offset = Vector2(2, 34)
 	st_off.fx_frame_offsets = [Vector2(2, 34), Vector2(0, 28), Vector2(0, 28)]
 	_check("旧字段兜底：步0 来源=frame", st_off.get_fx_offset_source("sakuya", 0), "frame")
@@ -946,6 +1090,7 @@ func _ready() -> void:
 	_check("运行时：生成 1 个斩击图集精灵", fx_anims.size(), 1)
 	if fx_anims.size() > 0:
 		var fa: Dictionary = fx_anims[0] as Dictionary
+		_check("运行时：连段图集走字典驱动（mode=dict）", str(fa.get("mode", "")), "dict")
 		var fo: Array = fa.get("frame_offsets", [])
 		_check("运行时：逐帧偏移按左方向解析 步0", fo.size() > 0 and fo[0] == Vector2(-6, 0), true)
 		_check("运行时：逐帧偏移按左方向解析 步1", fo.size() > 1 and fo[1] == Vector2(-14, 6), true)

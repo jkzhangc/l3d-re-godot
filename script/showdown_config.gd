@@ -57,15 +57,13 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 @export_range(1, 16, 1) var fx_cols: int = 4
 ## 斩击图集行数（行 = 方向，默认 4 行：下/左/右/上）。
 @export_range(1, 8, 1) var fx_rows: int = 4
-## 图集播放的列序列（列号从 0 开始）。
-@export var fx_frames: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3]
-## 图集每帧时长（毫秒）。
-@export_range(20, 1000, 5) var fx_frame_msec: int = 135
-## 图集是否循环播放。
-@export var fx_loop: bool = true
+## 角色动作步号 → 图集列号（键 = char_sequence 下标，0 起；值 = 图集列，0 起，可重复）。
+## 空 = 按步号顺序（第 0 步→第 0 列、第 1 步→第 1 列……超出列数取末列）；
+## 非空 = 图集列只跟字典走（缺键的步不显示）。多图集轮换时各条目用各自的 seq_cols。
+@export var fx_seq_cols: Dictionary = {}
 ## 统一偏移（像素）：挂在玩家身体中心（玩家原点 + (0,-16)）上；逐帧/按步没填的帧用它。
 @export var fx_offset: Vector2 = Vector2.ZERO
-## 逐帧偏移（旧字段，与 fx_frames 同下标）：不分角色/方向，仅作兜底。
+## 逐帧偏移（按步号下标，与角色动作步号对应）：不分角色/方向，仅作兜底。
 @export var fx_frame_offsets: Array[Vector2] = []
 ## 角色基线偏移（四方向）：键 = 角色 id（如 sakuya），值 = WeaponEffectOffsets（down/left/right/up）。
 @export var fx_char_offsets: Dictionary = {}
@@ -141,12 +139,26 @@ func get_fx_offset_source(char_key: String, step: int) -> String:
 	return str(resolve_fx_offset(char_key, step).get("source", "none"))
 
 
-func resolve_fx_offsets(char_key: String, facing: int) -> Array[Vector2]:
-	var count: int = maxi(fx_frames.size(), fx_frame_offsets.size())
+func resolve_fx_offsets(char_key: String, facing: int, count: int = -1) -> Array[Vector2]:
+	if count < 0:
+		count = maxi(char_sequence.size(), fx_frame_offsets.size())
 	var out: Array[Vector2] = []
 	for i: int in count:
 		out.append(get_fx_offset(char_key, facing, i))
 	return out
+
+
+## 第 step 步（角色动作步号）单张 fx_sheet 应显示的图集列号；-1 = 这一步不显示。
+## fx_seq_cols 为空 → 按步号顺序取列（第 0 步→第 0 列…超出列数取末列）；非空 → 缺键返回 -1。
+func get_fx_col_for_step(step: int) -> int:
+	if step < 0:
+		return -1
+	var max_col: int = maxi(0, fx_cols - 1)
+	if fx_seq_cols.is_empty():
+		return clampi(step, 0, max_col)
+	if not fx_seq_cols.has(step):
+		return -1
+	return clampi(int(fx_seq_cols[step]), 0, max_col)
 
 
 ## 有效轮换条目（过滤 null）。

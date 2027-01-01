@@ -49,22 +49,22 @@ extends Resource
 @export var fx_cols: int = 3
 ## 斩击图集行数（行 = 方向，顺序与角色行走图一致：下/左/右/上）。
 @export var fx_rows: int = 4
-## 图集播放的列序列（列号从 0 开始）。
-@export var fx_frames: Array[int] = [0, 1, 2]
-## 图集每帧时长（毫秒）。
-@export var fx_frame_msec: int = 60
+## 角色动作步号 → 图集列号（键 = char_sequence 的下标/步号，0 起；值 = 图集列，0 起，可重复）。
+## 空 = 按步号顺序（第 0 步→第 0 列、第 1 步→第 1 列……超出列数取末列）；
+## 非空 = 图集列只跟字典走（缺键的步不显示图集）。
+@export var fx_seq_cols: Dictionary = {}
 ## 统一偏移（像素）：挂在玩家身体中心（玩家原点 + (0,-16)）上；逐帧偏移没填的帧用它。
 ## （旧字段：不分角色/方向。新配置请用 fx_char_offsets / fx_step_offsets；本字段仅作兜底。）
 @export var fx_offset: Vector2 = Vector2.ZERO
-## 逐帧偏移（可选，与 fx_frames 同下标）：某帧有 Vector2 条目就用它播该帧的图集位置，
-## 缺省/越界的帧沿用 fx_offset。（旧字段：不分角色/方向，仅作兜底。）
+## 逐帧偏移（可选，按步号下标）：某步有 Vector2 条目就用它播该步的图集位置，
+## 缺省/越界的步沿用 fx_offset。（旧字段：不分角色/方向，仅作兜底。）
 @export var fx_frame_offsets: Array[Vector2] = []
 ## 角色基线偏移（四方向）：键 = 角色 id（CharacterData.get_character_key()，如 sakuya），
 ## 值 = WeaponEffectOffsets（down/left/right/up）。该角色所有步共用这份底稿。
 @export var fx_char_offsets: Dictionary = {}
 ## 按步号的四方向偏移（与武器「偏移预览」同款）：键 = `<角色id>:<步号>`（如 sakuya:0），
 ## 或 `*:<步号>` 表示所有角色共用该步；值 = WeaponEffectOffsets（四方向）。
-## 步号 = 图集帧下标（与 fx_frames 同下标，同时决定角色动作 char_sequence[步号]）。
+## 步号 = 角色动作步号（char_sequence 下标，同时决定图集列）。
 ## 命中优先级：`角色:步号` → `*:步号` → fx_char_offsets[角色] → fx_frame_offsets[步号] → fx_offset → (0,0)。
 @export var fx_step_offsets: Dictionary = {}
 
@@ -112,11 +112,25 @@ func get_fx_offset_source(char_key: String, step: int) -> String:
 	return str(resolve_fx_offset(char_key, step).get("source", "none"))
 
 
-## 运行时用：按当前角色 + 朝向解析出与 fx_frames 同下标的逐帧偏移数组。
-## 每帧都按「角色:步号 → *:步号 → 角色基线 → 旧逐帧 → 旧统一 → 零」解析，长度取帧数。
-func resolve_fx_offsets(char_key: String, facing: int) -> Array[Vector2]:
-	var count: int = maxi(fx_frames.size(), fx_frame_offsets.size())
+## 运行时用：按当前角色 + 朝向解析出逐步偏移数组（count < 0 时取 char_sequence / fx_frame_offsets 的较大项数）。
+## 每步都按「角色:步号 → *:步号 → 角色基线 → 旧逐帧 → 旧统一 → 零」解析。
+func resolve_fx_offsets(char_key: String, facing: int, count: int = -1) -> Array[Vector2]:
+	if count < 0:
+		count = maxi(char_sequence.size(), fx_frame_offsets.size())
 	var out: Array[Vector2] = []
 	for i: int in count:
 		out.append(get_fx_offset(char_key, facing, i))
 	return out
+
+
+## 第 step 步（角色动作步号）应显示的图集列号；-1 = 这一步不显示图集。
+## fx_seq_cols 为空 → 按步号顺序取列（第 0 步→第 0 列…超出列数取末列）；非空 → 缺键返回 -1。
+func get_fx_col_for_step(step: int) -> int:
+	if step < 0:
+		return -1
+	var max_col: int = maxi(0, fx_cols - 1)
+	if fx_seq_cols.is_empty():
+		return clampi(step, 0, max_col)
+	if not fx_seq_cols.has(step):
+		return -1
+	return clampi(int(fx_seq_cols[step]), 0, max_col)

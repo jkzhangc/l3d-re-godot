@@ -1420,6 +1420,8 @@ func _build_array_editor(prop: String, info: Dictionary, arr: Array) -> Control:
 		return _build_bullet_list_editor(arr)
 	if prop == "melee_combo_stages":
 		return _build_combo_list_editor(arr)
+	if prop in ["melee_hit_at_sequence_indices", "melee_attack2_hit_at_sequence_indices"]:
+		return _build_int_array_dialog_row(prop, arr)
 	if hint_string.begins_with("4:") or hint_string.begins_with("21:"):
 		## Array[String] / Array[StringName]：一行一项（用换行分隔，避免台词里的逗号被拆开）
 		var te := TextEdit.new()
@@ -1864,12 +1866,12 @@ func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_ch
 		hb.add_theme_constant_override("separation", 6)
 		var summary: String = ""
 		var s_ffo: Array = stage.get("fx_frame_offsets") if stage.get("fx_frame_offsets") is Array else []
-		var s_ff: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
+		var s_ff: Array = stage.get("char_sequence") if stage.get("char_sequence") is Array else []
 		var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
 		var s_co: Dictionary = stage.get("fx_char_offsets") if stage.get("fx_char_offsets") is Dictionary else {}
 		match prop:
 			"fx_frame_offsets":
-				summary = "旧逐帧偏移：已设 %d / %d 帧（不分角色/方向，新配置请用下面两张表）" % [
+				summary = "旧逐帧偏移：已设 %d / %d 步（不分角色/方向，新配置请用下面两张表）" % [
 					mini(s_ffo.size(), maxi(1, s_ff.size())), maxi(1, s_ff.size())]
 			"fx_step_offsets":
 				summary = "按步号四方向偏移：%d 项（键 `角色:步号`，四方向各一份）" % s_so.size()
@@ -1896,13 +1898,33 @@ func _combo_field_control(stage: Resource, prop: String, info: Dictionary, on_ch
 		return hb
 
 	if prop == "fx_entries":
-		var summary_cycle := _label("多图集轮换列表：在「搓招连段」面板里逐条编辑（图集 / 帧 / 时机 / 偏移）", 11, C_MUTED)
+		var summary_cycle := _label("多图集轮换列表：在「搓招连段」面板里逐条编辑（图集 / 列映射字典 / 适用段 / 偏移）", 11, C_MUTED)
 		return summary_cycle
 	if prop == "walk_sheets":
 		return _label("多张行走图：在「搓招连段」面板里逐张编辑，配合 char_frame_sheets 逐帧选用", 11, C_MUTED)
+	if prop == "fx_seq_cols":
+		## 图集列映射：与单体动作图 seq_cols 同款字典编辑（键=角色动作步号，值=图集列号）。
+		var fsc_box := HBoxContainer.new()
+		fsc_box.add_theme_constant_override("separation", 6)
+		var fsc_dict: Dictionary = value if value is Dictionary else {}
+		var fsc_lbl := _label("%d 项（空=按步号顺序取列）" % fsc_dict.size(), 11, C_MUTED)
+		fsc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fsc_lbl.clip_text = true
+		fsc_box.add_child(fsc_lbl)
+		var fsc_btn := _button("编辑字典…", false)
+		fsc_btn.custom_minimum_size = Vector2(86, 26)
+		fsc_btn.tooltip_text = "角色动作步号 → 图集列号（空=按步号顺序；非空时缺键的步不显示）"
+		var fsc_stage_ref: Resource = stage
+		fsc_btn.pressed.connect(func():
+			var ti: Dictionary = _dict_type_info("fx_seq_cols", fsc_dict)
+			ti["label"] = "int（图集列号）"
+			_open_generic_dict_dialog("fx_seq_cols", fsc_dict, ti, fsc_stage_ref,
+				Callable(), "角色动作步号 → 图集列号（fx_seq_cols）"))
+		fsc_box.add_child(fsc_btn)
+		return fsc_box
 
 	if type == TYPE_ARRAY:
-		## 支持 Array[int]（char_sequence / fx_frames）与 Array[float]（hit_damage_mults）：
+		## 支持 Array[int]（char_sequence 等）与 Array[float]（hit_damage_mults）：
 		## 按类型提示（2: = int，3: = float）决定解析与写回类型，避免把倍率截成整数。
 		var is_float_arr: bool = hint_string.begins_with("3:")
 		if not is_float_arr and value is Array and not (value as Array).is_empty():
@@ -2016,7 +2038,7 @@ func _combo_asset_row(stage: Resource, prop: String, value: Variant, mode: int, 
 
 ## ── 连段斩击图集预览（MeleeComboStage 的斩击图集 / 角色动作）────────────────────
 ## 2026-12-31 重写（用户口径：与「偏移预览」一致）：布局 / 逻辑都照「偏移预览（武器动作）」——
-##   角色 → 方向 → 攻击步号（同时决定角色动作 char_sequence[步号] 与图集列 fx_frames[步号]，
+##   角色 → 方向 → 攻击步号（同时决定角色动作 char_sequence[步号] 与图集列 fx_seq_cols[步号]，
 ##   切一步两者一起切）→ 炎图集素材 → 按步号分别设置 → 移除本步条目 → 帧 → 偏移 X/Y →
 ##   归零 → 保存到 .tres。
 ## 偏移按「角色 × 步号 × 方向」存进 MeleeComboStage.fx_step_offsets（键 `角色:步号`），
@@ -2045,6 +2067,7 @@ func _open_combo_preview(stage: Resource, index: int, p_use_fire: bool = false) 
 		"char_id": cid,
 		"direction": 0,
 		"step": 0,
+		"entry_index": 0,
 		"fire": bool(p_use_fire) and stage.get("fx_fire_sheet") != null,
 		## 默认按步号分开写（与偏移预览「按步号分别设置」默认开一致）。
 		"scope": "step",
@@ -2121,6 +2144,24 @@ func _open_combo_preview(stage: Resource, index: int, p_use_fire: bool = false) 
 		state["direction"] = i
 		_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
 	vb.add_child(_offset_preview_row("方向", dir_opt))
+
+	## 搓招连段多图集轮换：选要预览/调偏移的图集条目（各条目自己的偏移表/帧序列独立）。
+	if _is_showdown_stage(stage) and _combo_cycle_entry_count(stage) > 0:
+		var entry_opt := OptionButton.new()
+		entry_opt.add_theme_font_override("font", _font)
+		entry_opt.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		entry_opt.tooltip_text = "选择要预览/调偏移的轮换图集条目（每条的偏移按 角色×步号×方向 独立存）"
+		for ei: int in _combo_cycle_entry_count(stage):
+			var ce_i: Resource = _combo_cycle_entry_at(stage, ei)
+			var tex_i: Texture2D = ce_i.get("sheet") as Texture2D if ce_i != null else null
+			var nm_i: String = tex_i.resource_path.get_file() if tex_i != null and not tex_i.resource_path.is_empty() else "默认图集"
+			entry_opt.add_item("条目%d：%s" % [ei + 1, nm_i])
+			entry_opt.set_item_metadata(ei, ei)
+		entry_opt.item_selected.connect(func(i: int):
+			state["entry_index"] = i
+			state["step"] = 0
+			_combo_preview_refresh(wd, stage, index, state, preview, ui, true))
+		vb.add_child(_offset_preview_row("图集条目", entry_opt))
 
 	var step_opt := OptionButton.new()
 	step_opt.add_theme_font_override("font", _font)
@@ -2253,11 +2294,12 @@ func _open_combo_preview(stage: Resource, index: int, p_use_fire: bool = false) 
 	ui["status"] = status
 
 	var hint := _label(
-		"· 攻击步号 = 第几刀：一步同时决定角色动作（char_sequence[步号]）与图集列（fx_frames[步号]）。\n"
+		"· 攻击步号 = 第几刀：一步同时决定角色动作（char_sequence[步号]）与图集列（fx_seq_cols / 条目 seq_cols 字典[步号]）。\n"
+		+ "· 搓招连段轮换：先选「图集条目」；偏移写进该条目的 step_offsets / char_offsets（运行时逐帧/方向生效果）。\n"
 		+ "· 偏移按 角色 × 步号 × 方向 存：键 `角色:步号`（如 sakuya:0），\n"
 		+ "　`*:步号` 可让所有角色共用；关掉「按步号分别设置」写角色基线 fx_char_offsets。\n"
 		+ "· 都没有时回退旧的 fx_frame_offsets[步号] → fx_offset；拖动即写入当前层。\n"
-		+ "· cols / rows / fx_frames / 时长 在单段面板改；角色行走图可在右侧「选择…」（留空 = 跟随默认）；Ctrl+S 保存。",
+		+ "· cols / rows / 列映射字典 在单段面板改；角色行走图可在右侧「选择…」（留空 = 跟随默认）；Ctrl+S 保存。",
 		11, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(0, 118)
@@ -2289,69 +2331,112 @@ func _is_showdown_stage(stage: Resource) -> bool:
 
 ## ShowdownConfig 轮换第一条有效条目（无轮换返回 null）。
 func _combo_cycle_first_entry(stage: Resource) -> Resource:
+	return _combo_cycle_entry_at(stage, 0)
+
+
+## ShowdownConfig 轮换第 idx 条有效条目（越界按最后一条；无轮换返回 null）。
+func _combo_cycle_entry_at(stage: Resource, idx: int) -> Resource:
 	if stage == null:
 		return null
 	var arr: Variant = stage.get("fx_entries")
 	if arr is Array:
+		var list: Array = []
 		for e: Variant in (arr as Array):
 			if e is Resource:
-				return e as Resource
+				list.append(e)
+		if list.is_empty():
+			return null
+		return list[clampi(idx, 0, list.size() - 1)] as Resource
 	return null
 
 
-## 连段总步数：取角色动作序列与图集帧序列的较长者（至少 1 步）。
-func _combo_step_count(stage: Resource) -> int:
+## ShowdownConfig 轮换有效条目数（0 = 无轮换）。
+func _combo_cycle_entry_count(stage: Resource) -> int:
+	if stage == null:
+		return 0
+	var arr: Variant = stage.get("fx_entries")
+	if arr is Array:
+		var n: int = 0
+		for e: Variant in (arr as Array):
+			if e is Resource:
+				n += 1
+		return n
+	return 0
+
+
+## 连段总步数：角色动作序列长度（图集列由步号→列号字典决定，不再参与步数）。
+func _combo_step_count(stage: Resource, entry_index: int = 0) -> int:
 	if stage == null:
 		return 1
 	var sq: Array = stage.get("char_sequence") if stage.get("char_sequence") is Array else []
-	var ff: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
-	return maxi(1, maxi(sq.size(), ff.size()))
+	return maxi(1, sq.size())
+
+
+## 某一步的图集列号（-1 = 本步不显示）；搓招连段轮换读所选条目的 seq_cols，连段读 fx_seq_cols。
+func _combo_fx_col_at(stage: Resource, entry_index: int, step: int) -> int:
+	if stage == null:
+		return 0
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_entry_at(stage, entry_index)
+		if ce != null:
+			if ce.has_method("get_col_for_step"):
+				return int(ce.call("get_col_for_step", step))
+			return 0
+		if stage.has_method("get_fx_col_for_step"):
+			return int(stage.call("get_fx_col_for_step", step))
+		return 0
+	if stage.has_method("get_fx_col_for_step"):
+		return int(stage.call("get_fx_col_for_step", step))
+	return clampi(step, 0, maxi(0, int(stage.get("fx_cols")) - 1))
 
 
 ## 当前显示的偏移 + 来源层（与 MeleeComboStage.resolve_fx_offset 同一条链）。
-func _combo_offset_effective(stage: Resource, cid: String, direction: int, step: int) -> Dictionary:
+## 搓招连段轮换（ShowdownConfig.fx_entries）走所选条目自己的偏移链：
+## step_offsets[角色:步号] → *:步号 → char_offsets[角色] → frame_offsets[步号] → offset。
+func _combo_offset_effective(stage: Resource, cid: String, direction: int, step: int, entry_index: int = 0) -> Dictionary:
 	if stage == null:
 		return {"value": Vector2.ZERO, "source": "none"}
-	## 搓招连段轮换（fx_entries）：动作图预览显示第一条，偏移直接读写该条目的 offset。
-	if _is_showdown_stage(stage):
-		var ce: Resource = _combo_cycle_first_entry(stage)
-		if ce != null:
-			var v: Vector2 = ce.get("offset") if ce.get("offset") is Vector2 else Vector2.ZERO
-			return {"value": v, "source": "step"}
 	var cd: CharacterData = _character_by_id(cid)
 	var key: String = cd.get_character_key() if cd != null else cid
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_entry_at(stage, entry_index)
+		if ce != null:
+			return {
+				"value": ce.call("get_fx_offset", key, direction, step),
+				"source": str(ce.call("get_fx_offset_source", key, step)),
+			}
 	return {
 		"value": stage.get_fx_offset(key, direction, step),
 		"source": stage.get_fx_offset_source(key, step),
 	}
 
 
-## 写入当前层：按步号 → fx_step_offsets["角色:步号"]；角色基线 → fx_char_offsets["角色"]。
+## 写入当前层：按步号 → step_offsets["角色:步号"]；角色基线 → char_offsets["角色"]。
+## 搓招连段轮换写所选条目的对应表（与运行时 entry.resolve_fx_offsets 同一链）。
 func _combo_offset_commit(stage: Resource, state: Dictionary, value: Vector2) -> void:
 	if stage == null:
 		return
-	if _is_showdown_stage(stage):
-		var ce: Resource = _combo_cycle_first_entry(stage)
-		if ce != null:
-			ce.set("offset", value)
-			_dirty = true
-			_update_header()
-			return
 	var cid: String = str(state.get("char_id", ""))
 	if cid.is_empty():
 		return
 	var direction: int = clampi(int(state.get("direction", 0)), 0, 3)
 	var step: int = maxi(0, int(state.get("step", 0)))
 	var by_step: bool = str(state.get("scope", "step")) == "step"
-	var prop: String = "fx_step_offsets" if by_step else "fx_char_offsets"
+	var target: Resource = stage
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_entry_at(stage, int(state.get("entry_index", 0)))
+		if ce != null:
+			target = ce
+	var prop: String = ("step_offsets" if _is_showdown_stage(stage) and target != stage else "fx_step_offsets") if by_step \
+		else ("char_offsets" if _is_showdown_stage(stage) and target != stage else "fx_char_offsets")
 	var key: String = ("%s:%d" % [cid, step]) if by_step else cid
-	var dict: Dictionary = stage.get(prop)
+	var dict: Dictionary = target.get(prop) if target.get(prop) is Dictionary else {}
 	var res: Resource = dict.get(key) as Resource
 	if res == null or not (res is WeaponEffectOffsets):
 		res = load("res://script/weapon_effect_offsets.gd").new()
 		dict[key] = res
 	_set_offset_field(res, direction, value)
-	stage.set(prop, dict)
+	target.set(prop, dict)
 	_dirty = true
 	_update_header()
 
@@ -2364,11 +2449,18 @@ func _combo_offset_drop_step(stage: Resource, state: Dictionary) -> bool:
 	if cid.is_empty():
 		return false
 	var key: String = "%s:%d" % [cid, maxi(0, int(state.get("step", 0)))]
-	var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
+	var target: Resource = stage
+	var prop: String = "fx_step_offsets"
+	if _is_showdown_stage(stage):
+		var ce: Resource = _combo_cycle_entry_at(stage, int(state.get("entry_index", 0)))
+		if ce != null:
+			target = ce
+			prop = "step_offsets"
+	var s_so: Dictionary = target.get(prop) if target.get(prop) is Dictionary else {}
 	if not s_so.has(key):
 		return false
 	s_so.erase(key)
-	stage.set("fx_step_offsets", s_so)
+	target.set(prop, s_so)
 	_dirty = true
 	_update_header()
 	return true
@@ -2378,7 +2470,11 @@ func _combo_preview_refresh(wd: WeaponData, stage: Resource, stage_index: int,
 		state: Dictionary, preview: Control, ui: Dictionary, reset_drag: bool = false) -> void:
 	if stage == null:
 		return
-	var steps: int = _combo_step_count(stage)
+	var sel_entry: Resource = _combo_cycle_entry_at(stage, int(state.get("entry_index", 0))) \
+		if _is_showdown_stage(stage) else null
+	if sel_entry != null:
+		state["entry_index"] = clampi(int(state.get("entry_index", 0)), 0, maxi(0, _combo_cycle_entry_count(stage) - 1))
+	var steps: int = _combo_step_count(stage, int(state.get("entry_index", 0)))
 	state["step"] = clampi(int(state.get("step", 0)), 0, steps - 1)
 	state["direction"] = clampi(int(state.get("direction", 0)), 0, 3)
 	state["frame"] = clampi(int(state.get("frame", 1)), 0, 2)
@@ -2386,7 +2482,10 @@ func _combo_preview_refresh(wd: WeaponData, stage: Resource, stage_index: int,
 	var s_wt: Texture2D = stage.get("walk_texture") as Texture2D
 	var s_so: Dictionary = stage.get("fx_step_offsets") if stage.get("fx_step_offsets") is Dictionary else {}
 	var s_seq: Array = stage.get("char_sequence") if stage.get("char_sequence") is Array else []
-	var s_frames: Array = stage.get("fx_frames") if stage.get("fx_frames") is Array else []
+	if sel_entry != null:
+		## 搓招连段轮换：按步/方向偏移读所选条目自己的表。
+		if sel_entry.get("step_offsets") is Dictionary:
+			s_so = sel_entry.get("step_offsets") as Dictionary
 	var fire: bool = bool(state.get("fire", false)) and s_ffs != null
 	state["fire"] = fire
 	var cid: String = str(state.get("char_id", ""))
@@ -2394,28 +2493,43 @@ func _combo_preview_refresh(wd: WeaponData, stage: Resource, stage_index: int,
 	var step: int = int(state["step"])
 	var direction: int = int(state["direction"])
 	var scope: String = str(state.get("scope", "step"))
-	var eff: Dictionary = _combo_offset_effective(stage, cid, direction, step)
+	var eff: Dictionary = _combo_offset_effective(stage, cid, direction, step, int(state.get("entry_index", 0)))
 	preview.call("set_preview", wd, cd, stage, direction, step, int(state["frame"]), fire,
-		eff["value"] as Vector2, str(eff["source"]), stage_index)
+		eff["value"] as Vector2, str(eff["source"]), stage_index, int(state.get("entry_index", 0)))
 	if reset_drag:
 		preview.call("cancel_drag")
 	if ui.has("step_opt"):
 		## 步号下拉按当前段重建（角色动作 + 图集列绑在一起），并标出已有单独条目的步（✓）。
 		var sop: OptionButton = ui["step_opt"] as OptionButton
 		var seq: Array = s_seq
-		var frames: Array = s_frames
+		var entry_i: int = int(state.get("entry_index", 0))
 		sop.clear()
 		for i: int in steps:
 			var ci: int = int(seq[clampi(i, 0, seq.size() - 1)]) if not seq.is_empty() else 0
-			var col: int = int(frames[clampi(i, 0, frames.size() - 1)]) if not frames.is_empty() else 0
+			var col_i: int = _combo_fx_col_at(stage, entry_i, i)
+			var col_txt: String = str(col_i) if col_i >= 0 else "不显示"
 			var has_entry: bool = s_so.has("%s:%d" % [cid, i]) \
 				or s_so.has("*:%d" % i)
-			sop.add_item("第%d步  idx=%d  图集列%d%s" % [i + 1, ci, col, "  ✓" if has_entry else ""], i)
+			sop.add_item("第%d步  idx=%d  图集列%s%s" % [i + 1, ci, col_txt, "  ✓" if has_entry else ""], i)
 		if sop.item_count > 0:
 			sop.select(clampi(step, 0, sop.item_count - 1))
 	if ui.has("walk_tex_label"):
 		var wtl: Label = ui["walk_tex_label"] as Label
-		if s_wt != null:
+		var walk_sheets_n: int = 0
+		if _is_showdown_stage(stage) and stage.get("walk_sheets") is Array:
+			walk_sheets_n = (stage.get("walk_sheets") as Array).size()
+		if walk_sheets_n > 0:
+			var fs_arr: Variant = stage.get("char_frame_sheets")
+			var si_now: int = 0
+			if fs_arr is Array and step < (fs_arr as Array).size():
+				si_now = clampi(int((fs_arr as Array)[step]), 0, walk_sheets_n - 1)
+			var cur_sheet: Variant = (stage.get("walk_sheets") as Array)[si_now]
+			var cur_nm: String = "（空）"
+			if cur_sheet is Texture2D and not (cur_sheet as Texture2D).resource_path.is_empty():
+				cur_nm = (cur_sheet as Texture2D).resource_path.get_file()
+			wtl.text = "多张行走图：第 %d/%d 张 %s" % [si_now + 1, walk_sheets_n, cur_nm]
+			wtl.tooltip_text = "由 ShowdownConfig.walk_sheets + char_frame_sheets 按步号决定；在搓招连段面板编辑"
+		elif s_wt != null:
 			wtl.text = s_wt.resource_path.get_file() if not s_wt.resource_path.is_empty() else "（内嵌纹理）"
 			wtl.tooltip_text = s_wt.resource_path
 		else:
@@ -2456,13 +2570,13 @@ func _combo_preview_refresh(wd: WeaponData, stage: Resource, stage_index: int,
 			write_note = "（拖动后本步单独设一条）"
 		var dirty_note: String = " · 未保存（Ctrl+S）" if _dirty else ""
 		var seq2: Array = s_seq
-		var frames2: Array = s_frames
 		var ci2: int = int(seq2[clampi(step, 0, seq2.size() - 1)]) if not seq2.is_empty() else 0
-		var col2: int = int(frames2[clampi(step, 0, frames2.size() - 1)]) if not frames2.is_empty() else 0
+		var col2_i: int = _combo_fx_col_at(stage, int(state.get("entry_index", 0)), step)
+		var col2_txt: String = str(col2_i) if col2_i >= 0 else "不显示"
 		var v: Vector2 = eff["value"] as Vector2
-		(ui["status"] as Label).text = "斩击图集 · 第%d段 · %s · %s · %s%s\n步号 %d/%d（char_idx=%d · 图集列 %d）· 帧 %d · %s\n偏移 (%d, %d) · %s%s" % [
+		(ui["status"] as Label).text = "斩击图集 · 第%d段 · %s · %s · %s%s\n步号 %d/%d（char_idx=%d · 图集列 %s）· 帧 %d · %s\n偏移 (%d, %d) · %s%s" % [
 			stage_index + 1, cid, dir_label, "炎图集" if fire else "普通图集", dirty_note,
-			step + 1, steps, ci2, col2, int(state["frame"]),
+			step + 1, steps, ci2, col2_txt, int(state["frame"]),
 			str(preview.call("sheet_label")),
 			roundi(v.x), roundi(v.y), source, write_note]
 
@@ -2903,7 +3017,7 @@ func _dict_type_info(prop: String, dict: Dictionary) -> Dictionary:
 	}
 	if dict.is_empty():
 		match prop:
-			"melee_weapon_sprite_seq_cols", "melee_weapon_sprite_attack2_seq_cols":
+			"melee_weapon_sprite_seq_cols", "melee_weapon_sprite_attack2_seq_cols", "seq_cols", "fx_seq_cols":
 				return {
 					"kind": DV_INT, "label": "int（帧列号）",
 					"key_int": true, "res_script": null, "flexible": false,
@@ -3765,11 +3879,149 @@ func _add_texture_dict_row(list: VBoxContainer, rows: Array[Dictionary],
 # 通用字典弹窗（标量 / Resource 值）
 # ═══════════════════════════════════════
 
+## ── 整型数组行式编辑（近战命中步号数组等）：摘要 + 「编辑…」按钮打开行式弹窗 ──
+func _build_int_array_dialog_row(prop: String, arr: Array) -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	var parts: Array[String] = []
+	for v: Variant in arr:
+		parts.append(str(int(v)))
+	var lbl := _label("步号：[%s]（%d 项）" % [", ".join(parts) if not parts.is_empty() else "空", arr.size()], 12, C_MUTED)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.clip_text = true
+	box.add_child(lbl)
+	var btn := _button("编辑…", false)
+	btn.custom_minimum_size = Vector2(64, 28)
+	btn.pressed.connect(func():
+		var cur: Array[int] = []
+		for v: Variant in arr:
+			cur.append(int(v))
+		_open_int_array_dialog(prop, cur))
+	box.add_child(btn)
+	return box
+
+
+## 行式编辑 Array[int]（与通用字典弹窗同款：每项一行 + 添加 / 删除 / 确定）。
+func _open_int_array_dialog(prop: String, arr: Array[int]) -> void:
+	if _generic_dict_overlay != null:
+		return
+	var is_second: bool = prop == "melee_attack2_hit_at_sequence_indices"
+	var title_txt: String = "第二击命中步号数组" if is_second else "近战命中步号数组"
+	var vp: Vector2 = get_viewport_rect().size
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	_generic_dict_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_sb(C_PANEL, C_BORDER, 6))
+	panel.size = Vector2(640, 560)
+	panel.position = ((vp - panel.size) * 0.5).floor()
+	overlay.add_child(panel)
+
+	var title := _label("编辑数组：%s（%s）" % [title_txt, prop], 16, C_TEXT)
+	title.position = Vector2(18, 14)
+	title.size = Vector2(600, 26)
+	panel.add_child(title)
+
+	var hint_txt: String = ("第二击在列出的每个序列步号创建近战判定；留空 = 回退第一击的命中步号数组。" if is_second
+		else "在列出的每个序列步号创建近战判定（可配多个命中帧，步号从 0 起）。")
+	var hint := _label(hint_txt, 11, C_MUTED)
+	hint.position = Vector2(18, 44)
+	hint.size = Vector2(604, 36)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(hint)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(18, 88)
+	scroll.size = Vector2(604, 350)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+
+	var rows: Array[Dictionary] = []
+	var add_row := func(val: int):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var idx_lbl := _label("第 %d 项" % (rows.size() + 1), 12, C_MUTED)
+		idx_lbl.custom_minimum_size = Vector2(70, 0)
+		row.add_child(idx_lbl)
+		var spin := SpinBox.new()
+		spin.min_value = 0.0
+		spin.max_value = 99.0
+		spin.step = 1.0
+		spin.allow_greater = true
+		spin.add_theme_font_override("font", _font)
+		spin.add_theme_font_size_override("font_size", EDITOR_UI.fs(12))
+		spin.custom_minimum_size = Vector2(120, 0)
+		spin.set_value_no_signal(float(val))
+		row.add_child(spin)
+		var del := _button("删除", false)
+		del.custom_minimum_size = Vector2(56, 26)
+		var entry: Dictionary = {"row": row, "spin": spin}
+		del.pressed.connect(func():
+			rows.erase(entry)
+			row.queue_free())
+		row.add_child(del)
+		list.add_child(row)
+		rows.append(entry)
+	for v: int in arr:
+		add_row.call(v)
+
+	var err := _label("", 12, C_ERR)
+	err.position = Vector2(18, 446)
+	err.size = Vector2(520, 18)
+	panel.add_child(err)
+
+	var add := _button("＋ 添加一项", false)
+	add.position = Vector2(18, 478)
+	add.size = Vector2(140, 32)
+	add.pressed.connect(func():
+		var next_v: int = rows.size()
+		add_row.call(next_v)
+		err.text = "")
+	panel.add_child(add)
+
+	var cancel := _button("取消", false)
+	cancel.position = Vector2(396, 478)
+	cancel.size = Vector2(100, 32)
+	cancel.pressed.connect(func():
+		overlay.queue_free()
+		_generic_dict_overlay = null)
+	panel.add_child(cancel)
+
+	var apply := _button("确定", true)
+	apply.position = Vector2(508, 478)
+	apply.size = Vector2(114, 32)
+	apply.pressed.connect(func():
+		var out: Array[int] = []
+		for r: Dictionary in rows:
+			var v2: int = int(round((r["spin"] as SpinBox).value))
+			if not out.has(v2):
+				out.append(v2)
+		_set_prop(prop, out)
+		overlay.queue_free()
+		_generic_dict_overlay = null
+		_rebuild_inspector())
+	panel.add_child(apply)
+
+
 ## 行式编辑任意「键 → 标量 / Resource」字典：
 ##   · 键类型 / 值类型由 _dict_type_info 推断（空字典可从下拉选）；
 ##   · 标量（int/float/bool/String/Vector2/Color）直接内联编辑；
 ##   · Resource（如 WeaponEffectOffsets）点「编辑…」打开对象字段弹窗。
-func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary) -> void:
+func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary,
+		target: Resource = null, on_applied: Callable = Callable(), title_override: String = "") -> void:
 	if _generic_dict_overlay != null:
 		return
 	var info: Dictionary = ti.duplicate(true)
@@ -3799,7 +4051,7 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary) -
 	panel.position = ((vp - panel.size) * 0.5).floor()
 	overlay.add_child(panel)
 
-	var title := _label("编辑字典：%s" % prop, 16, C_TEXT)
+	var title := _label("编辑字典：%s" % (title_override if not title_override.is_empty() else prop), 16, C_TEXT)
 	title.position = Vector2(18, 14)
 	title.size = Vector2(600, 26)
 	panel.add_child(title)
@@ -3923,10 +4175,18 @@ func _open_generic_dict_dialog(prop: String, dict: Dictionary, ti: Dictionary) -
 				err.text = "「%s」还没有配置值" % str(key)
 				return
 			out[key] = v
-		_set_prop(prop, out)
+		if target != null:
+			target.set(prop, out)
+			_dirty = true
+			_update_header()
+			if on_applied.is_valid():
+				on_applied.call()
+		else:
+			_set_prop(prop, out)
 		overlay.queue_free()
 		_generic_dict_overlay = null
-		_rebuild_inspector())
+		if target == null:
+			_rebuild_inspector())
 	panel.add_child(apply)
 
 
@@ -6383,6 +6643,11 @@ func _attack_commit_dur(wd: WeaponData, state: Dictionary, preview: Control, ui:
 
 # ── 搓招连段：多图集轮换列表编辑（ShowdownConfig.fx_entries）────────────────────
 ## 用户需求：原作 6 段轮换多套斩击图集（不是只有一张），编辑器要能自由加条目、调时机。
+## 列映射等字典改完：重建搓招连段面板（保留滚动位置）。
+func _refresh_showdown_cycle_ui() -> void:
+	_reopen_showdown_editor()
+
+
 func _reopen_showdown_editor() -> void:
 	_showdown_scroll_keep = 0
 	if _showdown_scroll != null and is_instance_valid(_showdown_scroll):
@@ -6436,7 +6701,7 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 		"按段轮换多套斩击图集（如原作 剣 / 炎剣 / Ｎソード 三套轮流）。\n"
 		+ "· 上面 fx_sequence 逐段指定用第几条（0 起，可重复、可跳着用，如 0,0,1,2,1）；留空 = hit_indices / 自动轮流。\n"
 		+ "· 条目 hit_indices 仅在 fx_sequence 为空时生效：留空 = 自动轮流；填 0, 2 = 只在第 1、3 段出现。\n"
-		+ "· duration 0 = 自动播完（帧数×每帧时长）；循环开启时一直播到连段结束。\n"
+		+ "· 图集列只按「列映射字典（角色动作步号 → 图集列号）」走：空 = 按步号顺序取列；非空 = 缺键的步不显示。\n"
 		+ "· 列表为空 = 回退到上面的单张 fx_sheet 表现。",
 		10, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -6534,7 +6799,7 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 		row1.add_child(del)
 		card.add_child(row1)
 
-		## 行 2：图集列行 / 每帧时长 / 循环
+		## 行 2：图集列行 / 适用段
 		var row2 := HBoxContainer.new()
 		row2.add_theme_constant_override("separation", 4)
 		row2.add_child(_label("列", 10, C_MUTED))
@@ -6545,47 +6810,12 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 		row2.add_child(_showdown_make_spin(1, 8, 1, float(int(entry.get("rows"))), func(v: float):
 			entry.set("rows", int(round(v)))
 			mark_changed.call()))
-		row2.add_child(_label("每帧ms", 10, C_MUTED))
-		row2.add_child(_showdown_make_spin(20, 1000, 5, float(int(entry.get("frame_msec"))), func(v: float):
-			entry.set("frame_msec", int(round(v)))
-			mark_changed.call()))
-		var loop_cb := CheckBox.new()
-		loop_cb.text = "循环"
-		loop_cb.button_pressed = bool(entry.get("loop"))
-		loop_cb.add_theme_font_override("font", _font)
-		loop_cb.add_theme_font_size_override("font_size", EDITOR_UI.fs(11))
-		loop_cb.toggled.connect(func(on: bool):
-			entry.set("loop", on)
-			mark_changed.call())
-		row2.add_child(loop_cb)
-		card.add_child(row2)
-
-		## 行 3：帧序列 / 适用段
-		var row3 := HBoxContainer.new()
-		row3.add_theme_constant_override("separation", 4)
-		row3.add_child(_label("帧序列", 10, C_MUTED))
-		var frames_arr: Array = entry.call("get_frames") as Array
-		var frames_parts: Array[String] = []
-		for fv: Variant in frames_arr:
-			frames_parts.append(str(int(fv)))
-		row3.add_child(_showdown_make_line(", ".join(frames_parts), "如 0, 1, 2, 3", 110.0, func(txt: String):
-			var out: Array[int] = []
-			for piece: String in txt.split(","):
-				var t: String = piece.strip_edges()
-				if t.is_empty():
-					continue
-				if not t.is_valid_int():
-					_toast_show("帧序列格式不对：%s（逗号分隔整数）" % t, C_ERR)
-					return
-				out.append(int(t))
-			entry.set("frames", out)
-			mark_changed.call()))
-		row3.add_child(_label("适用段", 10, C_MUTED))
+		row2.add_child(_label("适用段", 10, C_MUTED))
 		var hits_arr: Array = entry.get("hit_indices") as Array if entry.get("hit_indices") is Array else []
 		var hits_parts: Array[String] = []
 		for hv: Variant in hits_arr:
 			hits_parts.append(str(int(hv)))
-		row3.add_child(_showdown_make_line(", ".join(hits_parts), "空=自动轮流（0=第1段）", 100.0, func(txt: String):
+		row2.add_child(_showdown_make_line(", ".join(hits_parts), "空=自动轮流（0=第1段）", 100.0, func(txt: String):
 			var out2: Array[int] = []
 			for piece: String in txt.split(","):
 				var t: String = piece.strip_edges()
@@ -6597,22 +6827,9 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 				out2.append(int(t))
 			entry.set("hit_indices", out2)
 			mark_changed.call()))
-		card.add_child(row3)
+		card.add_child(row2)
 
-		## 行 4：延迟 / 持续 / 偏移
-		var row4 := HBoxContainer.new()
-		row4.add_theme_constant_override("separation", 4)
-		row4.add_child(_label("延迟ms", 10, C_MUTED))
-		row4.add_child(_showdown_make_spin(0, 5000, 10, float(int(entry.get("delay_msec"))), func(v: float):
-			entry.set("delay_msec", int(round(v)))
-			mark_changed.call()))
-		row4.add_child(_label("持续ms(0自动)", 10, C_MUTED))
-		row4.add_child(_showdown_make_spin(0, 8000, 10, float(int(entry.get("duration_msec"))), func(v: float):
-			entry.set("duration_msec", int(round(v)))
-			mark_changed.call()))
-		card.add_child(row4)
-
-		## 行 5：偏移 X / Y
+		## 行 3：偏移 X / Y
 		var row5 := HBoxContainer.new()
 		row5.add_theme_constant_override("separation", 4)
 		var off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
@@ -6628,17 +6845,57 @@ func _build_showdown_fx_cycle_editor(cfg: SHOWDOWN_CONFIG, on_change: Callable) 
 			mark_changed.call()))
 		card.add_child(row5)
 
+		## 行 4：列映射（角色动作步号 → 图集列号；只按这个字典走）
+		var row6 := HBoxContainer.new()
+		row6.add_theme_constant_override("separation", 4)
+		var sc_dict: Dictionary = entry.get("seq_cols") if entry.get("seq_cols") is Dictionary else {}
+		var sc_lbl := _label("列映射（动作步→图集列）", 10, C_MUTED)
+		sc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc_lbl.clip_text = true
+		if sc_dict.is_empty():
+			sc_lbl.text = "列映射：空（按步号顺序取列：第0步→第0列…）"
+		else:
+			sc_lbl.text = "列映射：%d 项（跟随角色动作步号，缺键不显示）" % sc_dict.size()
+			sc_lbl.tooltip_text = str(sc_dict)
+		row6.add_child(sc_lbl)
+		var sc_btn := _button("编辑字典…", false)
+		sc_btn.custom_minimum_size = Vector2(86, 24)
+		sc_btn.tooltip_text = "键 = 角色动作步号（char_sequence 下标），值 = 图集列号；空=按步号顺序；非空时缺键的步不显示这张图集"
+		var entry_sc_ref: Resource = entry
+		var on_sc_applied := func():
+			entry_sc_ref.emit_changed()
+			_dirty = true
+			_update_header()
+			_refresh_showdown_cycle_ui()
+		sc_btn.pressed.connect(func():
+			var sc_now: Dictionary = {}
+			if entry_sc_ref.get("seq_cols") is Dictionary:
+				sc_now = entry_sc_ref.get("seq_cols") as Dictionary
+			var ti: Dictionary = _dict_type_info("seq_cols", sc_now)
+			ti["label"] = "int（图集列号）"
+			_open_generic_dict_dialog("seq_cols", sc_now, ti, entry_sc_ref, on_sc_applied,
+				"角色动作步号 → 图集列号（本图集）"))
+		row6.add_child(sc_btn)
+		if not sc_dict.is_empty():
+			var sc_clr := _button("清空", false)
+			sc_clr.custom_minimum_size = Vector2(46, 24)
+			sc_clr.tooltip_text = "清空列映射 → 回到按步号顺序取列"
+			sc_clr.pressed.connect(func():
+				entry_sc_ref.set("seq_cols", {})
+				mark_changed.call()
+				_reopen_showdown_editor())
+			row6.add_child(sc_clr)
+		card.add_child(row6)
+
 		root.add_child(card)
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	var add_btn := _button("＋ 添加图集条目", false)
-	add_btn.tooltip_text = "再加一条轮换图集（默认 4×4、帧 0,1,2,3、每帧 55ms）"
+	add_btn.tooltip_text = "再加一条轮换图集（默认列行 4×4、列映射空→按步号顺序取列）"
 	add_btn.pressed.connect(func():
 		var arr2: Array = cfg.fx_entries
 		var ne := SHOWDOWN_FX_ENTRY.new()
-		ne.frames = [0, 1, 2, 3] as Array[int]
-		ne.frame_msec = 55
 		arr2.append(ne)
 		cfg.set("fx_entries", arr2)
 		_dirty = true

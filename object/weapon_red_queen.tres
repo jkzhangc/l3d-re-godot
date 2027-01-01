@@ -14,6 +14,7 @@
 [ext_resource type="AudioStream" path="res://sound/チャキッ.ogg" id="9_y6n5v"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack2.png" id="17_jhrta"]
 [ext_resource type="Texture2D" path="res://art/WeaponAttack/Ｎソード/Ｎソード_attack1.png" id="18_xq8uf"]
+[ext_resource type="Texture2D" path="res://art/Characters/咲夜セット近接武器.png" id="21_ckbkh"]
 [ext_resource type="Script" path="res://script/melee_combo_stage.gd" id="mc_stage_script"]
 [ext_resource type="Script" path="res://script/showdown_config.gd" id="showdown_cfg"]
 [ext_resource type="Script" path="res://script/showdown_fx_entry.gd" id="showdown_fx_entry"]
@@ -49,7 +50,6 @@ total_msec = 280
 char_sequence = Array[int]([4, 5, 5])
 fx_sheet = ExtResource("7_2nkj4")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
-fx_frame_msec = 55
 fx_offset = Vector2(2, 34)
 fx_frame_offsets = Array[Vector2]([Vector2(2, 34), Vector2(0, 28), Vector2(0, 28)])
 fx_step_offsets = {
@@ -87,7 +87,6 @@ total_msec = 280
 char_sequence = Array[int]([6, 7])
 fx_sheet = ExtResource("8_dmopn")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
-fx_frame_msec = 55
 fx_step_offsets = {
 "sakuya:0": SubResource("Resource_ckbkh"),
 "sakuya:1": SubResource("Resource_lwdv1"),
@@ -127,7 +126,6 @@ char_sequence = Array[int]([4, 5])
 char_frame_msec = 110
 fx_sheet = ExtResource("7_2nkj4")
 fx_fire_sheet = ExtResource("tex_aka_fire1")
-fx_frame_msec = 84
 fx_step_offsets = {
 "sakuya:0": SubResource("Resource_kmoy7"),
 "sakuya:1": SubResource("Resource_uu5pv"),
@@ -178,36 +176,122 @@ left = Vector2(4, 32)
 right = Vector2(-4, 32)
 up = Vector2(2, 32)
 
+[sub_resource type="Resource" id="Resource_t71o4"]
+script = ExtResource("8_y6n5v")
+down = Vector2(-2, 38)
+
+[sub_resource type="Resource" id="Resource_ekphm"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 30)
+
+[sub_resource type="Resource" id="Resource_l74wc"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 30)
+
 [sub_resource type="Resource" id="showdown_fx_rq_c"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("17_jhrta")
 cols = 3
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
+seq_cols = {
+0: 0,
+1: 1,
+2: 2
+}
+offset = Vector2(-4, 40)
+step_offsets = {
+"sakuya:0": SubResource("Resource_t71o4"),
+"sakuya:1": SubResource("Resource_ekphm"),
+"sakuya:2": SubResource("Resource_l74wc")
+}
+
+[sub_resource type="Resource" id="Resource_rtmkd"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+
+[sub_resource type="Resource" id="Resource_xn2ql"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+
+[sub_resource type="Resource" id="Resource_6aew4"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+
+[sub_resource type="Resource" id="Resource_yf3ak"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 34)
+
+[sub_resource type="Resource" id="Resource_4sd02"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
+
+[sub_resource type="Resource" id="Resource_k6qah"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 30)
 
 [sub_resource type="Resource" id="Resource_0ug8t"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("18_xq8uf")
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
+cols = 3
+seq_cols = {
+3: 0,
+4: 1,
+5: 2,
+9: 0,
+10: 1,
+11: 2
+}
+step_offsets = {
+"sakuya:10": SubResource("Resource_4sd02"),
+"sakuya:11": SubResource("Resource_k6qah"),
+"sakuya:3": SubResource("Resource_rtmkd"),
+"sakuya:4": SubResource("Resource_xn2ql"),
+"sakuya:5": SubResource("Resource_6aew4"),
+"sakuya:9": SubResource("Resource_yf3ak")
+}
+
+[sub_resource type="Resource" id="Resource_w0duy"]
+script = ExtResource("8_y6n5v")
+down = Vector2(4, 26)
+
+[sub_resource type="Resource" id="Resource_82cu2"]
+script = ExtResource("8_y6n5v")
+down = Vector2(10, 36)
+
+[sub_resource type="Resource" id="Resource_bvb5m"]
+script = ExtResource("8_y6n5v")
+down = Vector2(10, 36)
 
 [sub_resource type="Resource" id="Resource_dbeeh"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("8_dmopn")
 cols = 3
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
+seq_cols = {
+6: 0,
+7: 1,
+8: 2
+}
+step_offsets = {
+"sakuya:6": SubResource("Resource_w0duy"),
+"sakuya:7": SubResource("Resource_82cu2"),
+"sakuya:8": SubResource("Resource_bvb5m")
+}
 
 [sub_resource type="Resource" id="showdown_fx_rq_a"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_sd_sword")
-frames = Array[int]([0, 1, 2, 3])
-frame_msec = 55
 
 [sub_resource type="Resource" id="showdown_rq"]
 script = ExtResource("showdown_cfg")
-char_sequence = Array[int]([6, 7, 3, 0])
-fx_frames = Array[int]([0, 1, 3, 3])
+startup_msec = 0
+walk_sheets = Array[Texture2D]([ExtResource("21_ckbkh"), ExtResource("2")])
+char_sequence = Array[int]([6, 7, 7, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5])
+char_frame_sheets = Array[int]([0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0])
+fx_seq_cols = {
+0: 0,
+1: 1,
+2: 0,
+3: 0
+}
 fx_entries = Array[ExtResource("showdown_fx_entry")]([SubResource("showdown_fx_rq_c"), SubResource("Resource_0ug8t"), SubResource("Resource_dbeeh"), SubResource("showdown_fx_rq_a")])
 
 [resource]
@@ -246,6 +330,7 @@ melee_range_forward_offset = 30.0
 melee_attack2_enabled = true
 melee_attack2_char_sequence = Array[int]([6, 7, 7])
 melee_attack2_frame_durations = Array[float]([0.1, 0.06, 0.18])
+melee_attack2_hit_at_sequence_indices = Array[int]([2])
 melee_attack2_range_size = Vector2(64, 36)
 melee_attack2_range_forward_offset = 30.0
 melee_weapon_sprite_attack2 = ExtResource("8_dmopn")
