@@ -178,7 +178,7 @@ up = Vector2(2, 32)
 
 [sub_resource type="Resource" id="Resource_t71o4"]
 script = ExtResource("8_y6n5v")
-down = Vector2(-2, 38)
+down = Vector2(-3, 38)
 left = Vector2(-8, 34)
 right = Vector2(4, 28)
 up = Vector2(-2, 22)
@@ -265,7 +265,13 @@ seq_cols = {
 5: 2,
 9: 0,
 10: 1,
-11: 2
+11: 2,
+15: 0,
+16: 1,
+17: 2,
+21: 0,
+22: 1,
+23: 2
 }
 step_offsets = {
 "sakuya:10": SubResource("Resource_4sd02"),
@@ -304,7 +310,13 @@ cols = 3
 seq_cols = {
 6: 0,
 7: 1,
-8: 2
+8: 2,
+12: 0,
+13: 1,
+14: 2,
+18: 0,
+19: 1,
+20: 2
 }
 step_offsets = {
 "sakuya:6": SubResource("Resource_w0duy"),
@@ -312,17 +324,46 @@ step_offsets = {
 "sakuya:8": SubResource("Resource_bvb5m")
 }
 
+[sub_resource type="Resource" id="Resource_oao76"]
+script = ExtResource("8_y6n5v")
+down = Vector2(1, 41)
+
+[sub_resource type="Resource" id="Resource_fl45m"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 43)
+
+[sub_resource type="Resource" id="Resource_qmijh"]
+script = ExtResource("8_y6n5v")
+down = Vector2(0, 14)
+
+[sub_resource type="Resource" id="Resource_5ytu1"]
+script = ExtResource("8_y6n5v")
+down = Vector2(2, 40)
+
 [sub_resource type="Resource" id="showdown_fx_rq_a"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_sd_sword")
+seq_cols = {
+24: 0,
+25: 1,
+26: 2,
+27: 0
+}
+step_offsets = {
+"sakuya:24": SubResource("Resource_oao76"),
+"sakuya:25": SubResource("Resource_fl45m"),
+"sakuya:26": SubResource("Resource_qmijh"),
+"sakuya:27": SubResource("Resource_5ytu1")
+}
 
 [sub_resource type="Resource" id="showdown_rq"]
 script = ExtResource("showdown_cfg")
 startup_msec = 0
+frame_msec = 100
 hit_frames = Array[int]([1, 4, 7])
 walk_sheets = Array[Texture2D]([ExtResource("21_ckbkh"), ExtResource("2")])
-char_sequence = Array[int]([6, 7, 7, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5])
-char_frame_sheets = Array[int]([0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0])
+char_sequence = Array[int]([6, 7, 7, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 6, 7, 3, 3])
+char_frame_sheets = Array[int]([0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1])
 fx_entries = Array[ExtResource("showdown_fx_entry")]([SubResource("showdown_fx_rq_c"), SubResource("Resource_0ug8t"), SubResource("Resource_dbeeh"), SubResource("showdown_fx_rq_a")])
 
 [resource]

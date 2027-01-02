@@ -23,7 +23,7 @@ var stage: Resource = null
 var character: CharacterData = null
 var character_id: String = ""
 var stage_index: int = 0
-## 搓招连段轮换模式下预览第几条图集条目（0 起；配合 item_editor 的「图集条目」下拉）。
+## 搓招连段多图集模式下预览第几条图集条目（0 起；配合 item_editor 的「图集条目」下拉）。
 var entry_index: int = 0
 var direction: int = 0
 ## 攻击步号（= 图集帧下标，同时是 char_sequence 下标）
@@ -231,7 +231,7 @@ func _is_showdown_stage() -> bool:
 	return stage != null and stage.get("startup_msec") != null
 
 
-## 搓招连段轮换（fx_entries）时取第一条非空条目作为预览对象（偏移也写到该条目上）。
+## 搓招连段多图集（fx_entries）时取第 entry_index 条有效条目作为预览对象（偏移也写到该条目上）。
 func _cycle_entry() -> Resource:
 	if not _is_showdown_stage():
 		return null

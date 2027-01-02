@@ -121,14 +121,26 @@ up = Vector2(2, 32)
 [sub_resource type="Resource" id="showdown_fx_rp_a"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_rp_sd")
+seq_cols = {
+0: 0,
+3: 3
+}
 
 [sub_resource type="Resource" id="showdown_fx_rp_b"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_rp_sd_fire")
+seq_cols = {
+1: 1,
+4: 3
+}
 
 [sub_resource type="Resource" id="showdown_fx_rp_c"]
 script = ExtResource("showdown_fx_entry")
 sheet = ExtResource("tex_sd_nsword")
+seq_cols = {
+2: 2,
+5: 3
+}
 
 
 [sub_resource type="Resource" id="showdown_rp"]

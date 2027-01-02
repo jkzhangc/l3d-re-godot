@@ -248,11 +248,6 @@ func _char_key() -> String:
 	return character.get_character_key() if character != null else ""
 
 
-## 当前时刻是否已进入后摇（动作序列播完 → 保持最后一帧）。
-func _in_recovery() -> bool:
-	return time_msec >= float(_startup() + _seq_duration())
-
-
 ## 当前时刻的动作序列步号；-1 = 前摇中（不播放动作序列）。
 func _pose_step_index() -> int:
 	if time_msec < float(_startup()):
@@ -298,8 +293,8 @@ func _draw_character() -> void:
 
 
 func _draw_fx() -> void:
-	if config != null and config.has_fx_cycle():
-		_draw_fx_cycle()
+	if config != null and config.has_fx_entries():
+		_draw_fx_entries()
 		return
 	var tex: Texture2D = _fx_texture()
 	if tex == null:
@@ -308,9 +303,8 @@ func _draw_fx() -> void:
 	if pstep < 0:
 		return
 	## 列映射（fx_seq_cols）：图集列跟随角色动作步号（空=按步号顺序）；缺键的步不显示；
-	## 后摇保持最后一帧：末步缺键时回退到最后一个有映射的步（与运行期一致）。
-	var col: int = _fx_col_hold(config.get_fx_col_for_step(pstep) if config != null else clampi(pstep, 0, _fx_cols() - 1),
-		pstep, (config.fx_seq_cols if config != null else {}) as Dictionary, _fx_cols())
+	## 后摇保持末步（pstep 已钳到末步），只认末步自己的字典值，缺键就隐藏。
+	var col: int = config.get_fx_col_for_step(pstep) if config != null else clampi(pstep, 0, _fx_cols() - 1)
 	if col < 0:
 		return
 	var fcols: int = _fx_cols()
@@ -373,61 +367,36 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			accept_event()
 
-## 后摇保持最后一帧：末步缺映射时回退到 <= pstep 最后一个有映射的步。
-## 不在后摇阶段或本就有映射 → 原样返回。
-func _fx_col_hold(col: int, pstep: int, seq_cols: Dictionary, max_cols: int) -> int:
-	if col >= 0 or not _in_recovery():
-		return col
-	if seq_cols.is_empty():
-		return clampi(pstep, 0, maxi(0, max_cols - 1))
-	var found_step: int = -1
-	for k: Variant in seq_cols.keys():
-		var ki: int = int(k)
-		if ki <= pstep and ki > found_step:
-			found_step = ki
-	if found_step < 0:
-		return -1
-	return clampi(int(seq_cols[found_step]), 0, maxi(0, max_cols - 1))
-
-
-## 多图集轮换（ShowdownConfig.fx_entries）：按时间找已到出现时刻的段（最早连续映射步，含命中前一帧），
-## 逐条按当前角色动作步号绘制。
-## 图集列只跟条目 seq_cols 字典走（缺键不显示）；后摇保持最后一帧（缺键回退最后一个有映射步）。
-func _draw_fx_cycle() -> void:
-	var t: int = roundi(time_msec)
-	var count: int = _count()
+## 多图集（ShowdownConfig.fx_entries）：不做按段轮流 / 按命中时刻出现，
+## 所有条目都按当前角色动作步号查各自的 seq_cols 字典：
+## 只显示字典里命中的条目与列（缺键不显示）；后摇保持末步也只认末步自己的字典值。
+func _draw_fx_entries() -> void:
 	var pstep: int = _pose_step_index()
 	if pstep < 0:
 		return
 	var info: Array[String] = []
-	for i: int in count:
-		var entries: Array = config.get_fx_entries_for_hit(i)
-		for ei: int in entries.size():
-			var e: Resource = entries[ei] as Resource
-			if e == null:
-				continue
-			## 条目出现时刻按「最早连续映射步」算（含命中前一帧），不是一律卡在命中时刻。
-			if t < config.get_fx_entry_appear_msec(i, e):
-				continue
-			var e_cols: int = maxi(1, int(e.get("cols")))
-			var sc: Dictionary = e.get("seq_cols") if e.get("seq_cols") is Dictionary else {}
-			var e_col: int = _fx_col_hold(int(e.call("get_col_for_step", pstep)), pstep, sc, e_cols)
-			if e_col < 0:
-				continue
-			_draw_fx_entry(e, pstep, e_col)
-			var nm: String = "默认图集"
-			var tex: Texture2D = e.get("sheet") as Texture2D
-			if tex != null and not tex.resource_path.is_empty():
-				nm = tex.resource_path.get_file()
-			info.append("第%d段→%s" % [i + 1, nm])
+	var entries: Array = config.get_fx_entries()
+	for ei: int in entries.size():
+		var e: Resource = entries[ei] as Resource
+		if e == null:
+			continue
+		var e_col: int = int(e.call("get_col_for_step", pstep))
+		if e_col < 0:
+			continue
+		_draw_fx_entry(e, pstep, e_col)
+		var nm: String = "默认图集"
+		var tex: Texture2D = e.get("sheet") as Texture2D
+		if tex != null and not tex.resource_path.is_empty():
+			nm = tex.resource_path.get_file()
+		info.append("图集%d→%s(列%d)" % [ei + 1, nm, e_col])
 	if info.is_empty():
-		_text(Vector2(14, size.y - 48), "轮换图集：当前时刻无条目（等第 1 段出现 / 本步未配列映射）", Color(0.6, 0.6, 0.65))
+		_text(Vector2(14, size.y - 48), "图集：当前步 %d 未配列映射（按字典显示）" % pstep, Color(0.6, 0.6, 0.65))
 		return
-	_text(Vector2(14, size.y - 48), "轮换图集：%s" % " / ".join(info), Color(1.0, 0.9, 0.45))
+	_text(Vector2(14, size.y - 48), "图集：%s" % " / ".join(info), Color(1.0, 0.9, 0.45))
 
 
-## 画单条轮换条目（按角色动作步号取列，缺键不显示；col_override >= 0 时用后摇保持列）。
-func _draw_fx_entry(e: Resource, char_step: int = 0, col_override: int = -1) -> void:
+## 画单条图集条目（按角色动作步号取列，col 由调用方按字典解析）。
+func _draw_fx_entry(e: Resource, char_step: int, col: int) -> void:
 	var tex: Texture2D = e.get("sheet") as Texture2D
 	if tex == null:
 		tex = _fx_texture()
@@ -435,7 +404,6 @@ func _draw_fx_entry(e: Resource, char_step: int = 0, col_override: int = -1) -> 
 		return
 	var fcols: int = maxi(1, int(e.get("cols")))
 	var frows: int = maxi(1, int(e.get("rows")))
-	var col: int = col_override if col_override >= 0 else int(e.call("get_col_for_step", char_step))
 	if col < 0:
 		return
 	col = clampi(col, 0, fcols - 1)

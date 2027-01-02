@@ -2,12 +2,11 @@ extends Resource
 
 ## ── 架构定位 ──
 ## 系统：武器数据 ｜ 层：数据（Resource）
-## 职责：搓招连段（ショウダウン）斩击图集轮换条目：一张图集 + 步号→列号字典，可配多条轮流使用。
+## 职责：搓招连段（ショウダウン）斩击图集条目：一张图集 + 步号→列号字典。
 ## 依赖：被 ShowdownConfig.fx_entries 引用；运行期 player_sakuya_service._play_showdown_visuals
 ##       与预览 script/tools/showdown_preview.gd / combo_preview.gd 读取；物品编辑器「搓招连段」面板列表编辑。
-## 说明：原作 6 段依次轮换多套图集（剣 / 炎剣 / Ｎソード 等）；hit_indices 留空 = 按段自动轮流。
-##       图集列**只按 seq_cols 字典（角色动作步号 → 图集列号）走**，没有帧时长 / 延迟 / 持续等定时配置；
-##       存活跟随角色动作时间轴，直到连段结束被清掉（不会自己按帧数消失）。
+## 说明：不做按段轮流 / 定时调度 —— 图集**只按 seq_cols 字典（角色动作步号 → 图集列号）显示**：
+##       键命中的步显示该列，缺键的步不显示这张图集；前摇不显示，后摇保持最后一帧对应步的映射。
 
 @export_group("图集")
 ## 斩击图集（列 = 帧，行 = 方向：下/左/右/上）；留空 = 用 ShowdownConfig 的默认/单张图集。
@@ -18,14 +17,8 @@ extends Resource
 @export_range(1, 8, 1) var rows: int = 4
 ## 角色动作步号 → 图集列号（键 = char_sequence 的下标/步号，0 起；值 = 图集列号，0 起，可重复）。
 ## 空 = 按步号顺序（第 0 步→第 0 列、第 1 步→第 1 列……超出列数取末列）；
-## 非空 = 图集列只跟字典走（第 k 步显示 seq_cols[k] 列，缺键的步不显示这张图集）；
-## 命中前的连续映射步（如命中上一帧的蓄势列）也会在命中前就显示（见 ShowdownConfig.get_fx_entry_appear_step）。
+## 非空 = 图集列只跟字典走（第 k 步显示 seq_cols[k] 列，缺键的步不显示这张图集）。
 @export var seq_cols: Dictionary = {}
-
-@export_group("时机")
-## 适用段（0 起，逗号分隔，如 `0, 2`）：指定后仅这些段出现本条目；
-## 留空 = 自动轮流（第 0 段用第 1 条、第 1 段用第 2 条……按条目数取模）。
-@export var hit_indices: Array[int] = []
 
 @export_group("偏移")
 ## 统一偏移（像素，相对玩家身体中心）：逐帧/按步/方向都没配时用它。
@@ -40,7 +33,7 @@ extends Resource
 
 
 ## 第 step 步（角色动作步号）应显示的图集列号；-1 = 这一步不显示本图集。
-## seq_cols 为空 → 按步号顺序取列（第 0 步→第 0 列…超出列数取末列）；
+## seq_cols 空 → 按步号顺序取列（第 0 步→第 0 列…超出列数取末列）；
 ## seq_cols 非空 → 只认字典，缺键的步返回 -1。
 func get_col_for_step(step: int) -> int:
 	if step < 0:
@@ -51,11 +44,6 @@ func get_col_for_step(step: int) -> int:
 	if not seq_cols.has(step):
 		return -1
 	return clampi(int(seq_cols[step]), 0, max_col)
-
-
-## 是否适用第 hit_index 段。自动轮流由 ShowdownConfig.get_fx_entries_for_hit 统一算。
-func matches_hit(hit_index: int) -> bool:
-	return hit_indices.has(hit_index)
 
 
 ## ── 图集偏移解析（与 ShowdownConfig / MeleeComboStage 同一套规则）──

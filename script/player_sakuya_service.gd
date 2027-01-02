@@ -452,7 +452,7 @@ func _spawn_timed_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, r
 
 ## 字典驱动斩击图集：图集列只按「角色动作步号 → 图集列号（seq_cols）」走，没有帧时长/延迟/持续配置。
 ## 存活跟随角色动作时间轴（char_step_info：start/frame_msec/count/loop），直到 ttl_msec 到点或 _clear_fx；
-## appear_at_msec = 到点前隐藏（如连段第 i 段的命中时刻），不是表里的延迟配置。
+## appear_at_msec = 前摇结束前隐藏（前摇期间不显示图集），与命中时刻无关。
 func _spawn_dict_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, row: int,
 		seq_cols: Dictionary, offset: Vector2, frame_offsets: Array,
 		char_step_info: Dictionary, ttl_msec: int = 0, appear_at_msec: int = 0) -> void:
@@ -491,6 +491,7 @@ func _spawn_dict_sheet_fx(sheet: Texture2D, sheet_cols: int, sheet_rows: int, ro
 
 
 ## 字典驱动图集逐帧：按角色动作步号取列（seq_cols 空 → 按步号顺序；缺键 → 隐藏），应用逐步偏移。
+## 后摇保持最后一帧（step_i 钳到末步）也只认该步自己的字典值：缺键就隐藏，不回退到更早的步。
 func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 	if now < int(a.get("appear", 0)):
 		if node.visible:
@@ -498,7 +499,6 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 		return
 	var info: Dictionary = a.get("char_step", {}) if a.get("char_step") is Dictionary else {}
 	var step_i: int = 0
-	var holding: bool = false
 	if not info.is_empty():
 		var p_el: int = now - int(info.get("start", now))
 		var fm: int = maxi(1, int(info.get("frame_msec", 140)))
@@ -508,8 +508,6 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 			step_i %= cnt
 		else:
 			## 不循环：序列播完后（后摇）保持最后一帧。
-			if step_i >= cnt:
-				holding = true
 			step_i = mini(step_i, cnt - 1)
 	var seq_cols: Dictionary = a.get("seq_cols", {}) if a.get("seq_cols") is Dictionary else {}
 	var max_col: int = maxi(0, int(a.get("sheet_cols", 1)) - 1)
@@ -518,15 +516,6 @@ func _update_dict_fx(a: Dictionary, node: Sprite2D, now: int) -> void:
 		col_i = clampi(step_i, 0, max_col)
 	elif seq_cols.has(step_i):
 		col_i = clampi(int(seq_cols[step_i]), 0, max_col)
-	elif holding:
-		## 后摇保持最后一帧：末步在列映射里缺键时，回退到 <= 当前步最后一个有映射的步。
-		var found_step: int = -1
-		for k: Variant in seq_cols.keys():
-			var ki: int = int(k)
-			if ki <= step_i and ki > found_step:
-				found_step = ki
-		if found_step >= 0:
-			col_i = clampi(int(seq_cols[found_step]), 0, max_col)
 	if col_i < 0:
 		if node.visible:
 			node.visible = false
@@ -1376,35 +1365,31 @@ func _play_showdown_visuals(schedule_sfx: bool) -> void:
 		fx_rows = maxi(1, cfg.fx_rows)
 		fx_off = cfg.fx_offset
 		fx_frame_offs = cfg.resolve_fx_offsets(char_key, _p._facing, pose_seq.size())
-	if cfg != null and cfg.has_fx_cycle():
-		## 多图集轮换（ShowdownConfig.fx_entries）：第 i 段条目从「最早连续映射步」开始出现
-		## （命中前一帧若在 seq_cols 里也照常显示，不再卡在命中时刻），
-		## 图集列只按条目自己的 seq_cols 字典走（角色动作步号→图集列号），存活到连段结束被清掉。
-		for hi: int in count:
-			var hit_entries: Array = cfg.get_fx_entries_for_hit(hi)
-			for item: Variant in hit_entries:
-				var entry: Resource = item as Resource
-				if entry == null:
-					continue
-				## 出现时刻 = 条目自己的最早连续映射步（含命中前一帧）→ 前摇后即可能显示，
-				## 不再一律卡在命中时刻（否则 seq_cols 里命中上一帧那一列永远看不到）。
-				var appear_at: int = now_sd + cfg.get_fx_entry_appear_msec(hi, entry)
-				var e_sheet: Texture2D = entry.get("sheet") as Texture2D
-				if e_sheet == null:
-					e_sheet = sd_sheet
-				if e_sheet == null:
-					continue
-				var e_cols: int = maxi(1, int(entry.get("cols")))
-				var e_rows: int = maxi(1, int(entry.get("rows")))
-				var e_off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
-				## 逐帧/按步/方向四向偏移解析（条目自己的 step_offsets / char_offsets / frame_offsets → offset）。
-				var e_frame_offs: Array = []
-				if entry.has_method("resolve_fx_offsets"):
-					e_frame_offs = entry.call("resolve_fx_offsets", char_key, _p._facing, pose_seq.size()) as Array
-				var e_seq_cols: Dictionary = entry.get("seq_cols") \
-					if entry.get("seq_cols") is Dictionary else {}
-				_spawn_dict_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_seq_cols, e_off,
-					e_frame_offs, char_step_info, total, appear_at)
+	if cfg != null and cfg.has_fx_entries():
+		## 多图集（ShowdownConfig.fx_entries）：不做按段轮流 / 出现时刻调度，所有条目都生成；
+		## 图集列只按条目自己的 seq_cols 字典走（角色动作步号→图集列号，缺键隐藏），
+		## 前摇结束前隐藏（appear），存活到连段结束被清掉。
+		var appear_at: int = now_sd + startup
+		for item: Variant in cfg.get_fx_entries():
+			var entry: Resource = item as Resource
+			if entry == null:
+				continue
+			var e_sheet: Texture2D = entry.get("sheet") as Texture2D
+			if e_sheet == null:
+				e_sheet = sd_sheet
+			if e_sheet == null:
+				continue
+			var e_cols: int = maxi(1, int(entry.get("cols")))
+			var e_rows: int = maxi(1, int(entry.get("rows")))
+			var e_off: Vector2 = entry.get("offset") if entry.get("offset") is Vector2 else Vector2.ZERO
+			## 逐帧/按步/方向四向偏移解析（条目自己的 step_offsets / char_offsets / frame_offsets → offset）。
+			var e_frame_offs: Array = []
+			if entry.has_method("resolve_fx_offsets"):
+				e_frame_offs = entry.call("resolve_fx_offsets", char_key, _p._facing, pose_seq.size()) as Array
+			var e_seq_cols: Dictionary = entry.get("seq_cols") \
+				if entry.get("seq_cols") is Dictionary else {}
+			_spawn_dict_sheet_fx(e_sheet, e_cols, e_rows, _p._facing, e_seq_cols, e_off,
+				e_frame_offs, char_step_info, total, appear_at)
 	else:
 		var legacy_seq_cols: Dictionary = cfg.fx_seq_cols if cfg != null and cfg.fx_seq_cols is Dictionary else {}
 		_spawn_dict_sheet_fx(sd_sheet, fx_cols, fx_rows, _p._facing, legacy_seq_cols, fx_off,

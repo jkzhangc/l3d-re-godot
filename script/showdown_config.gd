@@ -61,7 +61,7 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 @export_range(1, 8, 1) var fx_rows: int = 4
 ## 角色动作步号 → 图集列号（键 = char_sequence 下标，0 起；值 = 图集列，0 起，可重复）。
 ## 空 = 按步号顺序（第 0 步→第 0 列、第 1 步→第 1 列……超出列数取末列）；
-## 非空 = 图集列只跟字典走（缺键的步不显示）。多图集轮换时各条目用各自的 seq_cols。
+## 非空 = 图集列只跟字典走（缺键的步不显示）。多图集时各条目用各自的 seq_cols。
 @export var fx_seq_cols: Dictionary = {}
 ## 统一偏移（像素）：挂在玩家身体中心（玩家原点 + (0,-16)）上；逐帧/按步没填的帧用它。
 @export var fx_offset: Vector2 = Vector2.ZERO
@@ -73,14 +73,10 @@ const SHOWDOWN_FX_ENTRY := preload("res://script/showdown_fx_entry.gd")
 ## 值 = WeaponEffectOffsets。命中优先级：`角色:步号` → `*:步号` → fx_char_offsets[角色] → fx_frame_offsets[步号] → fx_offset → (0,0)。
 @export var fx_step_offsets: Dictionary = {}
 
-@export_group("斩击图集轮换（多图集轮流）")
-## 段 → 图集条目下标序列（0 起，可重复；如 [0,2,0,1] = 第 1 段第 1 条、第 2 段第 3 条、第 3 段第 1 条……）：
-## 有填时完全按它走（可重复、可跳着用、可一直用同一条）；留空 = 自动轮流 / 条目 hit_indices。
-@export var fx_sequence: Array[int] = []
-## 多张图集按段轮流表现（如原作 6 段轮换 剣 / 炎剣 / Ｎソード 三套）。
-## 留空 = 沿用上面的单张 `fx_sheet` 表现（整段跟随动作序列播放）；
-## 非空 = 每段命中按条目出现：优先按 `fx_sequence` 逐段指定（可重复，如 [0,0,1,2,1]），
-## `fx_sequence` 留空时回退条目 `hit_indices`（填了 = 只在列出的段出现）与自动轮流（第 i 段取第 i % 条目数 个）。
+@export_group("斩击图集（多图集，按字典显示）")
+## 多张图集条目：每条有自己的「角色动作步号 → 图集列号」字典（seq_cols），
+## 显示只按字典走（当前步在条目的 seq_cols 里显示该列，缺键不显示），不做按段轮流。
+## 留空 = 沿用上面的单张 `fx_sheet` 表现（同样按 `fx_seq_cols` 字典显示）。
 ## 单条目的图集/列行/帧序列/偏移全部独立配置。
 @export var fx_entries: Array[SHOWDOWN_FX_ENTRY] = []
 
@@ -206,8 +202,8 @@ func get_fx_entries() -> Array:
 	return out
 
 
-## 是否启用多图集轮换（有至少一条有效条目）。
-func has_fx_cycle() -> bool:
+## 是否启用多图集（有至少一条有效条目）。所有条目按各自 seq_cols 字典显示。
+func has_fx_entries() -> bool:
 	return not get_fx_entries().is_empty()
 
 
@@ -231,53 +227,3 @@ func get_walk_frame_textures(default_tex: Texture2D, frame_count: int = -1) -> A
 			tex = walk_texture if walk_texture != null else default_tex
 		out.append(tex)
 	return out
-
-
-## 第 hit_index 段的轮换条目从哪一步（角色动作步号）开始显示：
-## 默认 = 命中帧步号；条目 seq_cols 映射了命中前连续的前序步（蓄势/挥出帧）时，
-## 一并从最早那个连续映射步开始显示 —— 否则「命中上一帧的图集」会被命中时刻挡掉、永远不出现。
-## seq_cols 为空（按步号顺序取列）→ 不提前，仍在命中帧出现。
-func get_fx_entry_appear_step(hit_index: int, entry: Resource) -> int:
-	var hit_step: int = get_hit_frame(hit_index)
-	if entry == null:
-		return hit_step
-	var sc_v: Variant = entry.get("seq_cols")
-	if not (sc_v is Dictionary) or (sc_v as Dictionary).is_empty():
-		return hit_step
-	var seq_cols: Dictionary = sc_v as Dictionary
-	var step: int = hit_step
-	while step > 0 and seq_cols.has(step - 1):
-		step -= 1
-	return step
-
-
-## 第 hit_index 段条目的出现时刻（毫秒，相对发动时刻）：开始显示步号 × 单帧时长 + 前摇。
-func get_fx_entry_appear_msec(hit_index: int, entry: Resource) -> int:
-	return maxi(0, startup_msec) + get_fx_entry_appear_step(hit_index, entry) * get_frame_msec()
-
-
-## 第 hit_index 段（0 起）应出现的轮换条目（按 fx_entries 顺序）。
-## 规则：配了 fx_sequence 就完全按它（下标 0 起，可重复，越界按最后一条）；
-## 否则命中 hit_indices 的显式条目全收 + hit_indices 为空的条目自动轮流（按自动条目序号取模）。
-func get_fx_entries_for_hit(hit_index: int) -> Array:
-	var entries: Array = get_fx_entries()
-	if entries.is_empty():
-		return []
-	if not fx_sequence.is_empty():
-		var sel: int = clampi(fx_sequence[hit_index % fx_sequence.size()], 0, entries.size() - 1)
-		return [entries[sel]]
-	return _get_fx_entries_for_hit_legacy(hit_index, entries)
-
-
-func _get_fx_entries_for_hit_legacy(hit_index: int, entries: Array) -> Array:
-	var explicit_hits: Array = []
-	var auto_entries: Array = []
-	for e: Variant in entries:
-		var idx_list: Array = e.get("hit_indices") as Array if e.get("hit_indices") is Array else []
-		if idx_list.is_empty():
-			auto_entries.append(e)
-		elif idx_list.has(hit_index):
-			explicit_hits.append(e)
-	if not auto_entries.is_empty():
-		explicit_hits.append(auto_entries[hit_index % auto_entries.size()])
-	return explicit_hits
